@@ -313,7 +313,6 @@ export function SearchScreen({
           const topMeaning = [...item.meanings].sort(
             (a, b) => Number(b.verified) - Number(a.verified) || b.votes - a.votes,
           )[0];
-          const verified = item.meanings.some((m) => m.verified);
           const plainAr = formatArabicDisplay(item.arabic, false).trim();
           const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
           return (
@@ -326,22 +325,7 @@ export function SearchScreen({
               ]}
             >
               {isLongPhrase ? (
-                <View style={{ gap: 6 }}>
-                  <View style={styles.tagRow}>
-                    <View style={[styles.badge, { backgroundColor: palette.badgeBg }]}>
-                      <Text style={{ fontSize: 11, fontWeight: '600', color: palette.badgeText }}>
-                        {item.dialect}
-                      </Text>
-                    </View>
-                    <Text style={{ fontSize: 11, color: palette.textMuted }}>
-                      {item.pos}
-                    </Text>
-                    {verified && (
-                      <Text style={{ fontSize: 11, fontWeight: '600', color: palette.text }}>
-                        ✓ Doğrulandı
-                      </Text>
-                    )}
-                  </View>
+                <View style={{ gap: 4 }}>
                   <Text
                     style={{
                       fontSize: Math.max(22, size.wordSize - 2),
@@ -366,32 +350,16 @@ export function SearchScreen({
               ) : (
                 <View style={styles.cardTop}>
                   <View style={styles.cardInfo}>
-                    <View style={styles.tagRow}>
-                      <View style={[styles.badge, { backgroundColor: palette.badgeBg }]}>
-                        <Text style={{ fontSize: 11, fontWeight: '600', color: palette.badgeText }}>
-                          {item.dialect}
-                        </Text>
-                      </View>
-                      <Text style={{ fontSize: 11, color: palette.textMuted }}>
-                        {item.pos}
-                      </Text>
-                      {verified && (
-                        <Text style={{ fontSize: 11, fontWeight: '600', color: palette.text }}>
-                          ✓ Doğrulandı
-                        </Text>
-                      )}
-                    </View>
                     <Text
                       style={{
                         fontSize: 14,
                         fontWeight: '600',
                         color: palette.text,
-                        marginTop: 6,
                       }}
                     >
                       {topMeaning?.text ?? 'Anlam bekleniyor'}
                     </Text>
-                    <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 3 }}>
+                    <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 4 }}>
                       {item.translit}
                       {item.root && item.root !== '—' ? ` · Kök: ${item.root}` : ''}
                     </Text>
@@ -414,16 +382,6 @@ export function SearchScreen({
                   </Text>
                 </View>
               )}
-
-              <View style={[styles.cardFooter, { borderTopColor: palette.border }]}>
-                <Text style={{ fontSize: 11, color: palette.textMuted }}>
-                  {item.meanings.length} anlam · {item.examples.length} örnek ·{' '}
-                  {item.comments.length} yorum
-                </Text>
-                <Text style={{ fontSize: 11, fontWeight: '600', color: palette.text }}>
-                  {totalVotes(item)} oy
-                </Text>
-              </View>
             </TouchableOpacity>
           );
         }}
@@ -644,16 +602,8 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   cardInfo: { flex: 1 },
-  tagRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  cardFooter: {
-    marginTop: 10,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   emptyCard: {
     borderWidth: 1,
     borderRadius: 18,

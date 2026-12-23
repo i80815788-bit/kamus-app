@@ -63,6 +63,8 @@ export function WordDetailScreen({
     (a, b) => Number(b.verified) - Number(a.verified) || b.votes - a.votes,
   );
   const sortedExamples = [...entry.examples].sort((a, b) => b.votes - a.votes);
+  const hasVerified = entry.meanings.some((m) => m.verified);
+  const totalVotesCount = entry.meanings.reduce((acc, m) => acc + m.votes, 0);
 
   return (
     <ScrollView
@@ -89,6 +91,13 @@ export function WordDetailScreen({
             <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
               <Text style={{ fontSize: 12, color: palette.textSecondary }}>
                 Kök: {entry.root}
+              </Text>
+            </View>
+          )}
+          {hasVerified && (
+            <View style={[styles.badge, { backgroundColor: palette.invertedBg }]}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.invertedText }}>
+                ✓ Doğrulandı
               </Text>
             </View>
           )}
@@ -121,6 +130,27 @@ export function WordDetailScreen({
             {settings.showHareke ? 'Harekeyi Gizle' : 'Harekeyi Göster'}
           </Text>
         </TouchableOpacity>
+
+        <View
+          style={{
+            alignSelf: 'stretch',
+            marginTop: 16,
+            paddingTop: 12,
+            borderTopWidth: 1,
+            borderTopColor: palette.border,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Text style={{ fontSize: 12, color: palette.textMuted }}>
+            {entry.meanings.length} anlam · {entry.examples.length} örnek ·{' '}
+            {entry.comments.length} yorum
+          </Text>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
+            {totalVotesCount} oy
+          </Text>
+        </View>
       </View>
 
       {/* Topluluk Anlamları */}

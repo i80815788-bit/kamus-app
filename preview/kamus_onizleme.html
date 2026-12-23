@@ -1189,8 +1189,6 @@
       ` : filtered.map(entry => {
         const sortedMeanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
         const topMeaning = sortedMeanings[0];
-        const hasVerified = entry.meanings.some(m => m.verified);
-        const votes = totalVotes(entry);
 
         const plainAr = stripHareke(entry.arabic).trim();
         const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
@@ -1199,14 +1197,7 @@
           <article data-word-id="${entry.id}" class="word-card py-4 px-0.5 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
             ${isLongPhrase ? `
               <div class="space-y-1.5">
-                <div class="flex items-center flex-wrap gap-1.5">
-                  <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
-                  <span class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.pos)}</span>
-                  ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs font-medium" style="color: var(--text);" title="Topluluk tarafından doğrulandı">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
-                  </span>` : ''}
-                </div>
-                <div class="ar-text ${arFontClass()} text-right pt-0.5" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
+                <div class="ar-text ${arFontClass()} text-right" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
                 <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
                 <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs" style="color: var(--text-muted);">
                   <span>${escapeHtml(entry.translit)}</span>
@@ -1214,17 +1205,10 @@
                 </div>
               </div>
             ` : `
-              <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex items-center flex-wrap gap-1.5">
-                    <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
-                    <span class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.pos)}</span>
-                    ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs font-medium" style="color: var(--text);" title="Topluluk tarafından doğrulandı">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
-                    </span>` : ''}
-                  </div>
-                  <p class="text-sm font-medium leading-snug pt-0.5">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
-                  <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs pt-0.5" style="color: var(--text-muted);">
+                  <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
+                  <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs" style="color: var(--text-muted);">
                     <span>${escapeHtml(entry.translit)}</span>
                     ${entry.root && entry.root !== '—' ? `<span>·</span><span class="whitespace-nowrap">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
                   </div>
@@ -1234,14 +1218,6 @@
                 </div>
               </div>
             `}
-            <div class="mt-2.5 flex items-center justify-between text-xs" style="color: var(--text-muted);">
-              <div class="flex items-center gap-3">
-                <span>${entry.meanings.length} anlam</span>
-                <span>${entry.examples.length} örnek</span>
-                <span>${entry.comments.length} yorum</span>
-              </div>
-              <span class="font-medium" style="color: var(--text);">${votes} oy</span>
-            </div>
           </article>
         `;
       }).join('') + (filtered.length > 0 ? lockedHintHtml : '');
@@ -1389,6 +1365,9 @@
         </div>
       `).join('');
 
+      const hasVerified = entry.meanings.some(m => m.verified);
+      const votes = totalVotes(entry);
+
       main.innerHTML = `
         <div class="space-y-5 fade-in">
           <!-- Kelime Başlık Kartı -->
@@ -1397,6 +1376,9 @@
               <span class="text-xs px-2.5 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
               <span class="text-xs px-2.5 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">${escapeHtml(entry.pos)}</span>
               ${entry.root && entry.root !== '—' ? `<span class="text-xs px-2.5 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
+              ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full font-medium pill-active">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
+              </span>` : ''}
             </div>
             <div class="ar-text ${arFontClass()} py-1" style="font-size: ${Math.min(sz.wordPx + 14, 52)}px;">
               ${escapeHtml(displayArabic(entry.arabic))}
@@ -1405,6 +1387,14 @@
             <div class="flex items-center justify-center gap-2 pt-1">
               <button id="copyWordBtn" class="btn-ghost px-3.5 py-1.5 rounded-full text-xs font-medium">Kelimeyi Kopyala</button>
               <button id="toggleDetailHarekeBtn" class="btn-ghost px-3.5 py-1.5 rounded-full text-xs font-medium">${state.settings.showHareke ? 'Harekeyi Gizle' : 'Harekeyi Göster'}</button>
+            </div>
+            <div class="pt-3 mt-1 border-t hairline flex items-center justify-between text-xs" style="color: var(--text-muted);">
+              <div class="flex items-center gap-3">
+                <span>${entry.meanings.length} anlam</span>
+                <span>${entry.examples.length} örnek</span>
+                <span>${entry.comments.length} yorum</span>
+              </div>
+              <span class="font-semibold" style="color: var(--text);">${votes} oy</span>
             </div>
           </section>
 
