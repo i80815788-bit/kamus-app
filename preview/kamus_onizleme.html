@@ -1199,19 +1199,13 @@
               <div class="space-y-1.5">
                 <div class="ar-text ${arFontClass()} text-right" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
                 <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
-                <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs" style="color: var(--text-muted);">
-                  <span>${escapeHtml(entry.translit)}</span>
-                  ${entry.root && entry.root !== '—' ? `<span>·</span><span class="whitespace-nowrap">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
-                </div>
+                <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.translit)}</p>
               </div>
             ` : `
               <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0 flex-1 space-y-1">
                   <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
-                  <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs" style="color: var(--text-muted);">
-                    <span>${escapeHtml(entry.translit)}</span>
-                    ${entry.root && entry.root !== '—' ? `<span>·</span><span class="whitespace-nowrap">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
-                  </div>
+                  <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.translit)}</p>
                 </div>
                 <div class="text-right shrink-0 pl-2 max-w-[46%]">
                   <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">${escapeHtml(displayArabic(entry.arabic))}</div>

@@ -344,7 +344,6 @@ export function SearchScreen({
                   </Text>
                   <Text style={{ fontSize: 12, color: palette.textMuted }}>
                     {item.translit}
-                    {item.root && item.root !== '—' ? ` · Kök: ${item.root}` : ''}
                   </Text>
                 </View>
               ) : (
@@ -361,7 +360,6 @@ export function SearchScreen({
                     </Text>
                     <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 4 }}>
                       {item.translit}
-                      {item.root && item.root !== '—' ? ` · Kök: ${item.root}` : ''}
                     </Text>
                   </View>
 
