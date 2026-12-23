@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -35,6 +35,20 @@ function totalVotes(entry: WordEntry): number {
   return entry.meanings.reduce((acc, m) => acc + m.votes, 0);
 }
 
+function buildSearchKey(entry: WordEntry): string {
+  return [
+    entry.arabic,
+    entry.translit,
+    entry.root,
+    entry.dialect,
+    entry.pos,
+    ...entry.meanings.map((m) => `${m.text} ${m.note ?? ''}`),
+    ...entry.examples.map((ex) => `${ex.arabic} ${ex.turkish}`),
+  ]
+    .map(normalizeForSearch)
+    .join(' ');
+}
+
 export function SearchScreen({
   entries,
   settings,
@@ -44,9 +58,19 @@ export function SearchScreen({
   onOpenDialectPacks,
 }: SearchScreenProps) {
   const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [dialect, setDialect] = useState<DialectFilter>('Tümü');
   const [sortBy, setSortBy] = useState<SortOption>('top');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!query) {
+      setDebouncedQuery('');
+      return;
+    }
+    const timer = setTimeout(() => setDebouncedQuery(query), 90);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const handlePickAttachment = (label: string) => {
     setAttachMenuOpen(false);
@@ -78,71 +102,56 @@ export function SearchScreen({
     ? dialect
     : 'Tümü';
 
+  const indexedEntries = useMemo(
+    () => entries.map((entry) => ({ entry, searchKey: buildSearchKey(entry) })),
+    [entries],
+  );
+
   const filtered = useMemo(() => {
-    const q = normalizeForSearch(query);
-    const list = entries.filter((entry) => {
-      const available =
-        entry.dialect === 'Fasih' ||
-        settings.downloadedDialects.includes(entry.dialect);
-      if (!available) return false;
-      if (activeDialect !== 'Tümü' && entry.dialect !== activeDialect) return false;
-      if (!q) return true;
-      const haystack = [
-        entry.arabic,
-        entry.translit,
-        entry.root,
-        entry.dialect,
-        entry.pos,
-        ...entry.meanings.map((m) => `${m.text} ${m.note ?? ''}`),
-        ...entry.examples.map((ex) => `${ex.arabic} ${ex.turkish}`),
-      ]
-        .map(normalizeForSearch)
-        .join(' ');
-      return haystack.includes(q);
-    });
+    const q = normalizeForSearch(debouncedQuery);
+    const list = indexedEntries
+      .filter(({ entry, searchKey }) => {
+        const available =
+          entry.dialect === 'Fasih' ||
+          settings.downloadedDialects.includes(entry.dialect);
+        if (!available) return false;
+        if (activeDialect !== 'Tümü' && entry.dialect !== activeDialect) return false;
+        if (!q) return true;
+        return searchKey.includes(q);
+      })
+      .map(({ entry }) => entry);
 
     if (sortBy === 'votes') {
-      return [...list].sort((a, b) => totalVotes(b) - totalVotes(a));
+      return list.sort((a, b) => totalVotes(b) - totalVotes(a));
     }
     if (sortBy === 'new') {
-      return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     }
-    return [...list].sort((a, b) => {
+    return list.sort((a, b) => {
       const av = a.meanings.some((m) => m.verified) ? 1 : 0;
       const bv = b.meanings.some((m) => m.verified) ? 1 : 0;
       if (bv !== av) return bv - av;
       return totalVotes(b) - totalVotes(a);
     });
-  }, [entries, query, activeDialect, sortBy, settings.downloadedDialects]);
+  }, [indexedEntries, debouncedQuery, activeDialect, sortBy, settings.downloadedDialects]);
 
   const undownloadedMatches = useMemo(() => {
-    const q = normalizeForSearch(query);
+    const q = normalizeForSearch(debouncedQuery);
     if (!q) return [];
     const counts = new Map<string, number>();
-    entries.forEach((entry) => {
+    indexedEntries.forEach(({ entry, searchKey }) => {
       if (
         entry.dialect === 'Fasih' ||
         settings.downloadedDialects.includes(entry.dialect)
       ) {
         return;
       }
-      const haystack = [
-        entry.arabic,
-        entry.translit,
-        entry.root,
-        entry.dialect,
-        entry.pos,
-        ...entry.meanings.map((m) => `${m.text} ${m.note ?? ''}`),
-        ...entry.examples.map((ex) => `${ex.arabic} ${ex.turkish}`),
-      ]
-        .map(normalizeForSearch)
-        .join(' ');
-      if (haystack.includes(q)) {
+      if (searchKey.includes(q)) {
         counts.set(entry.dialect, (counts.get(entry.dialect) ?? 0) + 1);
       }
     });
     return Array.from(counts.entries()).map(([name, count]) => ({ name, count }));
-  }, [entries, query, settings.downloadedDialects]);
+  }, [indexedEntries, debouncedQuery, settings.downloadedDialects]);
 
   return (
     <KeyboardAvoidingView
@@ -154,6 +163,10 @@ export function SearchScreen({
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={20}
+        maxToRenderPerBatch={20}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
         ListHeaderComponent={
           <View style={styles.listHeader}>
             <ScrollView

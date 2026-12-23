@@ -322,6 +322,9 @@ export function SettingsScreen({
             Varsayılan Veriye Sıfırla
           </Text>
         </TouchableOpacity>
+        <Text style={{ fontSize: 11, color: palette.textMuted, textAlign: 'center', marginTop: 2 }}>
+          Veri kaynağı: Vikisözlük / Kaikki.org (CC BY-SA 4.0)
+        </Text>
       </View>
     </ScrollView>
   );

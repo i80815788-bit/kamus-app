@@ -1,4 +1,5 @@
 import { Dialect, UsageContext, WordEntry, WordPos } from '../types/dictionary';
+import { FASIH_CORE_WORDS } from './fasihCoreWords';
 
 type RawTuple = [
   id: string,
@@ -363,7 +364,7 @@ const RAW_WORDS: RawTuple[] = [
   ['w_mg_mashi', 'مَاشِي', 'mâşî', '—', 'Harf', 'Mağrip', 'Değil (olumsuzluk)', 'DİKKAT: Mısır’da "tamam", Mağrip’te "değil" demektir!', 'مَاشِي مُشْكِيل.', 'Sorun değil.', 'Günlük', 36, true],
 ];
 
-export const SEED_ENTRIES: WordEntry[] = RAW_WORDS.map(
+const CURATED_ENTRIES: WordEntry[] = RAW_WORDS.map(
   (
     [id, arabic, translit, root, pos, dialect, meaning, note, exAr, exTr, exCtx, votes, verified],
     index,
@@ -405,3 +406,31 @@ export const SEED_ENTRIES: WordEntry[] = RAW_WORDS.map(
     };
   },
 );
+
+const BULK_FASIH_ENTRIES: WordEntry[] = FASIH_CORE_WORDS.map(
+  ([id, arabic, translit, root, pos, meaning]) => ({
+    id,
+    arabic,
+    translit,
+    root,
+    pos,
+    dialect: 'Fasih',
+    createdAt: '2026-12-01',
+    meanings: [
+      {
+        id: `${id}_m1`,
+        text: meaning,
+        note: 'Açık kaynak Vikisözlük / Kaikki.org (CC BY-SA 4.0) çekirdek havuzundan aktarıldı.',
+        author: 'Vikisözlük (CC BY-SA)',
+        votes: 12,
+        userVote: 0,
+        verified: false,
+        createdAt: '2026-12-01',
+      },
+    ],
+    examples: [],
+    comments: [],
+  }),
+);
+
+export const SEED_ENTRIES: WordEntry[] = [...CURATED_ENTRIES, ...BULK_FASIH_ENTRIES];
