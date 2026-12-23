@@ -892,20 +892,57 @@
     const SEED_ENTRIES = [...CURATED_ENTRIES, ...BULK_FASIH_ENTRIES];
     const SEED_BY_ID = new Map(SEED_ENTRIES.map(e => [e.id, e]));
 
-    function computeSearchKey(entry) {
-      return [
-        entry.arabic,
-        entry.translit,
-        entry.root,
-        entry.dialect,
-        entry.pos,
-        ...(entry.meanings || []).map(m => `${m.text} ${m.note || ''}`),
-        ...(entry.examples || []).map(ex => `${ex.arabic} ${ex.turkish}`)
-      ].map(normalizeSearch).join(' ');
+    function buildSearchIndex(entry) {
+      const arKey = normalizeSearch(entry.arabic);
+      const arNoAl = arKey.startsWith('ال') && arKey.length > 2 ? arKey.slice(2) : arKey;
+      const trKey = normalizeSearch(entry.translit);
+      const rootKey = normalizeSearch(entry.root).replace(/\s+/g, '');
+      const meaningRawList = (entry.meanings || []).map(m => m.text || '');
+      const meaningKey = normalizeSearch(meaningRawList.join(' , '));
+      const meaningParts = meaningRawList
+        .flatMap(t => t.split(/[,;/]/))
+        .map(normalizeSearch)
+        .filter(Boolean);
+      return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts };
+    }
+
+    function scoreEntryMatch(idx, q, rawQ) {
+      if (!q) return 0;
+      const isArabic = /[\u0621-\u064A]/.test(q);
+      const qCompact = q.replace(/\s+/g, '');
+      const isRootPattern = isArabic && (rawQ || '').includes('-');
+
+      if (isRootPattern) {
+        if (idx.rootKey && idx.rootKey !== '—' && idx.rootKey === qCompact) return 100;
+        if (idx.arKey.includes(qCompact)) return 75;
+        return 0;
+      }
+
+      if (isArabic) {
+        const qNoAl = q.startsWith('ال') && q.length > 2 ? q.slice(2) : '';
+        if (idx.arKey === q || idx.arNoAl === q) return 100;
+        if (idx.arKey.startsWith(q)) return 92;
+        if (q.length >= 2 && idx.arNoAl.startsWith(q)) return 84;
+        if (qNoAl && (idx.arNoAl.startsWith(qNoAl) || idx.arKey.startsWith(qNoAl))) return 80;
+        // 1-2 harfli Arapça aramalarda yalnızca o harflerle başlayan kelimeleri öner
+        if (q.length <= 2) return 0;
+        // 3+ harfli aramalarda tamlama başı / kelime ortası / kök eşleşmeleri alt sırada yer alır
+        if ((' ' + idx.arKey).includes(' ' + q)) return 62;
+        if (idx.arKey.includes(q)) return 46;
+        if (idx.rootKey && idx.rootKey !== '—' && idx.rootKey === qCompact) return 35;
+        return 0;
+      }
+
+      // Türkçe / okunuş (Latin harfli) arama — örnek cümle ve not gürültüsü yok
+      if (idx.trKey === q || idx.meaningParts.includes(q)) return 100;
+      if (idx.trKey.startsWith(q) || idx.meaningParts.some(p => p.startsWith(q))) return 86;
+      if ((' ' + idx.meaningKey).includes(' ' + q) || (' ' + idx.trKey).includes(' ' + q)) return 64;
+      if (idx.meaningKey.includes(q) || idx.trKey.includes(q)) return 42;
+      return 0;
     }
 
     function ensureIndexed(entry) {
-      entry._searchKey = computeSearchKey(entry);
+      entry._searchKey = buildSearchIndex(entry);
       return entry;
     }
 
@@ -1143,19 +1180,25 @@
       return entry.meanings.reduce((sum, m) => sum + (m.votes || 0), 0);
     }
 
-    function entryMatchesQuery(entry, q) {
+    function getEntryScore(entry, q, rawQ) {
+      if (!q) return 0;
+      if (!entry._searchKey || typeof entry._searchKey !== 'object') ensureIndexed(entry);
+      return scoreEntryMatch(entry._searchKey, q, rawQ);
+    }
+
+    function entryMatchesQuery(entry, q, rawQ) {
       if (!q) return true;
-      if (!entry._searchKey) ensureIndexed(entry);
-      return entry._searchKey.includes(q);
+      return getEntryScore(entry, q, rawQ) > 0;
     }
 
     function getUndownloadedMatches() {
-      const q = normalizeSearch(state.searchQuery);
+      const rawQ = state.searchQuery;
+      const q = normalizeSearch(rawQ);
       if (!q) return [];
       const counts = {};
       state.entries.forEach(entry => {
         if (isDialectAvailable(entry.dialect)) return;
-        if (entryMatchesQuery(entry, q)) {
+        if (getEntryScore(entry, q, rawQ) > 0) {
           counts[entry.dialect] = (counts[entry.dialect] || 0) + 1;
         }
       });
@@ -1163,25 +1206,48 @@
     }
 
     function getFilteredEntries() {
-      const q = normalizeSearch(state.searchQuery);
-      let list = getAvailableEntries().filter(entry => {
-        if (state.dialectFilter !== 'Tümü' && entry.dialect !== state.dialectFilter) return false;
-        return entryMatchesQuery(entry, q);
+      const rawQ = state.searchQuery;
+      const q = normalizeSearch(rawQ);
+      if (!q) {
+        return getAvailableEntries().filter(entry =>
+          state.dialectFilter === 'Tümü' || entry.dialect === state.dialectFilter
+        );
+      }
+      const scored = [];
+      getAvailableEntries().forEach(entry => {
+        if (state.dialectFilter !== 'Tümü' && entry.dialect !== state.dialectFilter) return;
+        const score = getEntryScore(entry, q, rawQ);
+        if (score > 0) {
+          scored.push({ entry, score, arLen: entry._searchKey.arKey.length });
+        }
       });
 
       if (state.sortBy === 'votes') {
-        list.sort((a, b) => totalVotes(b) - totalVotes(a));
+        scored.sort((a, b) => {
+          const aTop = a.score >= 80 ? 1 : 0;
+          const bTop = b.score >= 80 ? 1 : 0;
+          if (bTop !== aTop) return bTop - aTop;
+          return totalVotes(b.entry) - totalVotes(a.entry);
+        });
       } else if (state.sortBy === 'new') {
-        list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+        scored.sort((a, b) => {
+          const aTop = a.score >= 80 ? 1 : 0;
+          const bTop = b.score >= 80 ? 1 : 0;
+          if (bTop !== aTop) return bTop - aTop;
+          return (b.entry.createdAt || '').localeCompare(a.entry.createdAt || '');
+        });
       } else {
-        list.sort((a, b) => {
-          const av = a.meanings.some(m => m.verified) ? 1 : 0;
-          const bv = b.meanings.some(m => m.verified) ? 1 : 0;
+        scored.sort((a, b) => {
+          if (b.score !== a.score) return b.score - a.score;
+          const av = a.entry.meanings.some(m => m.verified) ? 1 : 0;
+          const bv = b.entry.meanings.some(m => m.verified) ? 1 : 0;
           if (bv !== av) return bv - av;
-          return totalVotes(b) - totalVotes(a);
+          const vd = totalVotes(b.entry) - totalVotes(a.entry);
+          if (vd !== 0) return vd;
+          return a.arLen - b.arLen;
         });
       }
-      return list;
+      return scored.map(item => item.entry);
     }
 
     function openDialectModal() {

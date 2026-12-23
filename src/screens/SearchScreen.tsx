@@ -35,18 +35,60 @@ function totalVotes(entry: WordEntry): number {
   return entry.meanings.reduce((acc, m) => acc + m.votes, 0);
 }
 
-function buildSearchKey(entry: WordEntry): string {
-  return [
-    entry.arabic,
-    entry.translit,
-    entry.root,
-    entry.dialect,
-    entry.pos,
-    ...entry.meanings.map((m) => `${m.text} ${m.note ?? ''}`),
-    ...entry.examples.map((ex) => `${ex.arabic} ${ex.turkish}`),
-  ]
+interface SearchIndex {
+  arKey: string;
+  arNoAl: string;
+  trKey: string;
+  rootKey: string;
+  meaningKey: string;
+  meaningParts: string[];
+}
+
+function buildSearchIndex(entry: WordEntry): SearchIndex {
+  const arKey = normalizeForSearch(entry.arabic);
+  const arNoAl = arKey.startsWith('ال') && arKey.length > 2 ? arKey.slice(2) : arKey;
+  const trKey = normalizeForSearch(entry.translit);
+  const rootKey = normalizeForSearch(entry.root).replace(/\s+/g, '');
+  const meaningRawList = entry.meanings.map((m) => m.text || '');
+  const meaningKey = normalizeForSearch(meaningRawList.join(' , '));
+  const meaningParts = meaningRawList
+    .flatMap((t) => t.split(/[,;/]/))
     .map(normalizeForSearch)
-    .join(' ');
+    .filter(Boolean);
+  return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts };
+}
+
+function scoreEntryMatch(idx: SearchIndex, q: string, rawQ: string): number {
+  if (!q) return 0;
+  const isArabic = /[\u0621-\u064A]/.test(q);
+  const qCompact = q.replace(/\s+/g, '');
+  const isRootPattern = isArabic && rawQ.includes('-');
+
+  if (isRootPattern) {
+    if (idx.rootKey && idx.rootKey !== '—' && idx.rootKey === qCompact) return 100;
+    if (idx.arKey.includes(qCompact)) return 75;
+    return 0;
+  }
+
+  if (isArabic) {
+    const qNoAl = q.startsWith('ال') && q.length > 2 ? q.slice(2) : '';
+    if (idx.arKey === q || idx.arNoAl === q) return 100;
+    if (idx.arKey.startsWith(q)) return 92;
+    if (q.length >= 2 && idx.arNoAl.startsWith(q)) return 84;
+    if (qNoAl && (idx.arNoAl.startsWith(qNoAl) || idx.arKey.startsWith(qNoAl))) return 80;
+    // 1-2 harfli Arapça aramalarda yalnızca o harflerle başlayan kelimeleri öner
+    if (q.length <= 2) return 0;
+    if (` ${idx.arKey}`.includes(` ${q}`)) return 62;
+    if (idx.arKey.includes(q)) return 46;
+    if (idx.rootKey && idx.rootKey !== '—' && idx.rootKey === qCompact) return 35;
+    return 0;
+  }
+
+  if (idx.trKey === q || idx.meaningParts.includes(q)) return 100;
+  if (idx.trKey.startsWith(q) || idx.meaningParts.some((p) => p.startsWith(q))) return 86;
+  if (` ${idx.meaningKey}`.includes(` ${q}`) || ` ${idx.trKey}`.includes(` ${q}`)) return 64;
+  if (idx.meaningKey.includes(q) || idx.trKey.includes(q)) return 42;
+  return 0;
 }
 
 export function SearchScreen({
@@ -103,7 +145,7 @@ export function SearchScreen({
     : 'Tümü';
 
   const indexedEntries = useMemo(
-    () => entries.map((entry) => ({ entry, searchKey: buildSearchKey(entry) })),
+    () => entries.map((entry) => ({ entry, index: buildSearchIndex(entry) })),
     [entries],
   );
 
@@ -115,43 +157,59 @@ export function SearchScreen({
   const filtered = useMemo(() => {
     const q = normalizeForSearch(debouncedQuery);
     if (!q) return [];
-    const list = indexedEntries
-      .filter(({ entry, searchKey }) => {
-        const available =
-          entry.dialect === 'Fasih' ||
-          settings.downloadedDialects.includes(entry.dialect);
-        if (!available) return false;
-        if (activeDialect !== 'Tümü' && entry.dialect !== activeDialect) return false;
-        return searchKey.includes(q);
-      })
-      .map(({ entry }) => entry);
+    const scored: { entry: WordEntry; score: number; arLen: number }[] = [];
+    for (const { entry, index } of indexedEntries) {
+      const available =
+        entry.dialect === 'Fasih' ||
+        settings.downloadedDialects.includes(entry.dialect);
+      if (!available) continue;
+      if (activeDialect !== 'Tümü' && entry.dialect !== activeDialect) continue;
+      const score = scoreEntryMatch(index, q, debouncedQuery);
+      if (score > 0) {
+        scored.push({ entry, score, arLen: index.arKey.length });
+      }
+    }
 
     if (sortBy === 'votes') {
-      return list.sort((a, b) => totalVotes(b) - totalVotes(a));
+      scored.sort((a, b) => {
+        const aTop = a.score >= 80 ? 1 : 0;
+        const bTop = b.score >= 80 ? 1 : 0;
+        if (bTop !== aTop) return bTop - aTop;
+        return totalVotes(b.entry) - totalVotes(a.entry);
+      });
+    } else if (sortBy === 'new') {
+      scored.sort((a, b) => {
+        const aTop = a.score >= 80 ? 1 : 0;
+        const bTop = b.score >= 80 ? 1 : 0;
+        if (bTop !== aTop) return bTop - aTop;
+        return b.entry.createdAt.localeCompare(a.entry.createdAt);
+      });
+    } else {
+      scored.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const av = a.entry.meanings.some((m) => m.verified) ? 1 : 0;
+        const bv = b.entry.meanings.some((m) => m.verified) ? 1 : 0;
+        if (bv !== av) return bv - av;
+        const vd = totalVotes(b.entry) - totalVotes(a.entry);
+        if (vd !== 0) return vd;
+        return a.arLen - b.arLen;
+      });
     }
-    if (sortBy === 'new') {
-      return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    }
-    return list.sort((a, b) => {
-      const av = a.meanings.some((m) => m.verified) ? 1 : 0;
-      const bv = b.meanings.some((m) => m.verified) ? 1 : 0;
-      if (bv !== av) return bv - av;
-      return totalVotes(b) - totalVotes(a);
-    });
+    return scored.map((item) => item.entry);
   }, [indexedEntries, debouncedQuery, activeDialect, sortBy, settings.downloadedDialects]);
 
   const undownloadedMatches = useMemo(() => {
     const q = normalizeForSearch(debouncedQuery);
     if (!q) return [];
     const counts = new Map<string, number>();
-    indexedEntries.forEach(({ entry, searchKey }) => {
+    indexedEntries.forEach(({ entry, index }) => {
       if (
         entry.dialect === 'Fasih' ||
         settings.downloadedDialects.includes(entry.dialect)
       ) {
         return;
       }
-      if (searchKey.includes(q)) {
+      if (scoreEntryMatch(index, q, debouncedQuery) > 0) {
         counts.set(entry.dialect, (counts.get(entry.dialect) ?? 0) + 1);
       }
     });
