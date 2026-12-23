@@ -400,20 +400,24 @@ export function SearchScreen({
         }}
       />
 
-      {/* Sayfanın altında sabit sohbet kutusu tarzı arama çubuğu */}
+      {/* Sayfanın altında şeffaf arka plan üzerinde yüzen ince arama kutucuğu */}
       <View
-        style={[
-          styles.bottomSearchDock,
-          { backgroundColor: palette.bg, borderTopColor: palette.border },
-        ]}
+        pointerEvents="box-none"
+        style={styles.bottomSearchDock}
       >
         <View
           style={[
             styles.searchPill,
-            { backgroundColor: palette.surface, borderColor: palette.border },
+            {
+              backgroundColor:
+                settings.theme === 'dark'
+                  ? 'rgba(22,22,22,0.92)'
+                  : 'rgba(255,255,255,0.94)',
+              borderColor: palette.border,
+            },
           ]}
         >
-          <Text style={{ fontSize: 15, color: palette.textMuted }}>⌕</Text>
+          <Text style={{ fontSize: 13, color: palette.textMuted }}>⌕</Text>
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -427,7 +431,7 @@ export function SearchScreen({
               style={[styles.clearBtn, { backgroundColor: palette.badgeBg }]}
               accessibilityLabel="Aramayı temizle"
             >
-              <Text style={{ fontSize: 14, color: palette.text, fontWeight: '600' }}>×</Text>
+              <Text style={{ fontSize: 13, color: palette.text, fontWeight: '600' }}>×</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -439,28 +443,37 @@ export function SearchScreen({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   bottomSearchDock: {
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 6,
-    borderTopWidth: 1,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    paddingTop: 4,
+    backgroundColor: 'transparent',
   },
   searchPill: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    gap: 8,
+    paddingHorizontal: 12,
+    height: 38,
+    gap: 7,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    paddingVertical: 2,
+    fontSize: 13,
+    paddingVertical: 0,
   },
   clearBtn: {
-    width: 26,
-    height: 26,
+    width: 22,
+    height: 22,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
@@ -489,7 +502,7 @@ const styles = StyleSheet.create({
   },
   sortGroup: { flexDirection: 'row', gap: 4 },
   sortBtn: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  listContent: { paddingHorizontal: 16, paddingBottom: 28, gap: 10 },
+  listContent: { paddingHorizontal: 16, paddingBottom: 72, gap: 10 },
   card: { borderWidth: 1, borderRadius: 18, padding: 14 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   cardInfo: { flex: 1 },
