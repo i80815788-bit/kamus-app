@@ -1,5 +1,6 @@
 import { Dialect, UsageContext, WordEntry, WordPos } from '../types/dictionary';
 import { FASIH_CORE_WORDS } from './fasihCoreWords';
+import { FASIH_BRIDGE_WORDS } from './fasihBridgeWords';
 
 type RawTuple = [
   id: string,
@@ -433,4 +434,34 @@ const BULK_FASIH_ENTRIES: WordEntry[] = FASIH_CORE_WORDS.map(
   }),
 );
 
-export const SEED_ENTRIES: WordEntry[] = [...CURATED_ENTRIES, ...BULK_FASIH_ENTRIES];
+const BRIDGE_FASIH_ENTRIES: WordEntry[] = FASIH_BRIDGE_WORDS.map(
+  ([id, arabic, translit, root, pos, meaning]) => ({
+    id,
+    arabic,
+    translit,
+    root,
+    pos,
+    dialect: 'Fasih',
+    createdAt: '2026-12-01',
+    meanings: [
+      {
+        id: `${id}_m1`,
+        text: meaning,
+        note: 'İngilizce Vikisözlük / Kaikki.org verisinden Türkçe Vikisözlük köprüsüyle aktarıldı (CC BY-SA 4.0). Topluluk incelemesine açıktır.',
+        author: 'Vikisözlük (EN–TR köprü)',
+        votes: 8,
+        userVote: 0,
+        verified: false,
+        createdAt: '2026-12-01',
+      },
+    ],
+    examples: [],
+    comments: [],
+  }),
+);
+
+export const SEED_ENTRIES: WordEntry[] = [
+  ...CURATED_ENTRIES,
+  ...BULK_FASIH_ENTRIES,
+  ...BRIDGE_FASIH_ENTRIES,
+];

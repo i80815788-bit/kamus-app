@@ -323,7 +323,7 @@ export function SettingsScreen({
           </Text>
         </TouchableOpacity>
         <Text style={{ fontSize: 11, color: palette.textMuted, textAlign: 'center', marginTop: 2 }}>
-          Veri kaynağı: Vikisözlük / Kaikki.org (CC BY-SA 4.0)
+          Veri kaynağı: Vikisözlük / Kaikki.org (CC BY-SA 4.0, EN–TR köprü)
         </Text>
       </View>
     </ScrollView>
