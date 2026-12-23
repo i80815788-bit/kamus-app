@@ -398,13 +398,6 @@
       </div>
     </div>
 
-    <!-- Lehçe Paketleri Yönetim Penceresi (Modal) -->
-    <div id="dialectModal" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center" style="background-color: var(--overlay);">
-      <div id="dialectModalPanel" class="w-full max-w-lg rounded-t-3xl sm:rounded-3xl border hairline p-5 space-y-4 fade-in" style="background-color: var(--bg); max-height: 85vh; overflow-y: auto;">
-        <!-- JS tarafından doldurulur -->
-      </div>
-    </div>
-
     <!-- Bildirim (Toast) -->
     <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-medium toast whitespace-nowrap"></div>
   </div>
@@ -1075,7 +1068,8 @@
     const state = {
       entries: loadEntries(),
       settings: loadSettings(),
-      tab: 'search', // 'search' | 'add' | 'settings'
+      tab: 'search', // 'search' | 'add' | 'settings' | 'dialects'
+      prevTab: 'search',
       selectedWordId: null,
       searchQuery: '',
       dialectFilter: 'Tümü',
@@ -1142,6 +1136,8 @@
         title.textContent = 'Katkı Yap';
       } else if (state.tab === 'settings') {
         title.textContent = 'Profil';
+      } else if (state.tab === 'dialects') {
+        title.textContent = 'Lehçe Paketleri';
       } else {
         title.textContent = 'Kâmûs';
       }
@@ -1251,19 +1247,24 @@
     }
 
     function openDialectModal() {
-      const modal = document.getElementById('dialectModal');
-      const panel = document.getElementById('dialectModalPanel');
-      renderDialectModalContent();
-      modal.classList.remove('hidden');
-      panel.focus?.();
+      if (typeof closeAttachMenu === 'function') closeAttachMenu();
+      state.selectedWordId = null;
+      if (state.tab !== 'dialects') {
+        state.prevTab = state.tab;
+      }
+      state.tab = 'dialects';
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
     function closeDialectModal() {
-      document.getElementById('dialectModal').classList.add('hidden');
+      state.tab = state.prevTab || 'search';
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
-    function renderDialectModalContent() {
-      const panel = document.getElementById('dialectModalPanel');
+    function renderDialectsTab() {
+      const main = document.getElementById('mainContent');
       const rows = DIALECT_META.map(meta => {
         const count = state.entries.filter(e => e.dialect === meta.id).length;
         if (meta.core) {
@@ -1301,24 +1302,17 @@
         `;
       }).join('');
 
-      panel.innerHTML = `
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="text-base font-semibold">Lehçe Paketleri</h2>
-            <p class="text-xs mt-0.5" style="color: var(--text-muted);">Yalnızca ihtiyacınız olan lehçeleri indirip üst çubuğa ekleyin.</p>
-          </div>
-          <button id="closeDialectModalBtn" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center shrink-0" aria-label="Kapat">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
-          </button>
+      main.innerHTML = `
+        <div class="space-y-4 fade-in">
+          <p class="text-xs" style="color: var(--text-muted);">Yalnızca ihtiyacınız olan lehçeleri indirip üst çubuğa ekleyin.</p>
+          <div class="space-y-2.5">${rows}</div>
+          <button id="doneDialectModalBtn" class="btn-primary w-full py-3 rounded-2xl text-xs font-semibold">Tamam</button>
         </div>
-        <div class="space-y-2.5">${rows}</div>
-        <button id="doneDialectModalBtn" class="btn-primary w-full py-2.5 rounded-2xl text-xs font-semibold">Tamam</button>
       `;
 
-      document.getElementById('closeDialectModalBtn').addEventListener('click', closeDialectModal);
       document.getElementById('doneDialectModalBtn').addEventListener('click', closeDialectModal);
 
-      const fasihBtn = panel.querySelector('[data-toggle-fasih-pill]');
+      const fasihBtn = main.querySelector('[data-toggle-fasih-pill]');
       if (fasihBtn) {
         fasihBtn.addEventListener('click', () => {
           state.settings.showFasihPill = !state.settings.showFasihPill;
@@ -1327,12 +1321,11 @@
           }
           saveSettings();
           showToast(state.settings.showFasihPill ? 'Fasih sekmesi üst çubuğa eklendi' : 'Fasih sekmesi gizlendi');
-          renderDialectModalContent();
-          render();
+          renderDialectsTab();
         });
       }
 
-      panel.querySelectorAll('[data-toggle-dialect]').forEach(btn => {
+      main.querySelectorAll('[data-toggle-dialect]').forEach(btn => {
         btn.addEventListener('click', () => {
           const dialect = btn.dataset.toggleDialect;
           const exists = state.settings.downloadedDialects.includes(dialect);
@@ -1346,8 +1339,7 @@
             saveSettings();
             showToast(`${dialect} lehçesi indirildi ve eklendi`);
           }
-          renderDialectModalContent();
-          render();
+          renderDialectsTab();
         });
       });
     }
@@ -2129,6 +2121,8 @@
         renderSearchTab();
       } else if (state.tab === 'add') {
         renderAddTab();
+      } else if (state.tab === 'dialects') {
+        renderDialectsTab();
       } else {
         renderSettingsTab();
       }
@@ -2146,6 +2140,8 @@
       if (state.selectedWordId) {
         state.selectedWordId = null;
         render();
+      } else if (state.tab === 'dialects') {
+        closeDialectModal();
       } else {
         goHome();
       }
@@ -2334,14 +2330,10 @@
       }
     });
 
-    const dialectModal = document.getElementById('dialectModal');
-    dialectModal.addEventListener('click', (e) => {
-      if (e.target === dialectModal) closeDialectModal();
-    });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (!attachMenu.classList.contains('hidden')) closeAttachMenu();
-        if (!dialectModal.classList.contains('hidden')) closeDialectModal();
+        if (state.tab === 'dialects') closeDialectModal();
       }
     });
 

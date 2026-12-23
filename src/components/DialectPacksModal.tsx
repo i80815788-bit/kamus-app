@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -67,7 +68,7 @@ export function DialectPacksModal({
             </TouchableOpacity>
           </View>
 
-          <View style={styles.list}>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
             {DIALECT_META.map((meta) => {
               const count = entries.filter((e) => e.dialect === meta.id).length;
               if (meta.core) {
@@ -168,7 +169,7 @@ export function DialectPacksModal({
                 </View>
               );
             })}
-          </View>
+          </ScrollView>
 
           <TouchableOpacity
             onPress={onClose}
@@ -195,6 +196,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     borderWidth: 1,
     padding: 20,
+    paddingBottom: 28,
+    maxHeight: '85%',
     gap: 14,
   },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
