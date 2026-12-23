@@ -274,6 +274,36 @@ export default function App() {
         </View>
 
         <View style={styles.headerRight}>
+          {!selectedEntry && tab === 'search' && (
+            <TouchableOpacity
+              onPress={() => updateSettings({ showHareke: !settings.showHareke })}
+              style={[
+                styles.iconBtn,
+                {
+                  backgroundColor: settings.showHareke
+                    ? palette.invertedBg
+                    : 'transparent',
+                  borderColor: settings.showHareke
+                    ? palette.invertedBg
+                    : palette.border,
+                },
+              ]}
+              accessibilityLabel="Hareke aç/kapat"
+            >
+              <Text
+                style={{
+                  color: settings.showHareke
+                    ? palette.invertedText
+                    : palette.text,
+                  fontSize: 15,
+                  fontWeight: '700',
+                  lineHeight: 19,
+                }}
+              >
+                {settings.showHareke ? 'حَ' : 'ح'}
+              </Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             onPress={() => {
               setSelectedWordId(null);

@@ -247,6 +247,9 @@
             </button>
           </div>
           <div class="flex items-center gap-2 shrink-0">
+            <button id="headerHarekeBtn" class="hidden w-8 h-8 rounded-full items-center justify-center shrink-0 transition-colors" aria-label="Hareke aç/kapat" title="Hareke">
+              <span id="headerHarekeGlyph" class="ar-text text-sm leading-none" style="font-family: 'Traditional Arabic', 'Geeza Pro', 'Noto Naskh Arabic', serif; font-weight: 700;">حَ</span>
+            </button>
             <button id="headerAddBtn" class="h-8 px-3 rounded-full text-xs font-medium btn-ghost flex items-center gap-1 whitespace-nowrap" aria-label="Katkı Yap" title="Yeni kelime ekle">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
               <span>Katkı Yap</span>
@@ -841,10 +844,18 @@
       const title = document.getElementById('headerTitle');
       const addBtn = document.getElementById('headerAddBtn');
       const profileBtn = document.getElementById('headerProfileBtn');
+      const harekeBtn = document.getElementById('headerHarekeBtn');
+      const harekeGlyph = document.getElementById('headerHarekeGlyph');
 
       const isHome = !state.selectedWordId && state.tab === 'search';
       backBtn.classList.toggle('hidden', isHome);
       backBtn.classList.toggle('flex', !isHome);
+
+      harekeBtn.classList.toggle('hidden', !isHome);
+      harekeBtn.classList.toggle('flex', isHome);
+      harekeBtn.classList.toggle('pill-active', state.settings.showHareke);
+      harekeBtn.classList.toggle('btn-ghost', !state.settings.showHareke);
+      harekeGlyph.textContent = state.settings.showHareke ? 'حَ' : 'ح';
 
       if (state.selectedWordId) {
         const entry = state.entries.find(e => e.id === state.selectedWordId);
@@ -1657,7 +1668,7 @@
 
           <h2 class="text-xs font-semibold uppercase tracking-wider px-1 pt-1" style="color: var(--text-muted);">Ayarlar</h2>
 
-          <!-- Gündüz / Gece Modu ve Hareke -->
+          <!-- Gündüz / Gece Modu -->
           <section class="card-surface rounded-2xl divide-y hairline">
             <div class="p-4 flex items-center justify-between gap-3">
               <div>
@@ -1665,15 +1676,6 @@
                 <p class="text-xs" style="color: var(--text-muted);">${state.settings.theme === 'dark' ? 'Gece modu aktif' : 'Gündüz modu aktif'}</p>
               </div>
               <button id="themeSwitch" class="switch-track shrink-0" data-on="${state.settings.theme === 'dark'}" aria-label="Gündüz ve gece modunu değiştir">
-                <span class="switch-thumb"></span>
-              </button>
-            </div>
-            <div class="p-4 flex items-center justify-between gap-3">
-              <div>
-                <p class="text-sm font-medium">Hareke Gösterimi</p>
-                <p class="text-xs" style="color: var(--text-muted);">Kapalıyken tüm kelimeler ve örnekler harekesiz görünür</p>
-              </div>
-              <button id="harekeSwitch" class="switch-track shrink-0" data-on="${state.settings.showHareke}" aria-label="Hareke aç/kapat">
                 <span class="switch-thumb"></span>
               </button>
             </div>
@@ -1768,12 +1770,6 @@
         render();
       });
 
-      document.getElementById('harekeSwitch').addEventListener('click', () => {
-        state.settings.showHareke = !state.settings.showHareke;
-        saveSettings();
-        render();
-      });
-
       document.getElementById('settingsManageDialectsBtn').addEventListener('click', openDialectModal);
 
       document.querySelectorAll('.size-btn').forEach(btn => {
@@ -1846,6 +1842,12 @@
     });
 
     document.getElementById('headerHomeBtn').addEventListener('click', goHome);
+
+    document.getElementById('headerHarekeBtn').addEventListener('click', () => {
+      state.settings.showHareke = !state.settings.showHareke;
+      saveSettings();
+      render();
+    });
 
     document.getElementById('headerAddBtn').addEventListener('click', () => {
       state.selectedWordId = null;

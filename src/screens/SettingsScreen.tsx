@@ -113,7 +113,7 @@ export function SettingsScreen({
         Ayarlar
       </Text>
 
-      {/* Gündüz / Gece Modu & Hareke */}
+      {/* Gündüz / Gece Modu */}
       <View
         style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}
       >
@@ -129,19 +129,6 @@ export function SettingsScreen({
           <Switch
             value={settings.theme === 'dark'}
             onValueChange={(v) => onUpdateSettings({ theme: v ? 'dark' : 'light' })}
-          />
-        </View>
-        <View style={[styles.divider, { backgroundColor: palette.border }]} />
-        <View style={styles.switchRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.rowTitle, { color: palette.text }]}>Hareke Gösterimi</Text>
-            <Text style={{ fontSize: 12, color: palette.textMuted }}>
-              Kapalıyken tüm kelimeler harekesiz görünür
-            </Text>
-          </View>
-          <Switch
-            value={settings.showHareke}
-            onValueChange={(v) => onUpdateSettings({ showHareke: v })}
           />
         </View>
       </View>
