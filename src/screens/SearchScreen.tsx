@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -44,6 +46,23 @@ export function SearchScreen({
   const [query, setQuery] = useState('');
   const [dialect, setDialect] = useState<DialectFilter>('Tümü');
   const [sortBy, setSortBy] = useState<SortOption>('top');
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+
+  const handlePickAttachment = (label: string) => {
+    setAttachMenuOpen(false);
+    Alert.alert(
+      label,
+      `${label} ile arama/kelime tarama özelliği cihaz derlemesinde (expo-image-picker / expo-document-picker) bağlanacaktır.`,
+    );
+  };
+
+  const handleVoiceSearch = () => {
+    setAttachMenuOpen(false);
+    Alert.alert(
+      'Sesle Yazma',
+      'Konuşarak arama için telefon klavyesindeki mikrofonu kullanabilir veya mobil derlemede yerleşik ses tanıma bağlantısını etkinleştirebilirsiniz.',
+    );
+  };
 
   const size = getSizeSpec(settings.fontSize);
   const arFont = getArabicFontSpec(settings.fontFamily);
@@ -400,11 +419,57 @@ export function SearchScreen({
         }}
       />
 
-      {/* Sayfanın altında şeffaf arka plan üzerinde yüzen ince arama kutucuğu */}
-      <View
-        pointerEvents="box-none"
-        style={styles.bottomSearchDock}
-      >
+      {/* Dışarı dokunulduğunda ekleme menüsünü kapat */}
+      {attachMenuOpen && (
+        <Pressable
+          style={styles.menuBackdrop}
+          onPress={() => setAttachMenuOpen(false)}
+        />
+      )}
+
+      {/* Sayfanın altında şeffaf arka plan üzerinde yüzen arama kutucuğu */}
+      <View pointerEvents="box-none" style={styles.bottomSearchDock}>
+        {attachMenuOpen && (
+          <View
+            style={[
+              styles.attachMenu,
+              {
+                backgroundColor:
+                  settings.theme === 'dark'
+                    ? 'rgba(34,34,34,0.98)'
+                    : 'rgba(255,255,255,0.98)',
+                borderColor: palette.border,
+              },
+            ]}
+          >
+            {(
+              [
+                ['Kamera', '◉'],
+                ['Fotoğraflar', '◫'],
+                ['Dosyalar', '📎'],
+              ] as [string, string][]
+            ).map(([label, glyph]) => (
+              <TouchableOpacity
+                key={label}
+                onPress={() => handlePickAttachment(label)}
+                style={styles.attachItem}
+              >
+                <View
+                  style={[
+                    styles.attachIconCircle,
+                    { backgroundColor: palette.badgeBg },
+                  ]}
+                >
+                  <Text style={{ fontSize: 15, color: palette.text }}>{glyph}</Text>
+                </View>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: palette.text }}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
         <View
           style={[
             styles.searchPill,
@@ -417,7 +482,16 @@ export function SearchScreen({
             },
           ]}
         >
-          <Text style={{ fontSize: 13, color: palette.textMuted }}>⌕</Text>
+          <TouchableOpacity
+            onPress={() => setAttachMenuOpen((v) => !v)}
+            style={styles.capsuleIconBtn}
+            accessibilityLabel="Kamera, fotoğraf veya dosya ekle"
+          >
+            <Text style={{ fontSize: 21, lineHeight: 22, color: palette.text, fontWeight: '400' }}>
+              {attachMenuOpen ? '×' : '+'}
+            </Text>
+          </TouchableOpacity>
+
           <TextInput
             value={query}
             onChangeText={setQuery}
@@ -425,6 +499,7 @@ export function SearchScreen({
             placeholderTextColor={palette.textMuted}
             style={[styles.searchInput, { color: palette.text }]}
           />
+
           {query.length > 0 && (
             <TouchableOpacity
               onPress={() => setQuery('')}
@@ -434,6 +509,14 @@ export function SearchScreen({
               <Text style={{ fontSize: 13, color: palette.text, fontWeight: '600' }}>×</Text>
             </TouchableOpacity>
           )}
+
+          <TouchableOpacity
+            onPress={handleVoiceSearch}
+            style={styles.capsuleIconBtn}
+            accessibilityLabel="Konuşarak ara"
+          >
+            <Text style={{ fontSize: 16, color: palette.text }}>🎙</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </KeyboardAvoidingView>
@@ -442,6 +525,13 @@ export function SearchScreen({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  menuBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
   bottomSearchDock: {
     position: 'absolute',
     left: 0,
@@ -452,24 +542,61 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     backgroundColor: 'transparent',
   },
+  attachMenu: {
+    alignSelf: 'flex-start',
+    width: 220,
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 8,
+    gap: 4,
+    marginBottom: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  attachItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+  },
+  attachIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchPill: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 14,
+    paddingHorizontal: 8,
     height: 44,
-    gap: 8,
+    gap: 4,
     shadowColor: '#000',
     shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
     elevation: 4,
   },
+  capsuleIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchInput: {
     flex: 1,
     fontSize: 14,
     paddingVertical: 0,
+    paddingHorizontal: 4,
   },
   clearBtn: {
     width: 24,
