@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Kâmûs",
+    "slug": "kamus-sozluk",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#ffffff",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.kamus.sozluk"
+    },
+    "android": {
+      "package": "com.kamus.sozluk",
+      "adaptiveIcon": {
+        "backgroundColor": "#111111"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

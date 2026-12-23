@@ -1,0 +1,1905 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kâmûs — Topluluk Tabanlı Arapça Sözlük</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+    }
+
+    /* Açık ve koyu minimalist siyah-beyaz tema değişkenleri */
+    #app[data-theme="light"] {
+      --bg: #ffffff;
+      --surface: #f7f7f7;
+      --surface-elevated: #ffffff;
+      --surface-subtle: #f0f0f0;
+      --border: #e5e5e5;
+      --border-strong: #111111;
+      --text: #111111;
+      --text-secondary: #525252;
+      --text-muted: #737373;
+      --inv-bg: #111111;
+      --inv-text: #ffffff;
+      --badge-bg: #f0f0f0;
+      --badge-text: #262626;
+      --ring: rgba(17, 17, 17, 0.14);
+      --overlay: rgba(0, 0, 0, 0.4);
+    }
+
+    #app[data-theme="dark"] {
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --surface-elevated: #171717;
+      --surface-subtle: #202020;
+      --border: #262626;
+      --border-strong: #f5f5f5;
+      --text: #f5f5f5;
+      --text-secondary: #b3b3b3;
+      --text-muted: #8c8c8c;
+      --inv-bg: #f5f5f5;
+      --inv-text: #0a0a0a;
+      --badge-bg: #202020;
+      --badge-text: #e5e5e5;
+      --ring: rgba(245, 245, 245, 0.18);
+      --overlay: rgba(0, 0, 0, 0.72);
+    }
+
+    #app {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .ar-text {
+      direction: rtl;
+      unicode-bidi: isolate;
+      transition: font-size 0.15s ease;
+    }
+
+    /* Arapça yazı karakteri seçenekleri (çevrimdışı sistem font yığınları) */
+    .ar-font-naskh {
+      font-family: "Traditional Arabic", "Geeza Pro", "Noto Naskh Arabic", "Arabic Typesetting", "Times New Roman", serif;
+      line-height: 1.7;
+      font-weight: 500;
+    }
+    .ar-font-sans {
+      font-family: "Noto Sans Arabic", "SF Arabic", "DejaVu Sans", "Segoe UI", Arial, sans-serif;
+      line-height: 1.65;
+      font-weight: 400;
+    }
+    .ar-font-serif {
+      font-family: "Amiri", "Scheherazade New", "DejaVu Serif", "Noto Naskh Arabic", Georgia, serif;
+      line-height: 1.85;
+      font-weight: 400;
+    }
+    .ar-font-bold {
+      font-family: "Noto Kufi Arabic", "DejaVu Sans", "Segoe UI", Arial, sans-serif;
+      line-height: 1.6;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .hairline {
+      border-color: var(--border);
+    }
+
+    .card-surface {
+      background-color: var(--surface-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .subtle-surface {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .btn-primary {
+      background-color: var(--inv-bg);
+      color: var(--inv-text);
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover {
+      opacity: 0.9;
+    }
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-ghost {
+      background-color: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-ghost:hover {
+      background-color: var(--surface-subtle);
+    }
+
+    .pill-active {
+      background-color: var(--inv-bg);
+      color: var(--inv-text);
+      border: 1px solid var(--inv-bg);
+    }
+    .pill-inactive {
+      background-color: transparent;
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+    .pill-inactive:hover {
+      border-color: var(--text-muted);
+      color: var(--text);
+    }
+
+    .input-field {
+      background-color: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .input-field:focus {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 2px var(--ring);
+    }
+    .input-field::placeholder {
+      color: var(--text-muted);
+    }
+
+    .bottom-dock {
+      background-color: var(--bg);
+      border-top: 1px solid var(--border);
+    }
+
+    .bottom-search-pill {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .bottom-search-pill:focus-within {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 2px var(--ring);
+    }
+    .bottom-search-pill input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .tab-bar {
+      background-color: var(--bg);
+    }
+
+    /* İnce yatay kaydırma çubuğu gizleme */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    .fade-in {
+      animation: fadeIn 0.18s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .toast {
+      background-color: var(--inv-bg);
+      color: var(--inv-text);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    }
+
+    .switch-track {
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background-color: var(--surface-subtle);
+      border: 1px solid var(--border);
+      position: relative;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+      cursor: pointer;
+    }
+    .switch-track[data-on="true"] {
+      background-color: var(--inv-bg);
+      border-color: var(--inv-bg);
+    }
+    .switch-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background-color: var(--text);
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+    .switch-track[data-on="true"] .switch-thumb {
+      transform: translateX(20px);
+      background-color: var(--inv-text);
+    }
+  </style>
+</head>
+<body>
+  <div id="app" data-theme="light">
+    <div class="mx-auto w-full max-w-lg min-h-screen flex flex-col relative">
+      <!-- Sabit Üst Başlık -->
+      <div id="stickyTop" class="sticky top-0 z-20" style="background-color: var(--bg);">
+        <header id="topHeader" class="px-4 py-3 border-b hairline flex items-center justify-between gap-2" style="background-color: var(--bg);">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button id="backBtn" class="hidden w-9 h-9 rounded-full btn-ghost items-center justify-center shrink-0" aria-label="Geri dön">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h1 id="headerTitle" class="text-lg font-semibold tracking-tight truncate">Kâmûs</h1>
+                <span class="text-xs px-2 py-0.5 rounded-full" style="background-color: var(--badge-bg); color: var(--text-muted);" id="offlineBadge" title="Veriler cihazınızda çevrimdışı saklanıyor">Çevrimdışı</span>
+              </div>
+              <p id="headerSubtitle" class="text-xs truncate" style="color: var(--text-muted);">Topluluk Tabanlı Arapça Sözlük</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="quickHarekeBtn" class="h-8 px-2.5 rounded-full text-xs font-medium btn-ghost" title="Harekeli / Harekesiz görünümü değiştir">
+              Hareke: Açık
+            </button>
+            <button id="quickThemeBtn" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center" aria-label="Tema değiştir" title="Açık / Koyu tema">
+              <svg id="themeIconSun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+              <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            </button>
+          </div>
+        </header>
+      </div>
+
+      <!-- Ana İçerik -->
+      <main id="mainContent" class="flex-1 px-4 pt-3 pb-36">
+        <!-- JS tarafından doldurulur -->
+      </main>
+
+      <!-- Altta Sabit Arama Kutusu ve Gezinme Çubuğu -->
+      <div id="bottomDock" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 bottom-dock">
+        <!-- Sohbet kutucuğu tarzında alta sabit arama çubuğu -->
+        <div id="stickySearchBar" class="hidden px-3 pt-2.5 pb-1.5" style="background-color: var(--bg);">
+          <div class="bottom-search-pill flex items-center rounded-full px-3.5 py-2 gap-2">
+            <svg class="shrink-0 pointer-events-none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--text-muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input
+              id="searchInput"
+              type="search"
+              placeholder="Arapça, okunuş veya Türkçe kelime yaz..."
+              class="flex-1 min-w-0 bg-transparent outline-none text-sm py-0.5"
+              style="color: var(--text);"
+            />
+            <button id="clearSearchBtn" class="hidden w-7 h-7 rounded-full items-center justify-center shrink-0 transition-opacity hover:opacity-80" style="background-color: var(--badge-bg); color: var(--text);" aria-label="Aramayı temizle">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Alt Gezinme Çubuğu -->
+        <nav id="bottomNav" class="tab-bar px-2 py-2 grid grid-cols-3 gap-1">
+          <button data-tab="search" class="nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-xs font-medium transition-colors">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <span>Sözlük</span>
+          </button>
+          <button data-tab="add" class="nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-xs font-medium transition-colors">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+            <span>Katkı Yap</span>
+          </button>
+          <button data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-xs font-medium transition-colors">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+            <span>Ayarlar</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+
+    <!-- Lehçe Paketleri Yönetim Penceresi (Modal) -->
+    <div id="dialectModal" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center" style="background-color: var(--overlay);">
+      <div id="dialectModalPanel" class="w-full max-w-lg rounded-t-3xl sm:rounded-3xl border hairline p-5 space-y-4 fade-in" style="background-color: var(--bg); max-height: 85vh; overflow-y: auto;">
+        <!-- JS tarafından doldurulur -->
+      </div>
+    </div>
+
+    <!-- Bildirim (Toast) -->
+    <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full text-xs font-medium toast whitespace-nowrap"></div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'kamus_offline_data_v1';
+    const SETTINGS_KEY = 'kamus_offline_settings_v1';
+    const DIALECTS = ['Tümü', 'Fasih', 'Mısır', 'Şam', 'Körfez', 'Mağrip'];
+    const DIALECT_META = [
+      { id: 'Fasih', desc: 'Standart ve Modern Arapça', core: true },
+      { id: 'Mısır', desc: 'Mısır ve Sudan günlük konuşması', core: false },
+      { id: 'Şam', desc: 'Suriye, Lübnan, Ürdün ve Filistin', core: false },
+      { id: 'Körfez', desc: 'Körfez ülkeleri ve Irak', core: false },
+      { id: 'Mağrip', desc: 'Fas, Cezayir ve Tunus', core: false }
+    ];
+    const POS_LIST = ['İsim', 'Fiil', 'Sıfat', 'İfade', 'Zarf'];
+    const CONTEXTS = ['Günlük', 'Resmi', 'Sokak', 'Akademik', 'Ticari'];
+
+    const FONT_OPTIONS = [
+      { id: 'naskh', label: 'Klasik Nesh', desc: 'Geleneksel, okunaklı sözlük tarzı', sample: 'كِتَابٌ وَقَلَمٌ' },
+      { id: 'sans', label: 'Modern Sade', desc: 'Çağdaş ve yalın arayüz yazısı', sample: 'كِتَابٌ وَقَلَمٌ' },
+      { id: 'serif', label: 'Edebi / Kitap', desc: 'Harekeleri ferah gösteren satır arası', sample: 'كِتَابٌ وَقَلَمٌ' },
+      { id: 'bold', label: 'Kalın Kûfi', desc: 'Yüksek kontrastlı vurgulu başlıklar', sample: 'كِتَابٌ وَقَلَمٌ' }
+    ];
+
+    const SIZE_OPTIONS = [
+      { id: 'sm', label: 'Küçük', wordPx: 22, bodyPx: 16 },
+      { id: 'md', label: 'Normal', wordPx: 28, bodyPx: 19 },
+      { id: 'lg', label: 'Büyük', wordPx: 34, bodyPx: 22 },
+      { id: 'xl', label: 'Çok Büyük', wordPx: 40, bodyPx: 26 }
+    ];
+
+    /* Arapça hareke temizleme ve esnek arama normalizasyonu */
+    function stripHareke(str) {
+      return (str || '').replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, '');
+    }
+
+    function normalizeSearch(str) {
+      if (!str) return '';
+      return stripHareke(str)
+        .toLocaleLowerCase('tr')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ؤ/g, 'و')
+        .replace(/ئ/g, 'ي')
+        .replace(/ç/g, 'c')
+        .replace(/ğ/g, 'g')
+        .replace(/ı/g, 'i')
+        .replace(/ö/g, 'o')
+        .replace(/ş/g, 's')
+        .replace(/ü/g, 'u')
+        .replace(/[âêîôû]/g, m => ({ 'â': 'a', 'ê': 'e', 'î': 'i', 'ô': 'o', 'û': 'u' }[m]))
+        .replace(/q/g, 'k')
+        .replace(/[-ـ\s]+/g, ' ')
+        .trim();
+    }
+
+    function displayArabic(text) {
+      return state.settings.showHareke ? text : stripHareke(text);
+    }
+
+    function getSizeConfig() {
+      return SIZE_OPTIONS.find(s => s.id === state.settings.fontSize) || SIZE_OPTIONS[1];
+    }
+
+    function arFontClass() {
+      return `ar-font-${state.settings.fontFamily}`;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text ?? '';
+      return div.innerHTML;
+    }
+
+    function uid(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    /* Genişletilmiş çevrimdışı sözlük verisi (304 kelime: Fasih temel + 4 lehçe paketi) */
+    const SEED_AUTHORS = ["Zeynep A.","Kerem T.","Meryem S.","Ahmet G.","Ömer F.","Elif Ş.","Sema T.","Yusuf D.","Tarık H.","Rana M.","Halid N.","Yasin L."];
+    const RAW_SEED_WORDS = [
+  // === SELAMLAŞMA & GÜNLÜK KALIPLAR (FASİH) ===
+  ['w_marhaba', 'مَرْحَبًا', 'merhaben', 'ر-ح-ب', 'İfade', 'Fasih', 'Merhaba, hoş geldiniz', 'Her ortamda rahatlıkla kullanılan selamlama.', 'مَرْحَبًا بِكَ فِي مَدِينَتِنَا.', 'Şehrimize hoş geldin.', 'Günlük', 58, true],
+  ['w_ahlan', 'أَهْلًا وَسَهْلًا', 'ehlen ve sehlen', 'أ-ه-ل', 'İfade', 'Fasih', 'Hoş geldiniz, sefalar getirdiniz', 'Cevap olarak أَهْلًا بِكَ (ehlen bike) denir.', 'أَهْلًا وَسَهْلًا، تَفَضَّلْ بِالْجُلُوسِ.', 'Hoş geldiniz, buyurun oturun.', 'Günlük', 52, true],
+  ['w_salam_alaykum', 'اَلسَّلَامُ عَلَيْكُمْ', 'es-selâmü aleyküm', 'س-ل-م', 'İfade', 'Fasih', 'Selamün aleyküm, esenlik üzerinize olsun', 'Cevabı: وَعَلَيْكُمُ السَّلَامُ.', 'السَّلَامُ عَلَيْكُمْ، كَيْفَ حَالُكُمْ؟', 'Selamün aleyküm, nasılsınız?', 'Günlük', 67, true],
+  ['w_shukran', 'شُكْرًا', 'şükran', 'ش-ك-ر', 'İfade', 'Fasih', 'Teşekkürler, sağ olun', 'Çok teşekkürler için شُكْرًا جَزِيلًا denir.', 'شُكْرًا جَزِيلًا عَلَى مُسَاعَدَتِكَ.', 'Yardımın için çok teşekkür ederim.', 'Günlük', 64, true],
+  ['w_afwan', 'عَفْوًا', 'afven', 'ع-ف-و', 'İfade', 'Fasih', 'Rica ederim, bir şey değil, affedersiniz', 'Hem teşekkür cevabı hem özür için kullanılır.', 'عَفْوًا، هَلْ يُمْكِنُنِي السُّؤَالُ؟', 'Affedersiniz, bir soru sorabilir miyim?', 'Günlük', 49, true],
+  ['w_min_fadlik', 'مِنْ فَضْلِكَ', 'min fadlike', 'ف-ض-ل', 'İfade', 'Fasih', 'Lütfen, rica etsem', 'Kadın için مِنْ فَضْلِكِ (min fadliki).', 'كُوبُ مَاءٍ مِنْ فَضْلِكَ.', 'Lütfen bir bardak su.', 'Günlük', 45, true],
+  ['w_law_samaht', 'لَوْ سَمَحْتَ', 'lev semahte', 'س-م-ح', 'İfade', 'Fasih', 'Müsaadenizle, affedersiniz, lütfen', 'Nazikçe dikkat çekmek veya izin istemek için.', 'لَوْ سَمَحْتَ، أَيْنَ الْمَحَطَّةُ؟', 'Affedersiniz, istasyon nerede?', 'Günlük', 38, true],
+  ['w_naam', 'نَعَمْ', 'neam', 'ن-ع-م', 'Zarf', 'Fasih', 'Evet, doğru', 'Resmi ve standart onay kelimesidir.', 'نَعَمْ، فَهِمْتُ الدَّرْسَ جَيِّدًا.', 'Evet, dersi iyi anladım.', 'Günlük', 41, true],
+  ['w_la', 'لَا', 'lâ', '—', 'Zarf', 'Fasih', 'Hayır, değil, yok', 'Olumsuzluk bildirir.', 'لَا، لَمْ أَرَهُ الْيَوْمَ.', 'Hayır, bugün onu görmedim.', 'Günlük', 40, true],
+  ['w_rubbama', 'رُبَّمَا', 'rubbemâ', 'ر-ب-ب', 'Zarf', 'Fasih', 'Belki, muhtemelen, ola ki', 'İhtimal bildirir.', 'رُبَّمَا نُسَافِرُ غَدًا.', 'Belki yarın seyahat ederiz.', 'Günlük', 28, true],
+  ['w_maa_salamah', 'مَعَ السَّلَامَةِ', 'meas-selâme', 'س-ل-م', 'İfade', 'Fasih', 'Hoşça kalın, güle güle, selametle', 'Ayrılırken en yaygın veda ifadesi.', 'مَعَ السَّلَامَةِ، أَرَاكَ قَرِيبًا.', 'Hoşça kal, yakında görüşürüz.', 'Günlük', 46, true],
+  ['w_ila_liqa', 'إِلَى اللِّقَاءِ', 'ilel-likâ', 'ل-ق-ي', 'İfade', 'Fasih', 'Görüşmek üzere', 'Tekrar buluşma temennisi.', 'إِلَى اللِّقَاءِ فِي الْأُسْبُوعِ الْقَادِمِ.', 'Gelecek hafta görüşmek üzere.', 'Günlük', 34, true],
+  ['w_sabah_khayr', 'صَبَاحُ الْخَيْرِ', 'sabâhul-hayr', 'ص-ب-ح', 'İfade', 'Fasih', 'Günaydın, hayırlı sabahlar', 'Cevabı: صَبَاحُ النُّورِ (sabâhun-nûr).', 'صَبَاحُ الْخَيْرِ يَا صَدِيقِي.', 'Günaydın arkadaşım.', 'Günlük', 47, true],
+  ['w_masa_khayr', 'مَسَاءُ الْخَيْرِ', 'mesâul-hayr', 'م-س-و', 'İfade', 'Fasih', 'İyi akşamlar, hayırlı akşamlar', 'Cevabı: مَسَاءُ النُّورِ (mesâun-nûr).', 'مَسَاءُ الْخَيْرِ جَمِيعًا.', 'Herkese iyi akşamlar.', 'Günlük', 42, true],
+  ['w_aasif', 'آسِفٌ', 'âsif', 'أ-س-ف', 'Sıfat', 'Fasih', 'Üzgün, özür dilerim, kusura bakma', 'Müennesi: آسِفَةٌ (âsife).', 'أَنَا آسِفٌ عَلَى التَّأْخِيرِ.', 'Gecikme için özür dilerim.', 'Günlük', 39, true],
+  ['w_mubarak', 'مُبَارَكٌ', 'mübârek', 'ب-ر-ك', 'Sıfat', 'Fasih', 'Kutlu, tebrikler, mübarek olsun', 'Başarı, bayram ve kutlamalarda kullanılır.', 'عِيدُكُمْ مُبَارَكٌ.', 'Bayramınız mübarek olsun.', 'Günlük', 36, true],
+  ['w_mumtaz', 'مُمْتَازٌ', 'mümtâz', 'م-ي-ز', 'Sıfat', 'Fasih', 'Harika, mükemmel, üstün', 'Beğeni ve onay belirtir.', 'عَمَلٌ مُمْتَازٌ، أَحْسَنْتَ!', 'Harika iş, tebrikler!', 'Günlük', 33, true],
+  ['w_tabaan', 'طَبْعًا', 'tab‘an', 'ط-ب-ع', 'Zarf', 'Fasih', 'Tabii ki, elbette', 'Güçlü onay verir.', 'طَبْعًا، يُمْكِنُكَ الْقُدُومُ مَعَنَا.', 'Elbette bizimle gelebilirsin.', 'Günlük', 31, true],
+
+  // === SORU KELİMELERİ, BAĞLAÇLAR & YÖN ===
+  ['w_kayfa', 'كَيْفَ', 'keyfe', 'ك-ي-ف', 'Zarf', 'Fasih', 'Nasıl?', 'Hal ve yöntem sormak için.', 'كَيْفَ حَالُكَ الْيَوْمَ؟', 'Bugün nasılsın?', 'Günlük', 53, true],
+  ['w_ayna', 'أَيْنَ', 'eyne', '—', 'Zarf', 'Fasih', 'Nerede? Nereye?', 'Yer ve yön sorar.', 'أَيْنَ تَسْكُنُ؟', 'Nerede oturuyorsun?', 'Günlük', 48, true],
+  ['w_mata', 'مَتَى', 'metâ', '—', 'Zarf', 'Fasih', 'Ne zaman?', 'Zaman sorar.', 'مَتَى يَبْدَأُ الدَّرْسُ؟', 'Ders ne zaman başlıyor?', 'Günlük', 44, true],
+  ['w_madha', 'مَاذَا', 'mâzâ', '—', 'Zarf', 'Fasih', 'Ne? Neyi?', 'Fiil cümlelerinde nesne/eylem sorar.', 'مَاذَا تَفْعَلُ الْآنَ؟', 'Şimdi ne yapıyorsun?', 'Günlük', 46, true],
+  ['w_man', 'مَنْ', 'men', '—', 'Zarf', 'Fasih', 'Kim? Kimi?', 'Kişi sorar.', 'مَنْ هٰذَا الرَّجُلُ؟', 'Bu adam kim?', 'Günlük', 43, true],
+  ['w_limadha', 'لِمَاذَا', 'limâzâ', '—', 'Zarf', 'Fasih', 'Neden? Niçin?', 'Sebep sorar.', 'لِمَاذَا تَتَعَلَّمُ الْعَرَبِيَّةَ؟', 'Neden Arapça öğreniyorsun?', 'Günlük', 45, true],
+  ['w_kam', 'كَمْ', 'kem', '—', 'Zarf', 'Fasih', 'Kaç? Ne kadar?', 'Sayı, yaş ve fiyat sorar.', 'كَمْ سِعْرُ هٰذَا الْكِتَابِ؟', 'Bu kitabın fiyatı ne kadar?', 'Ticari', 42, true],
+  ['w_hal', 'هَلْ', 'hel', '—', 'Zarf', 'Fasih', 'Mi? Mı? (soru edatı)', 'Evet/hayır soruları kurar.', 'هَلْ تَتَكَلَّمُ التُّرْكِيَّةَ؟', 'Türkçe konuşuyor musun?', 'Günlük', 39, true],
+  ['w_lianna', 'لِأَنَّ', 'lienne', '—', 'İfade', 'Fasih', 'Çünkü, -dığı için', 'Gerekçe bağlacıdır.', 'تَأَخَّرْتُ لِأَنَّ الطَّرِيقَ مُزْدَحِمٌ.', 'Yol kalabalık olduğu için geciktim.', 'Günlük', 30, true],
+  ['w_lakin', 'لٰكِنْ', 'lâkin', '—', 'İfade', 'Fasih', 'Ama, fakat, ancak', 'Karşıtlık bağlacı.', 'الْمَكَانُ بَعِيدٌ لٰكِنْ جَمِيلٌ.', 'Yer uzak ama güzel.', 'Günlük', 29, true],
+  ['w_maa', 'مَعَ', 'mea', '—', 'Zarf', 'Fasih', 'İle, birlikte', 'Eşlik bildirir.', 'ذَهَبْتُ مَعَ أُسْرَتِي.', 'Ailemle birlikte gittim.', 'Günlük', 35, true],
+  ['w_bidun', 'بِدُونِ', 'bidûni', 'د-و-ن', 'Zarf', 'Fasih', '-siz, olmadan', 'Eksiklik bildirir.', 'شَايٌ بِدُونِ سُكَّرٍ.', 'Şekersiz çay.', 'Günlük', 33, true],
+  ['w_qabla', 'قَبْلَ', 'kable', 'ق-ب-ل', 'Zarf', 'Fasih', 'Önce, -den önce', 'Zaman veya sıra bildirir.', 'سَأَصِلُ قَبْلَ السَّاعَةِ الثَّامِنَةِ.', 'Saat sekizden önce varacağım.', 'Günlük', 31, true],
+  ['w_bada', 'بَعْدَ', 'ba‘de', 'ب-ع-د', 'Zarf', 'Fasih', 'Sonra, -den sonra', 'Zaman veya sıra bildirir.', 'نَلْتَقِي بَعْدَ الْعَمَلِ.', 'İşten sonra buluşuruz.', 'Günlük', 32, true],
+  ['w_fawqa', 'فَوْقَ', 'fevka', 'ف-و-ق', 'Zarf', 'Fasih', 'Üstünde, yukarıda', 'Konum zarfıdır.', 'الْكِتَابُ فَوْقَ الطَّاوِلَةِ.', 'Kitap masanın üstünde.', 'Günlük', 25, true],
+  ['w_tahta', 'تَحْتَ', 'tahte', 'ت-ح-ت', 'Zarf', 'Fasih', 'Altında, aşağıda', 'Konum zarfıdır.', 'الْقِطَّةُ تَحْتَ الْكُرْسِيِّ.', 'Kedi sandalyenin altında.', 'Günlük', 24, true],
+  ['w_huna', 'هُنَا', 'hunâ', '—', 'Zarf', 'Fasih', 'Burada, buraya', 'Yakın yer işaret eder.', 'اِجْلِسْ هُنَا مِنْ فَضْلِكَ.', 'Lütfen buraya otur.', 'Günlük', 34, true],
+  ['w_hunaka', 'هُنَاكَ', 'hunâke', '—', 'Zarf', 'Fasih', 'Orada, oraya, var', 'Hem uzak yer hem "var" anlamında kullanılır.', 'هُنَاكَ مَكْتَبَةٌ قَرِيبَةٌ.', 'Orada yakın bir kütüphane var.', 'Günlük', 36, true],
+  ['w_alan', 'الْآنَ', 'el-ân', 'أ-و-ن', 'Zarf', 'Fasih', 'Şimdi, şu an', 'Fasih karşılığıdır; Şam: هَلَّق, Mısır: دِلْوَقْتِي.', 'أَنَا مَشْغُولٌ الْآنَ.', 'Şu an meşgulüm.', 'Günlük', 44, true],
+  ['w_daiman', 'دَائِمًا', 'dâimen', 'د-و-م', 'Zarf', 'Fasih', 'Daima, her zaman, sürekli', 'Sıklık zarfı.', 'أَقْرَأُ دَائِمًا قَبْلَ النَّوْمِ.', 'Uyumadan önce her zaman okurum.', 'Günlük', 29, true],
+  ['w_jiddan', 'جِدًّا', 'cidden', 'ج-د-د', 'Zarf', 'Fasih', 'Çok, gerçekten, oldukça', 'Sıfat ve fiilleri pekiştirir.', 'هٰذَا مَفِيدٌ جِدًّا.', 'Bu gerçekten çok faydalı.', 'Günlük', 37, true],
+  ['w_faqat', 'فَقَطْ', 'fakat', '—', 'Zarf', 'Fasih', 'Sadece, yalnızca', 'Türkçedeki "fakat" değil, "yalnızca" demektir!', 'عِنْدِي دَقِيقَتَانِ فَقَطْ.', 'Sadece iki dakikam var.', 'Günlük', 38, true],
+  ['w_aydan', 'أَيْضًا', 'eydan', 'أ-ي-ض', 'Zarf', 'Fasih', 'Da, de, ayrıca, hem de', 'Ek bilgi bağlar.', 'أَنَا أَيْضًا أُحِبُّ الْقَهْوَةَ.', 'Ben de kahveyi severim.', 'Günlük', 30, true],
+
+  // === TEMEL İSİMLER: EĞİTİM, EV, ŞEHİR, SEYAHAT ===
+  ['w_kitab', 'كِتَابٌ', 'kitâb', 'ك-ت-ب', 'İsim', 'Fasih', 'Kitap, yazılı eser', 'Çoğulu: كُتُبٌ (kütüb). Resmi belge anlamında da kullanılır.', 'قَرَأْتُ كِتَابًا مُفِيدًا هٰذَا الْأُسْبُوعَ.', 'Bu hafta faydalı bir kitap okudum.', 'Günlük', 56, true],
+  ['w_qalam', 'قَلَمٌ', 'kalem', 'ق-ل-م', 'İsim', 'Fasih', 'Kalem', 'Çoğulu: أَقْلَامٌ (aklâm).', 'هَلْ عِنْدَكَ قَلَمٌ أَزْرَقُ؟', 'Mavi bir kalemin var mı?', 'Günlük', 37, true],
+  ['w_daftar', 'دَفْتَرٌ', 'defter', '—', 'İsim', 'Fasih', 'Defter, not defteri', 'Çoğulu: دَفَاتِرُ (defâtir).', 'سَجَّلْتُ الْكَلِمَاتِ فِي دَفْتَرِي.', 'Kelimeleri defterime kaydettim.', 'Akademik', 29, true],
+  ['w_madrasah', 'مَدْرَسَةٌ', 'medrese', 'د-ر-س', 'İsim', 'Fasih', 'Okul, mektep', 'Çoğulu: مَدَارِسُ (medâris).', 'الْمَدْرَسَةُ قَرِيبَةٌ مِنَ الْبَيْتِ.', 'Okul eve yakındır.', 'Günlük', 43, true],
+  ['w_jamiah', 'جَامِعَةٌ', 'câmia', 'ج-م-ع', 'İsim', 'Fasih', 'Üniversite', 'Çoğulu: جَامِعَاتٌ.', 'أَدْرُسُ الْأَدَبَ فِي الْجَامِعَةِ.', 'Üniversitede edebiyat okuyorum.', 'Akademik', 38, true],
+  ['w_maktab', 'مَكْتَبٌ', 'mekteb', 'ك-ت-ب', 'İsim', 'Fasih', 'Ofis, çalışma masası, büro', 'Çoğulu: مَكَاتِبُ (mekâtib).', 'أَعْمَلُ فِي مَكْتَبٍ وَاسِعٍ.', 'Geniş bir ofiste çalışıyorum.', 'Ticari', 32, true],
+  ['w_maktabah', 'مَكْتَبَةٌ', 'mektebe', 'ك-ت-ب', 'İsim', 'Fasih', 'Kütüphane, kitapçı', 'Çoğulu: مَكْتَبَاتٌ.', 'الْمَكْتَبَةُ مَفْتُوحَةٌ حَتَّى الْمَسَاءِ.', 'Kütüphane akşama kadar açık.', 'Akademik', 35, true],
+  ['w_dars', 'دَرْسٌ', 'ders', 'د-ر-س', 'İsim', 'Fasih', 'Ders, konu, öğreti', 'Çoğulu: دُرُوسٌ (durûs).', 'الدَّرْسُ الْيَوْمَ سَهْلٌ وَمُمْتِعٌ.', 'Bugünkü ders kolay ve keyifli.', 'Akademik', 33, true],
+  ['w_imtihan', 'اِمْتِحَانٌ', 'imtihân', 'م-ح-ن', 'İsim', 'Fasih', 'Sınav, test, imtihan', 'Çoğulu: اِمْتِحَانَاتٌ.', 'لَدَيَّ اِمْتِحَانٌ مُهِمٌّ غَدًا.', 'Yarın önemli bir sınavım var.', 'Akademik', 31, true],
+  ['w_sual', 'سُؤَالٌ', 'suâl', 'س-أ-ل', 'İsim', 'Fasih', 'Soru, sual', 'Çoğulu: أَسْئِلَةٌ (es’ile).', 'عِنْدِي سُؤَالٌ وَاحِدٌ فَقَطْ.', 'Sadece bir sorum var.', 'Akademik', 36, true],
+  ['w_jawab', 'جَوَابٌ', 'cevâb', 'ج-و-ب', 'İsim', 'Fasih', 'Cevap, yanıt', 'Çoğulu: أَجْوِبَةٌ (ecvibe).', 'هٰذَا جَوَابٌ صَحِيحٌ.', 'Bu doğru bir cevap.', 'Akademik', 34, true],
+  ['w_bayt', 'بَيْتٌ', 'beyt', 'ب-ي-ت', 'İsim', 'Fasih', 'Ev, hane, konut', 'Çoğulu: بُيُوتٌ (buyût). Eş anlamlısı: مَنْزِلٌ.', 'بَيْتُنَا فِي وَسَطِ الْمَدِينَةِ.', 'Evimiz şehir merkezindedir.', 'Günlük', 48, true],
+  ['w_ghurfah', 'غُرْفَةٌ', 'gurfe', 'غ-ر-ف', 'İsim', 'Fasih', 'Oda', 'Çoğulu: غُرَفٌ (guref).', 'أُرِيدُ غُرْفَةً هَادِئَةً.', 'Sakin bir oda istiyorum.', 'Günlük', 30, true],
+  ['w_bab', 'بَابٌ', 'bâb', 'ب-و-ب', 'İsim', 'Fasih', 'Kapı, giriş, bölüm', 'Çoğulu: أَبْوَابٌ (ebvâb).', 'أَغْلِقِ الْبَابَ مِنْ فَضْلِكَ.', 'Lütfen kapıyı kapat.', 'Günlük', 35, true],
+  ['w_nafidhah', 'نَافِذَةٌ', 'nâfize', 'ن-ف-ذ', 'İsim', 'Fasih', 'Pencere', 'Çoğulu: نَوَافِذُ. Günlükte شُبَّاكٌ da denir.', 'اِفْتَحِ النَّافِذَةَ لِلْهَوَاءِ.', 'Hava için pencereyi aç.', 'Günlük', 26, true],
+  ['w_kursi', 'كُرْسِيٌّ', 'kürsî', 'ك-ر-س', 'İsim', 'Fasih', 'Sandalye, koltuk', 'Çoğulu: كَرَاسِيُّ.', 'هٰذَا الْكُرْسِيُّ مُرِيحٌ.', 'Bu sandalye rahat.', 'Günlük', 27, true],
+  ['w_tawilah', 'طَاوِلَةٌ', 'tâvile', 'ط-و-ل', 'İsim', 'Fasih', 'Masa', 'Çoğulu: طَاوِلَاتٌ.', 'حَجَزْنَا طَاوِلَةً لِأَرْبَعَةِ أَشْخَاصٍ.', 'Dört kişilik masa ayırttık.', 'Günlük', 28, true],
+  ['w_miftah', 'مِفْتَاحٌ', 'miftâh', 'ف-ت-ح', 'İsim', 'Fasih', 'Anahtar', 'Çoğulu: مَفَاتِيحُ.', 'نَسِيتُ مِفْتَاحَ الْبَيْتِ.', 'Evin anahtarını unuttum.', 'Günlük', 29, true],
+  ['w_hatif', 'هَاتِفٌ', 'hâtif', 'ه-ت-ف', 'İsim', 'Fasih', 'Telefon', 'Çoğulu: هَوَاتِفُ. Cep telefonu: جَوَّالٌ.', 'أَيْنَ وَضَعْتُ هَاتِفِي؟', 'Telefonumu nereye koydum?', 'Günlük', 38, true],
+  ['w_hasub', 'حَاسُوبٌ', 'hâsûb', 'ح-س-ب', 'İsim', 'Fasih', 'Bilgisayar', 'Çoğulu: حَوَاسِيبُ. كُمْبِيُوتَر da kullanılır.', 'أَسْتَخْدِمُ الْحَاسُوبَ لِلْعَمَلِ.', 'İş için bilgisayar kullanıyorum.', 'Ticari', 31, true],
+  ['w_madinah', 'مَدِينَةٌ', 'medîne', 'م-د-ن', 'İsim', 'Fasih', 'Şehir, kent', 'Çoğulu: مُدُنٌ (müdün).', 'إِسْطَنْبُولُ مَدِينَةٌ تَارِيخِيَّةٌ.', 'İstanbul tarihi bir şehirdir.', 'Günlük', 41, true],
+  ['w_qaryah', 'قَرْيَةٌ', 'karye', 'ق-ر-ي', 'İsim', 'Fasih', 'Köy, kasaba', 'Çoğulu: قُرًى (kurâ).', 'جَدِّي يَعِيشُ فِي قَرْيَةٍ هَادِئَةٍ.', 'Dedem sakin bir köyde yaşıyor.', 'Günlük', 25, true],
+  ['w_shari', 'شَارِعٌ', 'şâri', 'ش-ر-ع', 'İsim', 'Fasih', 'Cadde, sokak', 'Çoğulu: شَوَارِعُ.', 'الشَّارِعُ نَظِيفٌ وَوَاسِعٌ.', 'Cadde temiz ve geniş.', 'Günlük', 29, true],
+  ['w_suq', 'سُوقٌ', 'sûk', 'س-و-ق', 'İsim', 'Fasih', 'Çarşı, pazar, piyasa', 'Çoğulu: أَسْوَاقٌ.', 'ذَهَبْنَا إِلَى السُّوقِ الْقَدِيمِ.', 'Eski çarşıya gittik.', 'Ticari', 33, true],
+  ['w_matam', 'مَطْعَمٌ', 'mat‘am', 'ط-ع-م', 'İsim', 'Fasih', 'Restoran, lokanta', 'Çoğulu: مَطَاعِمُ.', 'نَتَغَدَّى فِي مَطْعَمٍ تَقْلِيدِيٍّ.', 'Geleneksel bir lokantada öğle yemeği yiyoruz.', 'Günlük', 34, true],
+  ['w_funduq', 'فُنْدُقٌ', 'funduk', '—', 'İsim', 'Fasih', 'Otel', 'Çoğulu: فَنَادِقُ.', 'الْفُنْدُقُ قَرِيبٌ مِنَ الْبَحْرِ.', 'Otel denize yakın.', 'Günlük', 30, true],
+  ['w_matar', 'مَطَارٌ', 'matâr', 'ط-ي-ر', 'İsim', 'Fasih', 'Havalimanı, havaalanı', 'Çoğulu: مَطَارَاتٌ.', 'نَصِلُ إِلَى الْمَطَارِ بَعْدَ سَاعَةٍ.', 'Bir saat sonra havalimanına varıyoruz.', 'Günlük', 35, true],
+  ['w_sayyarah', 'سَيَّارَةٌ', 'seyyâre', 'س-ي-ر', 'İsim', 'Fasih', 'Araba, otomobil', 'Çoğulu: سَيَّارَاتٌ. Mısır: عَرَبِيَّة.', 'اِشْتَرَى سَيَّارَةً جَدِيدَةً.', 'Yeni bir araba satın aldı.', 'Günlük', 45, true],
+  ['w_hafilah', 'حَافِلَةٌ', 'hâfile', 'ح-ف-ل', 'İsim', 'Fasih', 'Otobüs', 'Çoğulu: حَافِلَاتٌ. Günlükte بَاص da denir.', 'تَأَخَّرَتِ الْحَافِلَةُ عَشْرَ دَقَائِقَ.', 'Otobüs on dakika gecikti.', 'Günlük', 26, true],
+  ['w_qitar', 'قِطَارٌ', 'kitâr', 'ق-ط-ر', 'İsim', 'Fasih', 'Tren', 'Çoğulu: قِطَارَاتٌ.', 'الْقِطَارُ أَسْرَعُ مِنَ الْحَافِلَةِ.', 'Tren otobüsten daha hızlı.', 'Günlük', 27, true],
+  ['w_tairah', 'طَائِرَةٌ', 'tâire', 'ط-ي-ر', 'İsim', 'Fasih', 'Uçak', 'Çoğulu: طَائِرَاتٌ.', 'أَقْلَعَتِ الطَّائِرَةُ فِي مَوْعِدِهَا.', 'Uçak vaktinde kalktı.', 'Günlük', 32, true],
+  ['w_mustashfa', 'مُسْتَشْفًى', 'müsteşfâ', 'ش-ف-ي', 'İsim', 'Fasih', 'Hastane', 'Çoğulu: مُسْتَشْفَيَاتٌ.', 'يَعْمَلُ أَخِي فِي الْمُسْتَشْفَى.', 'Kardeşim hastanede çalışıyor.', 'Günlük', 31, true],
+  ['w_saydaliyah', 'صَيْدَلِيَّةٌ', 'saydeliyye', 'ص-د-ل', 'İsim', 'Fasih', 'Eczane', 'Çoğulu: صَيْدَلِيَّاتٌ.', 'أَيْنَ أَقْرَبُ صَيْدَلِيَّةٍ؟', 'En yakın eczane nerede?', 'Günlük', 28, true],
+  ['w_masjid', 'مَسْجِدٌ', 'mescid', 'س-ج-د', 'İsim', 'Fasih', 'Cami, mescit', 'Çoğulu: مَسَاجِدُ (mesâcid).', 'الْمَسْجِدُ مُمْتَلِئٌ يَوْمَ الْجُمُعَةِ.', 'Cuma günü cami dolu.', 'Günlük', 40, true],
+  ['w_jawaz', 'جَوَازُ سَفَرٍ', 'cevâzu sefer', 'ج-و-ز', 'İsim', 'Fasih', 'Pasaport', 'Çoğulu: جَوَازَاتُ سَفَرٍ.', 'لَا تَنْسَ جَوَازَ سَفَرِكَ.', 'Pasaportunu unutma.', 'Günlük', 29, true],
+  ['w_tadhkirah', 'تَذْكِرَةٌ', 'tezkire', 'ذ-ك-ر', 'İsim', 'Fasih', 'Bilet', 'Çoğulu: تَذَاكِرُ.', 'حَجَزْتُ تَذْكِرَةَ السَّفَرِ.', 'Seyahat biletini ayırttım.', 'Günlük', 28, true],
+  ['w_haqibah', 'حَقِيبَةٌ', 'hakîbe', 'ح-ق-ب', 'İsim', 'Fasih', 'Çanta, bavul', 'Çoğulu: حَقَائِبُ.', 'هٰذِهِ الْحَقِيبَةُ ثَقِيلَةٌ.', 'Bu çanta ağır.', 'Günlük', 27, true],
+  ['w_mal', 'مَالٌ', 'mâl', 'م-و-ل', 'İsim', 'Fasih', 'Para, servet, mal', 'Çoğulu: أَمْوَالٌ. Günlükte فُلُوسٌ da denir.', 'الْوَقْتُ أَثْمَنُ مِنَ الْمَالِ.', 'Zaman paradan daha değerlidir.', 'Ticari', 34, true],
+  ['w_amal', 'عَمَلٌ', 'amel', 'ع-م-ل', 'İsim', 'Fasih', 'İş, çalışma, eylem', 'Çoğulu: أَعْمَالٌ.', 'بَدَأْتُ عَمَلِي الْجَدِيدَ.', 'Yeni işime başladım.', 'Ticari', 39, true],
+  ['w_sharikah', 'شَرِكَةٌ', 'şerike', 'ش-ر-ك', 'İsim', 'Fasih', 'Şirket, firma', 'Çoğulu: شَرِكَاتٌ.', 'تُوَظِّفُ الشَّرِكَةُ مُهَنْدِسِينَ.', 'Şirket mühendisler işe alıyor.', 'Ticari', 30, true],
+
+  // === İNSANLAR & AİLE ===
+  ['w_insan', 'إِنْسَانٌ', 'insân', 'أ-ن-س', 'İsim', 'Fasih', 'İnsan, kişi', 'Çoğulu: نَاسٌ (nâs).', 'كُلُّ إِنْسَانٍ يَحْتَاجُ إِلَى التَّقْدِيرِ.', 'Her insan takdir edilmeye ihtiyaç duyar.', 'Günlük', 36, true],
+  ['w_rajul', 'رَجُلٌ', 'recul', 'ر-ج-ل', 'İsim', 'Fasih', 'Adam, erkek', 'Çoğulu: رِجَالٌ (ricâl).', 'هٰذَا الرَّجُلُ طَيِّبُ الْقَلْبِ.', 'Bu adam iyi kalpli.', 'Günlük', 32, true],
+  ['w_imraah', 'اِمْرَأَةٌ', 'imree', 'م-ر-أ', 'İsim', 'Fasih', 'Kadın', 'Çoğulu: نِسَاءٌ (nisâ).', 'اِمْرَأَةٌ ذَكِيَّةٌ وَنَشِيطَةٌ.', 'Zeki ve çalışkan bir kadın.', 'Günlük', 33, true],
+  ['w_tifl', 'طِفْلٌ', 'tıfl', 'ط-ف-ل', 'İsim', 'Fasih', 'Çocuk, bebek', 'Çoğulu: أَطْفَالٌ (etfâl).', 'يَلْعَبُ الْأَطْفَالُ فِي الْحَدِيقَةِ.', 'Çocuklar bahçede oynuyor.', 'Günlük', 34, true],
+  ['w_ailah', 'عَائِلَةٌ', 'âile', 'ع-و-ل', 'İsim', 'Fasih', 'Aile', 'Çoğulu: عَائِلَاتٌ. Eş anlamlısı: أُسْرَةٌ.', 'أُحِبُّ عَائِلَتِي كَثِيرًا.', 'Ailemi çok seviyorum.', 'Günlük', 41, true],
+  ['w_ab', 'أَبٌ', 'eb', 'أ-ب-و', 'İsim', 'Fasih', 'Baba', 'Çoğulu: آبَاءٌ (âbâ).', 'أَبِي مُعَلِّمٌ مُخْلِصٌ.', 'Babam özverili bir öğretmen.', 'Günlük', 39, true],
+  ['w_umm', 'أُمٌّ', 'ümm', 'أ-م-م', 'İsim', 'Fasih', 'Anne', 'Çoğulu: أُمَّهَاتٌ (ümmehât).', 'أُمِّي تَطْبُخُ طَعَامًا لَذِيذًا.', 'Annem lezzetli yemek pişirir.', 'Günlük', 43, true],
+  ['w_akh', 'أَخٌ', 'eh', 'أ-خ-و', 'İsim', 'Fasih', 'Erkek kardeş, ağabey', 'Çoğulu: إِخْوَةٌ / إِخْوَانٌ.', 'أَخِي الْكَبِيرُ طَبِيبٌ.', 'Ağabeyim doktordur.', 'Günlük', 35, true],
+  ['w_ukht', 'أُخْتٌ', 'uht', 'أ-خ-و', 'İsim', 'Fasih', 'Kız kardeş, abla', 'Çoğulu: أَخَوَاتٌ.', 'تَدْرُسُ أُخْتِي فِي الْخَارِجِ.', 'Kız kardeşim yurt dışında okuyor.', 'Günlük', 34, true],
+  ['w_ibn', 'اِبْنٌ', 'ibn', 'ب-ن-ي', 'İsim', 'Fasih', 'Oğul, erkek evlat', 'Çoğulu: أَبْنَاءٌ (ebnâ).', 'اِبْنُهُ يُحِبُّ الْقِرَاءَةَ.', 'Oğlu okumayı seviyor.', 'Günlük', 31, true],
+  ['w_bint', 'بِنْتٌ', 'bint', 'ب-ن-ي', 'İsim', 'Fasih', 'Kız, kız evlat', 'Çoğulu: بَنَاتٌ (benât).', 'بِنْتِي تَتَعَلَّمُ الرَّسْمَ.', 'Kızım resim öğreniyor.', 'Günlük', 32, true],
+  ['w_sadiq', 'صَدِيقٌ', 'sadîk', 'ص-د-ق', 'İsim', 'Fasih', 'Arkadaş, dost', 'Çoğulu: أَصْدِقَاءُ. Müennesi: صَدِيقَةٌ.', 'هُوَ صَدِيقِي مُنْذُ الطُّفُولَةِ.', 'O çocukluğumdan beri dostum.', 'Günlük', 44, true],
+  ['w_jar', 'جَارٌ', 'câr', 'ج-و-ر', 'İsim', 'Fasih', 'Komşu', 'Çoğulu: جِيرَانٌ (cîrân).', 'جَارُنَا شَخْصٌ كَرِيمٌ.', 'Komşumuz cömert bir insan.', 'Günlük', 26, true],
+  ['w_muallim', 'مُعَلِّمٌ', 'muallim', 'ع-ل-م', 'İsim', 'Fasih', 'Öğretmen, hoca', 'Çoğulu: مُعَلِّمُونَ. Eş anlamlısı: أُسْتَاذٌ.', 'شَرَحَ الْمُعَلِّمُ الْقَاعِدَةَ بِوُضُوحٍ.', 'Öğretmen kuralı açıkça anlattı.', 'Akademik', 35, true],
+  ['w_talib', 'طَالِبٌ', 'tâlib', 'ط-ل-ب', 'İsim', 'Fasih', 'Öğrenci, talebe', 'Çoğulu: طُلَّابٌ (tullâb).', 'الطُّلَّابُ مُسْتَعِدُّونَ لِلِامْتِحَانِ.', 'Öğrenciler sınava hazır.', 'Akademik', 37, true],
+  ['w_tabib', 'طَبِيبٌ', 'tabîb', 'ط-ب-ب', 'İsim', 'Fasih', 'Doktor, hekim', 'Çoğulu: أَطِبَّاءُ (etıbbâ).', 'زُرْتُ الطَّبِيبَ صَبَاحًا.', 'Sabah doktora gittim.', 'Günlük', 34, true],
+  ['w_muhandis', 'مُهَنْدِسٌ', 'mühendis', 'ه-ن-د-س', 'İsim', 'Fasih', 'Mühendis', 'Çoğulu: مُهَنْدِسُونَ.', 'أُخْتِي مُهَنْدِسَةُ بَرْمَجِيَّاتٍ.', 'Kız kardeşim yazılım mühendisi.', 'Ticari', 31, true],
+  ['w_dayf', 'ضَيْفٌ', 'dayf', 'ض-ي-ف', 'İsim', 'Fasih', 'Misafir, konuk', 'Çoğulu: ضُيُوفٌ (duyûf).', 'لَدَيْنَا ضُيُوفٌ هٰذَا الْمَسَاءَ.', 'Bu akşam misafirlerimiz var.', 'Günlük', 28, true],
+
+  // === DOĞA, VÜCUT & ZAMAN ===
+  ['w_shams', 'شَمْسٌ', 'şems', 'ش-م-س', 'İsim', 'Fasih', 'Güneş', 'Çoğulu: شُمُوسٌ. Müennes isimdir.', 'الشَّمْسُ سَاطِعَةٌ الْيَوْمَ.', 'Güneş bugün parlak.', 'Günlük', 40, true],
+  ['w_qamar', 'قَمَرٌ', 'kamer', 'ق-م-ر', 'İsim', 'Fasih', 'Ay (gök cismi)', 'Çoğulu: أَقْمَارٌ.', 'الْقَمَرُ مُنِيرٌ فِي السَّمَاءِ.', 'Ay gökyüzünde aydınlık.', 'Günlük', 36, true],
+  ['w_sama', 'سَمَاءٌ', 'semâ', 'س-م-و', 'İsim', 'Fasih', 'Gökyüzü, sema', 'Çoğulu: سَمَاوَاتٌ.', 'السَّمَاءُ صَافِيَةٌ وَزَرْقَاءُ.', 'Gökyüzü berrak ve mavi.', 'Günlük', 34, true],
+  ['w_ard', 'أَرْضٌ', 'ard', 'أ-ر-ض', 'İsim', 'Fasih', 'Yer, toprak, dünya, yeryüzü', 'Çoğulu: أَرَاضٍ.', 'الْأَرْضُ رَطْبَةٌ بَعْدَ الْمَطَرِ.', 'Yağmurdan sonra toprak ıslak.', 'Günlük', 33, true],
+  ['w_ma', 'مَاءٌ', 'mâ', 'م-و-ه', 'İsim', 'Fasih', 'Su', 'Çoğulu: مِيَاهٌ (miyâh).', 'أُرِيدُ زُجَاجَةَ مَاءٍ بَارِدٍ.', 'Soğuk bir şişe su istiyorum.', 'Günlük', 52, true],
+  ['w_nar', 'نَارٌ', 'nâr', 'ن-و-ر', 'İsim', 'Fasih', 'Ateş', 'Çoğulu: نِيرَانٌ.', 'اِحْتَرِسْ، النَّارُ حَارَّةٌ.', 'Dikkat et, ateş sıcak.', 'Günlük', 30, true],
+  ['w_hawa', 'هَوَاءٌ', 'hevâ', 'ه-و-ي', 'İsim', 'Fasih', 'Hava, rüzgâr', 'Günlükte hava durumu için طَقْسٌ de kullanılır.', 'الْهَوَاءُ بَارِدٌ فِي الصَّبَاحِ.', 'Sabah hava serin.', 'Günlük', 31, true],
+  ['w_bahr', 'بَحْرٌ', 'bahr', 'ب-ح-ر', 'İsim', 'Fasih', 'Deniz', 'Çoğulu: بِحَارٌ / بُحُورٌ.', 'أُحِبُّ الْمَشْيَ بِجَانِبِ الْبَحْرِ.', 'Deniz kenarında yürümeyi severim.', 'Günlük', 37, true],
+  ['w_nahr', 'نَهْرٌ', 'nehr', 'ن-ه-ر', 'İsim', 'Fasih', 'Nehir, ırmak', 'Çoğulu: أَنْهَارٌ.', 'يَمُرُّ النَّهْرُ مِنْ وَسَطِ الْقَرْيَةِ.', 'Nehir köyün ortasından geçiyor.', 'Günlük', 26, true],
+  ['w_jabal', 'جَبَلٌ', 'cebel', 'ج-ب-ل', 'İsim', 'Fasih', 'Dağ', 'Çoğulu: جِبَالٌ (cibâl).', 'الثَّلْجُ يُغَطِّي قِمَّةَ الْجَبَلِ.', 'Kar dağın zirvesini kaplıyor.', 'Günlük', 28, true],
+  ['w_shajarah', 'شَجَرَةٌ', 'şecere', 'ش-ج-ر', 'İsim', 'Fasih', 'Ağaç', 'Çoğulu: أَشْجَارٌ.', 'جَلَسْنَا تَحْتَ ظِلِّ الشَّجَرَةِ.', 'Ağacın gölgesinde oturduk.', 'Günlük', 29, true],
+  ['w_wardah', 'وَرْدَةٌ', 'verde', 'و-ر-د', 'İsim', 'Fasih', 'Gül, çiçek', 'Çoğulu: وُرُودٌ. Çiçek genel: زَهْرَةٌ.', 'أَهْدَانِي وَرْدَةً حَمْرَاءَ.', 'Bana kırmızı bir gül hediye etti.', 'Günlük', 30, true],
+  ['w_nur', 'نُورٌ', 'nûr', 'ن-و-ر', 'İsim', 'Fasih', 'Işık, aydınlık, nur', 'Çoğulu: أَنْوَارٌ.', 'دَخَلَ النُّورُ مِنَ النَّافِذَةِ.', 'Işık pencereden içeri girdi.', 'Günlük', 35, true],
+  ['w_ras', 'رَأْسٌ', 're’s', 'ر-أ-س', 'İsim', 'Fasih', 'Baş, kafa, tepe', 'Çoğulu: رُؤُوسٌ.', 'أَشْعُرُ بِأَلَمٍ فِي رَأْسِي.', 'Başımda ağrı hissediyorum.', 'Günlük', 28, true],
+  ['w_ayn', 'عَيْنٌ', 'ayn', 'ع-ي-ن', 'İsim', 'Fasih', 'Göz, pınar, kaynak', 'Çoğulu: عُيُونٌ.', 'عَيْنَاهُ مُتْعَبَتَانِ مِنَ الشَّاشَةِ.', 'Gözleri ekrandan yorulmuş.', 'Günlük', 31, true],
+  ['w_yad', 'يَدٌ', 'yed', 'ي-د-ي', 'İsim', 'Fasih', 'El', 'Çoğulu: أَيْدٍ. İki el: يَدَانِ.', 'اِغْسِلْ يَدَيْكَ قَبْلَ الطَّعَامِ.', 'Yemekten önce ellerini yıka.', 'Günlük', 32, true],
+  ['w_qalb', 'قَلْبٌ', 'kalb', 'ق-ل-ب', 'İsim', 'Fasih', 'Kalp, yürek, gönül, merkez', 'Çoğulu: قُلُوبٌ (kulûb).', 'لَهُ قَلْبٌ رَحِيمٌ.', 'Merhametli bir kalbi var.', 'Günlük', 41, true],
+  ['w_aql', 'عَقْلٌ', 'akl', 'ع-ق-ل', 'İsim', 'Fasih', 'Akıl, zihin, us', 'Çoğulu: عُقُولٌ.', 'الْعَقْلُ السَّلِيمُ فِي الْجِسْمِ السَّلِيمِ.', 'Sağlam kafa sağlam vücutta bulunur.', 'Akademik', 33, true],
+  ['w_lisan', 'لِسَانٌ', 'lisân', 'ل-س-ن', 'İsim', 'Fasih', 'Dil (organ ve konuşma dili)', 'Çoğulu: أَلْسِنَةٌ. Modern kullanımda dil: لُغَةٌ.', 'يَتَحَدَّثُ بِلِسَانٍ فَصِيحٍ.', 'Düzgün ve akıcı bir dille konuşuyor.', 'Akademik', 29, true],
+  ['w_yawm', 'يَوْمٌ', 'yevm', 'ي-و-م', 'İsim', 'Fasih', 'Gün', 'Çoğulu: أَيَّامٌ (eyyâm).', 'هٰذَا يَوْمٌ جَمِيلٌ جِدًّا.', 'Bugün çok güzel bir gün.', 'Günlük', 42, true],
+  ['w_laylah', 'لَيْلَةٌ', 'leyle', 'ل-ي-ل', 'İsim', 'Fasih', 'Gece', 'Çoğulu: لَيَالٍ (leyâlî).', 'كَانَتْ لَيْلَةً هَادِئَةً.', 'Sakin bir geceydi.', 'Günlük', 31, true],
+  ['w_sabah', 'صَبَاحٌ', 'sabâh', 'ص-ب-ح', 'İsim', 'Fasih', 'Sabah', 'Sabahleyin: صَبَاحًا.', 'أَسْتَيْقِظُ بَاكِرًا فِي الصَّبَاحِ.', 'Sabahları erken uyanırım.', 'Günlük', 34, true],
+  ['w_masa', 'مَسَاءٌ', 'mesâ', 'م-س-و', 'İsim', 'Fasih', 'Akşam', 'Akşamleyin: مَسَاءً.', 'سَنَتَقَابَلُ فِي الْمَسَاءِ.', 'Akşam buluşacağız.', 'Günlük', 32, true],
+  ['w_saah', 'سَاعَةٌ', 'sâa', 'س-و-ع', 'İsim', 'Fasih', 'Saat, zaman dilimi', 'Çoğulu: سَاعَاتٌ.', 'كَمِ السَّاعَةُ الْآنَ؟', 'Şu an saat kaç?', 'Günlük', 39, true],
+  ['w_daqiqah', 'دَقِيقَةٌ', 'dakîka', 'د-ق-ق', 'İsim', 'Fasih', 'Dakika', 'Çoğulu: دَقَائِقُ.', 'اِنْتَظِرْ خَمْسَ دَقَائِقَ.', 'Beş dakika bekle.', 'Günlük', 30, true],
+  ['w_usbu', 'أُسْبُوعٌ', 'usbû‘', 'س-ب-ع', 'İsim', 'Fasih', 'Hafta', 'Çoğulu: أَسَابِيعُ.', 'سَأُسَافِرُ بَعْدَ أُسْبُوعٍ.', 'Bir hafta sonra seyahat edeceğim.', 'Günlük', 29, true],
+  ['w_shahr', 'شَهْرٌ', 'şehr', 'ش-ه-ر', 'İsim', 'Fasih', 'Ay (takvim)', 'Çoğulu: شُهُورٌ / أَشْهُرٌ.', 'تَعَلَّمْتُ الْكَثِيرَ هٰذَا الشَّهْرَ.', 'Bu ay çok şey öğrendim.', 'Günlük', 28, true],
+  ['w_sanah', 'سَنَةٌ', 'sene', 'س-ن-و', 'İsim', 'Fasih', 'Yıl, sene', 'Çoğulu: سَنَوَاتٌ. Eş anlamlısı: عَامٌ.', 'أَعِيشُ هُنَا مُنْذُ ثَلَاثِ سَنَوَاتٍ.', 'Üç yıldır burada yaşıyorum.', 'Günlük', 33, true],
+  ['w_alyawm', 'الْيَوْمَ', 'el-yevm', 'ي-و-م', 'Zarf', 'Fasih', 'Bugün', 'Zaman zarfı olarak kullanılır.', 'الْيَوْمَ الْجَوُّ مُشْمِسٌ.', 'Bugün hava güneşli.', 'Günlük', 38, true],
+  ['w_ams', 'أَمْسِ', 'ems', 'م-س-و', 'Zarf', 'Fasih', 'Dün', 'Geçmiş gün bildirir.', 'رَأَيْتُهُ أَمْسِ فِي السُّوقِ.', 'Dün onu çarşıda gördüm.', 'Günlük', 33, true],
+  ['w_ghadan', 'غَدًا', 'gaden', 'غ-د-و', 'Zarf', 'Fasih', 'Yarın', 'Gelecek gün bildirir.', 'أُرَاكِ غَدًا صَبَاحًا.', 'Yarın sabah görüşürüz.', 'Günlük', 36, true],
+  ['w_waqt', 'وَقْتٌ', 'vakt', 'و-ق-ت', 'İsim', 'Fasih', 'Zaman, vakit', 'Çoğulu: أَوْقَاتٌ.', 'هَلْ عِنْدَكَ وَقْتٌ لِلْحَدِيثِ؟', 'Konuşmak için vaktin var mı?', 'Günlük', 37, true],
+
+  // === YİYECEK & İÇECEK ===
+  ['w_taam', 'طَعَامٌ', 'taâm', 'ط-ع-م', 'İsim', 'Fasih', 'Yemek, yiyecek', 'Çoğulu: أَطْعِمَةٌ. Günlükte أَكْلٌ.', 'الطَّعَامُ التُّرْكِيُّ لَذِيذٌ.', 'Türk yemekleri lezzetlidir.', 'Günlük', 35, true],
+  ['w_khubz', 'خُبْزٌ', 'hubz', 'خ-ب-ز', 'İsim', 'Fasih', 'Ekmek', 'Mısır lehçesinde عَيْشٌ (eyş) denir.', 'اِشْتَرَيْتُ خُبْزًا طَازَجًا.', 'Taze ekmek satın aldım.', 'Günlük', 33, true],
+  ['w_shay', 'شَايٌ', 'şây', '—', 'İsim', 'Fasih', 'Çay', 'Nane çayı: شَايٌ بِالنَّعْنَاعِ.', 'هَلْ تُحِبُّ الشَّايَ؟', 'Çay sever misin?', 'Günlük', 37, true],
+  ['w_qahwah', 'قَهْوَةٌ', 'kahve', 'ق-ه-و', 'İsim', 'Fasih', 'Kahve', 'Türk kahvesi: قَهْوَةٌ تُرْكِيَّةٌ.', 'فِنْجَانُ قَهْوَةٍ مِنْ فَضْلِكَ.', 'Lütfen bir fincan kahve.', 'Günlük', 41, true],
+  ['w_halib', 'حَلِيبٌ', 'halîb', 'ح-ل-ب', 'İsim', 'Fasih', 'Süt', 'Mısır ve Körfez’de لَبَنٌ (leben) de denir.', 'أَشْرَبُ الْحَلِيبَ صَبَاحًا.', 'Sabah süt içerim.', 'Günlük', 29, true],
+  ['w_sukkar', 'سُكَّرٌ', 'sükker', 'س-ك-ر', 'İsim', 'Fasih', 'Şeker', 'Az şekerli: قَلِيلُ السُّكَّرِ.', 'قَهْوَتِي بِسُكَّرٍ قَلِيلٍ.', 'Kahvem az şekerli olsun.', 'Günlük', 28, true],
+  ['w_milh', 'مِلْحٌ', 'milh', 'م-ل-ح', 'İsim', 'Fasih', 'Tuz', 'Tuzlu: مَالِحٌ.', 'نَاقِصُ مِلْحٍ قَلِيلًا.', 'Biraz tuzu eksik.', 'Günlük', 24, true],
+  ['w_lahm', 'لَحْمٌ', 'lahm', 'ل-ح-م', 'İsim', 'Fasih', 'Et', 'Çoğulu: لُحُومٌ.', 'لَا آكُلُ اللَّحْمَ كَثِيرًا.', 'Çok et yemem.', 'Günlük', 27, true],
+  ['w_samak', 'سَمَكٌ', 'semek', 'س-م-ك', 'İsim', 'Fasih', 'Balık', 'Tekili: سَمَكَةٌ.', 'السَّمَكُ الطَّازَجُ مُفِيدٌ.', 'Taze balık faydalıdır.', 'Günlük', 28, true],
+  ['w_fakihah', 'فَاكِهَةٌ', 'fâkihe', 'ف-ك-ه', 'İsim', 'Fasih', 'Meyve', 'Çoğulu: فَوَاكِهُ.', 'أُفَضِّلُ الْفَاكِهَةَ الْمَوْسِمِيَّةَ.', 'Mevsim meyvesini tercih ederim.', 'Günlük', 26, true],
+  ['w_tuffah', 'تُفَّاحٌ', 'tuffâh', 'ت-ف-ح', 'İsim', 'Fasih', 'Elma', 'Tekili: تُفَّاحَةٌ.', 'أَكَلْتُ تُفَّاحَةً حَمْرَاءَ.', 'Kırmızı bir elma yedim.', 'Günlük', 25, true],
+
+  // === SOYUT KAVRAMLAR ===
+  ['w_ilm', 'عِلْمٌ', 'ilm', 'ع-ل-م', 'İsim', 'Fasih', 'Bilgi, ilim, bilim', 'Çoğulu: عُلُومٌ (ulûm). Türkçeye doğrudan geçmiştir.', 'طَلَبُ الْعِلْمِ رِحْلَةٌ طَوِيلَةٌ.', 'İlim arayışı uzun bir yolculuktur.', 'Akademik', 47, true],
+  ['w_haqiqah', 'حَقِيقَةٌ', 'hakîka', 'ح-ق-ق', 'İsim', 'Fasih', 'Gerçek, hakikat', 'Çoğulu: حَقَائِقُ.', 'فِي الْحَقِيقَةِ، الْأَمْرُ بَسِيطٌ.', 'Gerçekte konu oldukça basit.', 'Günlük', 34, true],
+  ['w_hikmah', 'حِكْمَةٌ', 'hikme', 'ح-ك-م', 'İsim', 'Fasih', 'Bilgelik, hikmet, özdeyiş', 'Çoğulu: حِكَمٌ.', 'الصَّبْرُ مِنْ أَعْظَمِ الْحِكَمِ.', 'Sabır en büyük bilgeliklerdendir.', 'Akademik', 32, true],
+  ['w_hubb', 'حُبٌّ', 'hubb', 'ح-ب-ب', 'İsim', 'Fasih', 'Sevgi, aşk, muhabbet', 'Muhabbet ve bağlılık bildirir.', 'الْحُبُّ يَبْنِي الْجُسُورَ.', 'Sevgi köprüler kurar.', 'Günlük', 43, true],
+  ['w_khayr', 'خَيْرٌ', 'hayr', 'خ-ي-ر', 'İsim', 'Fasih', 'İyilik, hayır, daha iyi', 'Zıddı: شَرٌّ (şerr).', 'الْخَيْرُ لَا يَضِيعُ أَبَدًا.', 'İyilik asla kaybolmaz.', 'Günlük', 38, true],
+  ['w_salam', 'سَلَامٌ', 'selâm', 'س-ل-م', 'İsim', 'Fasih', 'Barış, esenlik, huzur', 'Selamlaşma ve barış anlamı taşır.', 'نُرِيدُ السَّلَامَ لِلْجَمِيعِ.', 'Herkes için barış istiyoruz.', 'Günlük', 46, true],
+  ['w_hurriyah', 'حُرِّيَّةٌ', 'hurriyye', 'ح-ر-ر', 'İsim', 'Fasih', 'Özgürlük, hürriyet', 'Çoğulu: حُرِّيَّاتٌ.', 'الْحُرِّيَّةُ حَقٌّ أَسَاسِيٌّ.', 'Özgürlük temel bir haktır.', 'Akademik', 33, true],
+  ['w_adl', 'عَدْلٌ', 'adl', 'ع-د-ل', 'İsim', 'Fasih', 'Adalet, hakkaniyet', 'Eş anlamlısı: عَدَالَةٌ.', 'الْعَدْلُ أَسَاسُ الْمُلْكِ.', 'Adalet mülkün temelidir.', 'Akademik', 35, true],
+  ['w_sabr', 'صَبْرٌ', 'sabr', 'ص-ب-ر', 'İsim', 'Fasih', 'Sabır, dayanıklılık, metanet', 'Klasik ve modern Arapçada aynı derinliği korur.', 'بِالصَّبْرِ وَالْعَمَلِ نَصِلُ إِلَى الْهَدَفِ.', 'Sabır ve çalışmayla hedefe ulaşırız.', 'Günlük', 41, true],
+  ['w_amal_hope', 'أَمَلٌ', 'emel', 'أ-م-ل', 'İsim', 'Fasih', 'Umut, ümit', 'Çoğulu: آمَالٌ.', 'لَا تَفْقِدِ الْأَمَلَ أَبَدًا.', 'Umudunu asla kaybetme.', 'Günlük', 39, true],
+  ['w_farah', 'فَرَحٌ', 'ferah', 'ف-ر-ح', 'İsim', 'Fasih', 'Sevinç, neşe, mutluluk', 'Zıddı: حُزْنٌ (hüzn).', 'شَعَرْتُ بِفَرَحٍ كَبِيرٍ.', 'Büyük bir sevinç hissettim.', 'Günlük', 30, true],
+  ['w_huzn', 'حُزْنٌ', 'hüzn', 'ح-ز-ن', 'İsim', 'Fasih', 'Üzüntü, keder, hüzün', 'Zıddı: فَرَحٌ.', 'بَعْدَ الْحُزْنِ يَأْتِي الْفَرَجُ.', 'Üzüntüden sonra ferahlık gelir.', 'Günlük', 28, true],
+  ['w_khawf', 'خَوْفٌ', 'havf', 'خ-و-ف', 'İsim', 'Fasih', 'Korku, endişe', 'Korkmak: خَافَ.', 'لَا تَشْعُرْ بِالْخَوْفِ.', 'Korku hissetme.', 'Günlük', 27, true],
+  ['w_thiqah', 'ثِقَةٌ', 'sika', 'و-ث-ق', 'İsim', 'Fasih', 'Güven, itimat', 'Özgüven: ثِقَةٌ بِالنَّفْسِ.', 'الثِّقَةُ تُبْنَى مَعَ الْوَقْتِ.', 'Güven zamanla inşa edilir.', 'Günlük', 30, true],
+  ['w_hayat', 'حَيَاةٌ', 'hayât', 'ح-ي-ي', 'İsim', 'Fasih', 'Hayat, yaşam', 'Zıddı: مَوْتٌ (mevt).', 'الْحَيَاةُ جَمِيلَةٌ بِالتَّفَاؤُلِ.', 'Hayat iyimserlikle güzeldir.', 'Günlük', 44, true],
+  ['w_tariq', 'طَرِيقٌ', 'tarîk', 'ط-ر-ق', 'İsim', 'Fasih', 'Yol, güzergâh, yöntem', 'Çoğulu: طُرُقٌ. عَنْ طَرِيقِ: aracılığıyla.', 'أَرْسَلْتُ الْمَلَفَّ عَنْ طَرِيقِ الْبَرِيدِ.', 'Dosyayı posta aracılığıyla gönderdim.', 'Ticari', 34, true],
+  ['w_fikrah', 'فِكْرَةٌ', 'fikre', 'ف-ك-ر', 'İsim', 'Fasih', 'Fikir, düşünce', 'Çoğulu: أَفْكَارٌ.', 'هٰذِهِ فِكْرَةٌ رَائِعَةٌ!', 'Bu harika bir fikir!', 'Günlük', 35, true],
+  ['w_mushkilah', 'مُشْكِلَةٌ', 'müşkile', 'ش-ك-ل', 'İsim', 'Fasih', 'Sorun, problem, mesele', 'Çoğulu: مَشَاكِلُ. لَا مُشْكِلَةَ: sorun değil.', 'لَا تُوجَدُ مُشْكِلَةٌ أَبَدًا.', 'Hiç sorun yok.', 'Günlük', 37, true],
+  ['w_hall', 'حَلٌّ', 'hall', 'ح-ل-ل', 'İsim', 'Fasih', 'Çözüm, çare', 'Çoğulu: حُلُولٌ.', 'وَجَدْنَا حَلًّا سَرِيعًا.', 'Hızlı bir çözüm bulduk.', 'Ticari', 31, true],
+  ['w_najah', 'نَجَاحٌ', 'necâh', 'ن-ج-ح', 'İsim', 'Fasih', 'Başarı', 'Başarmak: نَجَحَ.', 'أَتَمَنَّى لَكَ النَّجَاحَ.', 'Sana başarılar dilerim.', 'Günlük', 36, true],
+  ['w_tawasul', 'تَوَاصُلٌ', 'tevâsul', 'و-ص-ل', 'İsim', 'Fasih', 'İletişim, temas, bağlantı', 'وَسَائِلُ التَّوَاصُلِ: iletişim araçları.', 'شُكْرًا عَلَى تَوَاصُلِكُمُ السَّرِيعِ.', 'Hızlı iletişiminiz için teşekkürler.', 'Ticari', 33, true],
+  ['w_lughah', 'لُغَةٌ', 'luga', 'ل-غ-و', 'İsim', 'Fasih', 'Dil, lisan', 'Çoğulu: لُغَاتٌ.', 'اللُّغَةُ الْعَرَبِيَّةُ غَنِيَّةٌ.', 'Arapça zengin bir dildir.', 'Akademik', 42, true],
+  ['w_kalimah', 'كَلِمَةٌ', 'kelime', 'ك-ل-م', 'İsim', 'Fasih', 'Kelime, sözcük, söz', 'Çoğulu: كَلِمَاتٌ.', 'بَحَثْتُ عَنْ هٰذِهِ الْكَلِمَةِ.', 'Bu kelimeyi aradım.', 'Günlük', 40, true],
+  ['w_mana', 'مَعْنًى', 'ma‘nâ', 'ع-ن-ي', 'İsim', 'Fasih', 'Anlam, mana', 'Çoğulu: مَعَانٍ.', 'مَا مَعْنَى هٰذِهِ الْكَلِمَةِ؟', 'Bu kelimenin anlamı nedir?', 'Akademik', 39, true],
+  ['w_qamus', 'قَامُوسٌ', 'kâmûs', 'ق-م-س', 'İsim', 'Fasih', 'Sözlük, lügat', 'Çoğulu: قَوَامِيسُ. Eş anlamlısı: مُعْجَمٌ.', 'هٰذَا قَامُوسٌ عَرَبِيٌّ تُرْكِيٌّ.', 'Bu bir Arapça-Türkçe sözlüktür.', 'Akademik', 45, true],
+  ['w_khabar', 'خَبَرٌ', 'haber', 'خ-ب-ر', 'İsim', 'Fasih', 'Haber, bilgi', 'Çoğulu: أَخْبَارٌ (ahbâr).', 'مَا الْأَخْبَارُ الْجَدِيدَةُ؟', 'Yeni haberler neler?', 'Günlük', 31, true],
+
+  // === SIFATLAR ===
+  ['w_jamil', 'جَمِيلٌ', 'cemîl', 'ج-م-ل', 'Sıfat', 'Fasih', 'Güzel, hoş', 'Müennesi: جَمِيلَةٌ.', 'هٰذَا مَنْظَرٌ جَمِيلٌ جِدًّا.', 'Bu çok güzel bir manzara.', 'Günlük', 45, true],
+  ['w_kabir', 'كَبِيرٌ', 'kebîr', 'ك-ب-ر', 'Sıfat', 'Fasih', 'Büyük, yaşça büyük', 'Çoğulu: كِبَارٌ. Zıddı: صَغِيرٌ.', 'عِنْدَهُمَا بَيْتٌ كَبِيرٌ.', 'Büyük bir evleri var.', 'Günlük', 40, true],
+  ['w_saghir', 'صَغِيرٌ', 'sagîr', 'ص-غ-ر', 'Sıfat', 'Fasih', 'Küçük, ufak, genç', 'Çoğulu: صِغَارٌ. Zıddı: كَبِيرٌ.', 'حَقِيبَةٌ صَغِيرَةٌ وَخَفِيفَةٌ.', 'Küçük ve hafif bir çanta.', 'Günlük', 38, true],
+  ['w_jadid', 'جَدِيدٌ', 'cedîd', 'ج-د-د', 'Sıfat', 'Fasih', 'Yeni', 'Zıddı: قَدِيمٌ (kadîm).', 'أَقْرَأُ رِوَايَةً جَدِيدَةً.', 'Yeni bir roman okuyorum.', 'Günlük', 41, true],
+  ['w_qadim', 'قَدِيمٌ', 'kadîm', 'ق-د-م', 'Sıfat', 'Fasih', 'Eski, kadim', 'Zıddı: جَدِيدٌ.', 'زُرْنَا الْمَدِينَةَ الْقَدِيمَةَ.', 'Eski şehri ziyaret ettik.', 'Günlük', 35, true],
+  ['w_sari', 'سَرِيعٌ', 'serî‘', 'س-ر-ع', 'Sıfat', 'Fasih', 'Hızlı, çabuk, süratli', 'Zıddı: بَطِيءٌ.', 'الْإِنْتَرْنِتُ سَرِيعٌ هُنَا.', 'Burada internet hızlı.', 'Günlük', 33, true],
+  ['w_bati', 'بَطِيءٌ', 'batî', 'ب-ط-أ', 'Sıfat', 'Fasih', 'Yavaş, ağır', 'Zıddı: سَرِيعٌ.', 'السَّيْرُ بَطِيءٌ الْيَوْمَ.', 'Bugün trafik yavaş.', 'Günlük', 26, true],
+  ['w_tawil', 'طَوِيلٌ', 'tavîl', 'ط-و-ل', 'Sıfat', 'Fasih', 'Uzun, boylu', 'Zıddı: قَصِيرٌ.', 'اِنْتَظَرْنَا وَقْتًا طَوِيلًا.', 'Uzun süre bekledik.', 'Günlük', 31, true],
+  ['w_qasir', 'قَصِيرٌ', 'kasîr', 'ق-ص-ر', 'Sıfat', 'Fasih', 'Kısa', 'Zıddı: طَوِيلٌ.', 'أَرْسَلْتُ لَهُ رِسَالَةً قَصِيرَةً.', 'Ona kısa bir mesaj gönderdim.', 'Günlük', 29, true],
+  ['w_qarib', 'قَرِيبٌ', 'karîb', 'ق-ر-ب', 'Sıfat', 'Fasih', 'Yakın, akraba', 'Zıddı: بَعِيدٌ.', 'الْمَحَطَّةُ قَرِيبَةٌ مِنْ هُنَا.', 'İstasyon buradan yakın.', 'Günlük', 32, true],
+  ['w_baid', 'بَعِيدٌ', 'baîd', 'ب-ع-د', 'Sıfat', 'Fasih', 'Uzak, ırak', 'Zıddı: قَرِيبٌ.', 'الْمَطَارُ بَعِيدٌ عَنِ الْمَرْكَزِ.', 'Havalimanı merkezden uzak.', 'Günlük', 30, true],
+  ['w_sahl', 'سَهْلٌ', 'sehl', 'س-ه-ل', 'Sıfat', 'Fasih', 'Kolay, basit', 'Zıddı: صَعْبٌ.', 'التَّطْبِيقُ سَهْلُ الِاسْتِخْدَامِ.', 'Uygulamanın kullanımı kolay.', 'Günlük', 36, true],
+  ['w_sab', 'صَعْبٌ', 'sa‘b', 'ص-ع-ب', 'Sıfat', 'Fasih', 'Zor, güç', 'Zıddı: سَهْلٌ.', 'الْبِدَايَةُ صَعْبَةٌ وَلٰكِنَّهَا مُمْتِعَةٌ.', 'Başlangıç zor ama keyifli.', 'Günlük', 34, true],
+  ['w_kathir', 'كَثِيرٌ', 'kesîr', 'ك-ث-ر', 'Sıfat', 'Fasih', 'Çok, fazla', 'Zıddı: قَلِيلٌ. Mağrip: بِزَّاف, Şam: كْتِير.', 'عِنْدِي أَعْمَالٌ كَثِيرَةٌ.', 'Çok işim var.', 'Günlük', 39, true],
+  ['w_qalil', 'قَلِيلٌ', 'kalîl', 'ق-ل-ل', 'Sıfat', 'Fasih', 'Az, biraz', 'Zıddı: كَثِيرٌ.', 'أَعْرِفُ الْعَرَبِيَّةَ قَلِيلًا.', 'Azıcık Arapça biliyorum.', 'Günlük', 34, true],
+  ['w_qawi', 'قَوِيٌّ', 'kavî', 'ق-و-ي', 'Sıfat', 'Fasih', 'Güçlü, kuvvetli', 'Zıddı: ضَعِيفٌ.', 'إِرَادَتُهُ قَوِيَّةٌ.', 'İradesi güçlü.', 'Günlük', 29, true],
+  ['w_daif', 'ضَعِيفٌ', 'daîf', 'ض-ع-ف', 'Sıfat', 'Fasih', 'Zayıf, güçsüz', 'Zıddı: قَوِيٌّ.', 'الْإِشَارَةُ ضَعِيفَةٌ هُنَا.', 'Burada sinyal zayıf.', 'Günlük', 26, true],
+  ['w_dhaki', 'ذَكِيٌّ', 'zekî', 'ذ-ك-ي', 'Sıfat', 'Fasih', 'Zeki, akıllı', 'Çoğulu: أَذْكِيَاءُ.', 'سُؤَالٌ ذَكِيٌّ جِدًّا.', 'Çok zekice bir soru.', 'Günlük', 31, true],
+  ['w_said', 'سَعِيدٌ', 'saîd', 'س-ع-د', 'Sıfat', 'Fasih', 'Mutlu, sevinçli', 'Zıddı: حَزِينٌ.', 'أَنَا سَعِيدٌ بِلِقَائِكَ.', 'Seninle tanıştığıma mutluyum.', 'Günlük', 37, true],
+  ['w_hazin', 'حَزِينٌ', 'hazîn', 'ح-ز-ن', 'Sıfat', 'Fasih', 'Üzgün, hüzünlü', 'Zıddı: سَعِيدٌ.', 'لِمَاذَا تَبْدُو حَزِينًا؟', 'Neden üzgün görünüyorsun?', 'Günlük', 28, true],
+  ['w_harr', 'حَارٌّ', 'hârr', 'ح-ر-ر', 'Sıfat', 'Fasih', 'Sıcak', 'Zıddı: بَارِدٌ.', 'الْجَوُّ حَارٌّ فِي الصَّيْفِ.', 'Yazın hava sıcak.', 'Günlük', 31, true],
+  ['w_barid', 'بَارِدٌ', 'bârid', 'ب-ر-د', 'Sıfat', 'Fasih', 'Soğuk, serin', 'Zıddı: حَارٌّ.', 'هٰذَا الشَّايُ بَارِدٌ.', 'Bu çay soğuk.', 'Günlük', 30, true],
+  ['w_nazif', 'نَظِيفٌ', 'nazîf', 'ن-ظ-ف', 'Sıfat', 'Fasih', 'Temiz', 'Zıddı: وَسِخٌ.', 'الْغُرْفَةُ نَظِيفَةٌ وَمُرَتَّبَةٌ.', 'Oda temiz ve düzenli.', 'Günlük', 28, true],
+  ['w_ghalin', 'غَالٍ', 'gâlin', 'غ-ل-و', 'Sıfat', 'Fasih', 'Pahalı, değerli', 'Zıddı: رَخِيصٌ.', 'السِّعْرُ غَالٍ قَلِيلًا.', 'Fiyat biraz pahalı.', 'Ticari', 32, true],
+  ['w_rakhis', 'رَخِيصٌ', 'rahîs', 'ر-خ-ص', 'Sıfat', 'Fasih', 'Ucuz, uygun fiyatlı', 'Zıddı: غَالٍ.', 'هٰذَا الْقَامُوسُ رَخِيصٌ وَمُفِيدٌ.', 'Bu sözlük ucuz ve faydalı.', 'Ticari', 29, true],
+  ['w_sahih', 'صَحِيحٌ', 'sahîh', 'ص-ح-ح', 'Sıfat', 'Fasih', 'Doğru, gerçek, sağlam', 'Zıddı: خَطَأٌ.', 'كَلَامُكَ صَحِيحٌ مِئَةً بِالْمِئَةِ.', 'Sözün yüzde yüz doğru.', 'Günlük', 36, true],
+  ['w_khata', 'خَطَأٌ', 'hata', 'خ-ط-أ', 'İsim', 'Fasih', 'Hata, yanlış', 'Çoğulu: أَخْطَاءٌ.', 'نَتَعَلَّمُ مِنْ أَخْطَائِنَا.', 'Hatalarımızdan öğreniriz.', 'Günlük', 31, true],
+  ['w_muhimm', 'مُهِمٌّ', 'mühimm', 'ه-م-م', 'Sıfat', 'Fasih', 'Önemli, mühim', 'Çoğulu: مُهِمَّةٌ (dişil).', 'هٰذِهِ مَعْلُومَةٌ مُهِمَّةٌ.', 'Bu önemli bir bilgi.', 'Günlük', 37, true],
+  ['w_jayyid', 'جَيِّدٌ', 'ceyyid', 'ج-و-د', 'Sıfat', 'Fasih', 'İyi, kaliteli', 'Mısır: كُوَيِّس, Körfez: زَيْن, Mağrip: مَزْيَان.', 'حَالِي جَيِّدٌ الْحَمْدُ لِلّٰهِ.', 'Durumum iyi çok şükür.', 'Günlük', 39, true],
+  ['w_sayyi', 'سَيِّئٌ', 'seyyi', 'س-و-أ', 'Sıfat', 'Fasih', 'Kötü, fena', 'Zıddı: جَيِّدٌ.', 'الطَّقْسُ سَيِّئٌ الْيَوْمَ.', 'Bugün hava kötü.', 'Günlük', 28, true],
+  ['w_taban', 'تَعْبَانُ', 'ta‘bân', 'ت-ع-ب', 'Sıfat', 'Fasih', 'Yorgun, bitkin', 'Müennesi: تَعْبَانَةٌ.', 'أَنَا تَعْبَانُ بَعْدَ الرِّحْلَةِ.', 'Yolculuktan sonra yorgunum.', 'Günlük', 31, true],
+  ['w_jai', 'جَائِعٌ', 'câi‘', 'ج-و-ع', 'Sıfat', 'Fasih', 'Aç', 'Günlükte جُوعَانُ kullanılır.', 'أَنَا جَائِعٌ جِدًّا.', 'Çok açım.', 'Günlük', 29, true],
+  ['w_atshan', 'عَطْشَانُ', 'atşân', 'ع-ط-ش', 'Sıfat', 'Fasih', 'Susamış', 'Susamak: عَطِشَ.', 'أَنَا عَطْشَانُ، أُرِيدُ مَاءً.', 'Susadım, su istiyorum.', 'Günlük', 26, true],
+
+  // === TEMEL FİİLLER (FASİH) ===
+  ['w_kataba', 'كَتَبَ', 'ketebe', 'ك-ت-ب', 'Fiil', 'Fasih', 'Yazmak', 'Muzarisi: يَكْتُبُ (yektübü).', 'كَتَبْتُ رِسَالَةً إِلَى صَدِيقِي.', 'Arkadaşıma bir mektup yazdım.', 'Günlük', 44, true],
+  ['w_qaraa', 'قَرَأَ', 'kare’e', 'ق-ر-أ', 'Fiil', 'Fasih', 'Okumak', 'Muzarisi: يَقْرَأُ (yakra’ü).', 'أَقْرَأُ الصَّحِيفَةَ كُلَّ صَبَاحٍ.', 'Her sabah gazete okurum.', 'Günlük', 42, true],
+  ['w_dhahaba', 'ذَهَبَ', 'zehebe', 'ذ-ه-ب', 'Fiil', 'Fasih', 'Gitmek', 'Muzarisi: يَذْهَبُ (yezhebü).', 'ذَهَبَ إِلَى الْمَكْتَبَةِ.', 'Kütüphaneye gitti.', 'Günlük', 45, true],
+  ['w_jaa', 'جَاءَ', 'câ’e', 'ج-ي-أ', 'Fiil', 'Fasih', 'Gelmek', 'Muzarisi: يَجِيءُ. Eş anlamlısı: أَتَى.', 'جَاءَ الضَّيْفُ فِي الْوَقْتِ.', 'Misafir tam vaktinde geldi.', 'Günlük', 39, true],
+  ['w_akala', 'أَكَلَ', 'ekele', 'أ-ك-ل', 'Fiil', 'Fasih', 'Yemek (yemek)', 'Muzarisi: يَأْكُلُ (ye’külü).', 'أَكَلْنَا الْفَطُورَ مَعًا.', 'Kahvaltıyı birlikte yedik.', 'Günlük', 38, true],
+  ['w_shariba', 'شَرِبَ', 'şeribe', 'ش-ر-ب', 'Fiil', 'Fasih', 'İçmek', 'Muzarisi: يَشْرَبُ (yeşrebü).', 'شَرِبْتُ كُوبَ شَايٍ.', 'Bir bardak çay içtim.', 'Günlük', 36, true],
+  ['w_nama', 'نَامَ', 'nâme', 'ن-و-م', 'Fiil', 'Fasih', 'Uyumak', 'Muzarisi: يَنَامُ (yenâmü).', 'نِمْتُ مُبَكِّرًا أَمْسِ.', 'Dün erken uyudum.', 'Günlük', 35, true],
+  ['w_istayqaza', 'اِسْتَيْقَظَ', 'isteykaza', 'ي-ق-ظ', 'Fiil', 'Fasih', 'Uyanmak', 'Muzarisi: يَسْتَيْقِظُ.', 'اِسْتَيْقَظْتُ السَّاعَةَ السَّابِعَةَ.', 'Saat yedide uyandım.', 'Günlük', 29, true],
+  ['w_fahima', 'فَهِمَ', 'fehime', 'ف-ه-م', 'Fiil', 'Fasih', 'Anlamak, kavramak', 'Muzarisi: يَفْهَمُ (yefhemü).', 'هَلْ فَهِمْتَ قَصْدِي؟', 'Niyetimi anladın mı?', 'Günlük', 41, true],
+  ['w_alima', 'عَلِمَ', 'alime', 'ع-ل-م', 'Fiil', 'Fasih', 'Bilmek, haberdar olmak', 'Muzarisi: يَعْلَمُ.', 'أَعْلَمُ أَنَّهُ صَادِقٌ.', 'Onun dürüst olduğunu biliyorum.', 'Günlük', 34, true],
+  ['w_arafa', 'عَرَفَ', 'arefe', 'ع-ر-ف', 'Fiil', 'Fasih', 'Tanımak, bilmek', 'Muzarisi: يَعْرِفُ (ya‘rifü).', 'أَعْرِفُ هٰذَا الْمَكَانَ جَيِّدًا.', 'Bu yeri iyi tanıyorum.', 'Günlük', 37, true],
+  ['w_arada', 'أَرَادَ', 'erâde', 'ر-و-د', 'Fiil', 'Fasih', 'İstemek, arzu etmek', 'Muzarisi: يُرِيدُ. Şam: بِدِّي, Mısır: عَاوِز.', 'أُرِيدُ أَنْ أَتَعَلَّمَ الْعَرَبِيَّةَ.', 'Arapça öğrenmek istiyorum.', 'Günlük', 46, true],
+  ['w_ahabba', 'أَحَبَّ', 'ehabbe', 'ح-ب-ب', 'Fiil', 'Fasih', 'Sevmek, hoşlanmak', 'Muzarisi: يُحِبُّ (yuhibbü).', 'أُحِبُّ قِرَاءَةَ التَّارِيخِ.', 'Tarih okumayı severim.', 'Günlük', 43, true],
+  ['w_qala', 'قَالَ', 'kâle', 'ق-و-ل', 'Fiil', 'Fasih', 'Söylemek, demek', 'Muzarisi: يَقُولُ (yekûlü).', 'مَاذَا قَالَ لَكَ؟', 'Sana ne söyledi?', 'Günlük', 40, true],
+  ['w_samia', 'سَمِعَ', 'semi‘a', 'س-م-ع', 'Fiil', 'Fasih', 'Duymak, işitmek, dinlemek', 'Muzarisi: يَسْمَعُ.', 'سَمِعْتُ خَبَرًا سَارًّا.', 'Güzel bir haber duydum.', 'Günlük', 35, true],
+  ['w_raa', 'رَأَى', 're’â', 'ر-أ-ي', 'Fiil', 'Fasih', 'Görmek', 'Muzarisi: يَرَى. Eş anlamlısı: نَظَرَ (bakmak).', 'رَأَيْتُ الْفِلْمَ أَمْسِ.', 'Filmi dün gördüm.', 'Günlük', 38, true],
+  ['w_nazara', 'نَظَرَ', 'nazara', 'ن-ظ-ر', 'Fiil', 'Fasih', 'Bakmak, incelemek', 'Muzarisi: يَنْظُرُ. Genellikle إِلَى ile kullanılır.', 'اُنْظُرْ إِلَى هٰذِهِ الصُّورَةِ.', 'Bu resme bak.', 'Günlük', 31, true],
+  ['w_amila', 'عَمِلَ', 'amile', 'ع-م-ل', 'Fiil', 'Fasih', 'Çalışmak, iş yapmak', 'Muzarisi: يَعْمَلُ.', 'أَيْنَ تَعْمَلُ؟', 'Nerede çalışıyorsun?', 'Ticari', 36, true],
+  ['w_fataha', 'فَتَحَ', 'feteha', 'ف-ت-ح', 'Fiil', 'Fasih', 'Açmak', 'Muzarisi: يَفْتَحُ. Zıddı: أَغْلَقَ.', 'اِفْتَحِ الْكِتَابَ عَلَى الصَّفْحَةِ الْأُولَى.', 'Kitabı ilk sayfaya aç.', 'Günlük', 33, true],
+  ['w_aghlaqa', 'أَغْلَقَ', 'agleka', 'غ-ل-ق', 'Fiil', 'Fasih', 'Kapatmak', 'Muzarisi: يُغْلِقُ. Zıddı: فَتَحَ.', 'أَغْلَقَ الْمَتْجَرُ مُبَكِّرًا.', 'Mağaza erken kapandı.', 'Günlük', 30, true],
+  ['w_ata', 'أَعْطَى', 'a‘tâ', 'ع-ط-و', 'Fiil', 'Fasih', 'Vermek', 'Muzarisi: يُعْطِي.', 'أَعْطِنِي دَقِيقَةً مِنْ فَضْلِكَ.', 'Bana bir dakika ver lütfen.', 'Günlük', 34, true],
+  ['w_akhadha', 'أَخَذَ', 'ehaze', 'أ-خ-ذ', 'Fiil', 'Fasih', 'Almak', 'Muzarisi: يَأْخُذُ.', 'أَخَذْتُ مَوْعِدًا مَعَ الطَّبِيبِ.', 'Doktordan randevu aldım.', 'Günlük', 33, true],
+  ['w_wajada', 'وَجَدَ', 'vecede', 'و-ج-د', 'Fiil', 'Fasih', 'Bulmak', 'Muzarisi: يَجِدُ.', 'وَجَدْتُ مَفَاتِيحِي أَخِيرًا.', 'Sonunda anahtarlarımı buldum.', 'Günlük', 35, true],
+  ['w_taallama', 'تَعَلَّمَ', 'te‘alleme', 'ع-ل-م', 'Fiil', 'Fasih', 'Öğrenmek', 'Muzarisi: يَتَعَلَّمُ.', 'أَتَعَلَّمُ كَلِمَةً جَدِيدَةً كُلَّ يَوْمٍ.', 'Her gün yeni bir kelime öğreniyorum.', 'Akademik', 40, true],
+  ['w_saada', 'سَاعَدَ', 'sâ‘ade', 'س-ع-د', 'Fiil', 'Fasih', 'Yardım etmek', 'Muzarisi: يُسَاعِدُ.', 'هَلْ يُمْكِنُكَ أَنْ تُسَاعِدَنِي؟', 'Bana yardım edebilir misin?', 'Günlük', 37, true],
+  ['w_takallama', 'تَكَلَّمَ', 'tekelleme', 'ك-ل-م', 'Fiil', 'Fasih', 'Konuşmak', 'Muzarisi: يَتَكَلَّمُ. Eş anlamlısı: تَحَدَّثَ.', 'يَتَكَلَّمُ ثَلَاثَ لُغَاتٍ.', 'Üç dil konuşuyor.', 'Günlük', 38, true],
+  ['w_intazara', 'اِنْتَظَرَ', 'intezara', 'ن-ظ-ر', 'Fiil', 'Fasih', 'Beklemek', 'Muzarisi: يَنْتَظِرُ.', 'أَنَا أَنْتَظِرُكَ أَمَامَ الْبَابِ.', 'Seni kapının önünde bekliyorum.', 'Günlük', 32, true],
+  ['w_rajaa', 'رَجَعَ', 'reca‘a', 'ر-ج-ع', 'Fiil', 'Fasih', 'Dönmek, geri gelmek', 'Muzarisi: يَرْجِعُ. Eş anlamlısı: عَادَ.', 'سَأَرْجِعُ بَعْدَ قَلِيلٍ.', 'Birazdan döneceğim.', 'Günlük', 31, true],
+  ['w_safara', 'سَافَرَ', 'sâfere', 'س-ف-ر', 'Fiil', 'Fasih', 'Seyahat etmek, yolculuk yapmak', 'Muzarisi: يُسَافِرُ.', 'سَافَرْنَا إِلَى عَمَّانَ.', 'Amman’a seyahat ettik.', 'Günlük', 32, true],
+  ['w_bahatha', 'بَحَثَ', 'behese', 'ب-ح-ث', 'Fiil', 'Fasih', 'Aramak, araştırmak', 'Muzarisi: يَبْحَثُ. عَنْ edatı ile kullanılır.', 'أَبْحَثُ عَنْ كَلِمَةٍ صَعْبَةٍ.', 'Zor bir kelime arıyorum.', 'Akademik', 33, true],
+  ['w_dakhala', 'دَخَلَ', 'dehale', 'د-خ-ل', 'Fiil', 'Fasih', 'Girmek', 'Muzarisi: يَدْخُلُ. Zıddı: خَرَجَ.', 'دَخَلَ الْمُدِيرُ إِلَى الْقَاعَةِ.', 'Müdür salona girdi.', 'Günlük', 29, true],
+  ['w_kharaja', 'خَرَجَ', 'harece', 'خ-ر-ج', 'Fiil', 'Fasih', 'Çıkmak', 'Muzarisi: يَخْرُجُ. Zıddı: دَخَلَ.', 'خَرَجْتُ مِنَ الْبَيْتِ بَاكِرًا.', 'Evden erken çıktım.', 'Günlük', 30, true],
+  ['w_jalasa', 'جَلَسَ', 'celese', 'ج-ل-س', 'Fiil', 'Fasih', 'Oturmak', 'Muzarisi: يَجْلِسُ.', 'جَلَسْنَا فِي الْمَقْهَى.', 'Kafede oturduk.', 'Günlük', 28, true],
+  ['w_waqafa', 'وَقَفَ', 'vekafe', 'و-ق-ف', 'Fiil', 'Fasih', 'Durmak, ayağa kalkmak', 'Muzarisi: يَقِفُ.', 'وَقَفَ الْجَمِيعُ اِحْتِرَامًا.', 'Herkes saygıyla ayağa kalktı.', 'Günlük', 27, true],
+  ['w_badaa', 'بَدَأَ', 'bede’e', 'ب-د-أ', 'Fiil', 'Fasih', 'Başlamak', 'Muzarisi: يَبْدَأُ. Zıddı: اِنْتَهَى.', 'بَدَأَ الِاجْتِمَاعُ الْآنَ.', 'Toplantı şimdi başladı.', 'Ticari', 31, true],
+  ['w_arsala', 'أَرْسَلَ', 'ersele', 'ر-س-ل', 'Fiil', 'Fasih', 'Göndermek, yollamak', 'Muzarisi: يُرْسِلُ.', 'أَرْسَلْتُ لَكَ الرِّسَالَةَ.', 'Sana mesajı gönderdim.', 'Ticari', 30, true],
+  ['w_ishtara', 'اِشْتَرَى', 'işterâ', 'ش-ر-ي', 'Fiil', 'Fasih', 'Satın almak', 'Muzarisi: يَشْتَرِي. Zıddı: بَاعَ.', 'اِشْتَرَيْتُ قَمِيصًا جَدِيدًا.', 'Yeni bir gömlek satın aldım.', 'Ticari', 34, true],
+  ['w_baa', 'بَاعَ', 'bâ‘a', 'ب-ي-ع', 'Fiil', 'Fasih', 'Satmak', 'Muzarisi: يَبِيعُ. Zıddı: اِشْتَرَى.', 'بَاعَ سَيَّارَتَهُ الْقَدِيمَةَ.', 'Eski arabasını sattı.', 'Ticari', 29, true],
+  ['w_dafaa', 'دَفَعَ', 'defe‘a', 'د-ف-ع', 'Fiil', 'Fasih', 'Ödemek, itmek', 'Muzarisi: يَدْفَعُ.', 'دَفَعْتُ الْفَاتُورَةَ بِالْبِطَاقَةِ.', 'Faturayı kartla ödedim.', 'Ticari', 30, true],
+  ['w_nasiya', 'نَسِيَ', 'nesiye', 'ن-س-ي', 'Fiil', 'Fasih', 'Unutmak', 'Muzarisi: يَنْسَى. Zıddı: تَذَكَّرَ.', 'آسِفٌ، نَسِيتُ الْمَوْعِدَ.', 'Üzgünüm, randevuyu unuttum.', 'Günlük', 32, true],
+  ['w_tadhakkara', 'تَذَكَّرَ', 'tezekkere', 'ذ-ك-ر', 'Fiil', 'Fasih', 'Hatırlamak', 'Muzarisi: يَتَذَكَّرُ. Zıddı: نَسِيَ.', 'تَذَكَّرْتُ اسْمَهُ فَجْأَةً.', 'Adını birden hatırladım.', 'Günlük', 28, true],
+  ['w_istataa', 'اِسْتَطَاعَ', 'istetâ‘a', 'ط-و-ع', 'Fiil', 'Fasih', 'Yapabilmek, gücü yetmek', 'Muzarisi: يَسْتَطِيعُ. Eş anlamlısı: قَدَرَ.', 'هَلْ تَسْتَطِيعُ الْحُضُورَ؟', 'Gelebilir misin?', 'Günlük', 33, true],
+  ['w_fakkara', 'فَكَّرَ', 'fekkere', 'ف-ك-ر', 'Fiil', 'Fasih', 'Düşünmek', 'Muzarisi: يُفَكِّرُ. فِي edatı ile kullanılır.', 'أُفَكِّرُ فِي السَّفَرِ هٰذَا الصَّيْفَ.', 'Bu yaz seyahat etmeyi düşünüyorum.', 'Günlük', 30, true],
+  ['w_saala', 'سَأَلَ', 'se’ele', 'س-أ-ل', 'Fiil', 'Fasih', 'Sormak, istemek', 'Muzarisi: يَسْأَلُ.', 'سَأَلَنِي عَنْ رَأْيِي.', 'Bana fikrimi sordu.', 'Günlük', 32, true],
+  ['w_ajaba', 'أَجَابَ', 'ecâbe', 'ج-و-ب', 'Fiil', 'Fasih', 'Cevap vermek, yanıtlamak', 'Muzarisi: يُجِيبُ.', 'أَجَابَ بِسُرْعَةٍ وَلُطْفٍ.', 'Hızla ve nazikçe cevap verdi.', 'Günlük', 29, true],
+
+  // === MISIR LEHÇESİ (15 KELİME) ===
+  ['w_izzay', 'إِزَّاي؟', 'izzây', '—', 'Zarf', 'Mısır', 'Nasıl?', 'Mısır lehçesinde كَيْفَ yerine kullanılır.', 'إِزَّايَ حَضْرَتَك النَّهَارْدَه؟', 'Bugün nasılsınız efendim?', 'Günlük', 54, true],
+  ['w_awiz', 'عَاوِز', 'âviz', 'ع-و-ز', 'Fiil', 'Mısır', 'İstemek, lazım olmak', 'Müennesi: عَاوْزَة. Ayrıca عَايِز de denir.', 'عَاوِز كُبَّايَة شَاي لَوْ سَمَحْت.', 'Müsaitsen bir bardak çay istiyorum.', 'Günlük', 44, true],
+  ['w_kuwayyis', 'كُوَيِّس', 'kuvayyis', 'ك-ي-س', 'Sıfat', 'Mısır', 'İyi, güzel, kaliteli', 'Müennesi: كُوَيِّسَة. Fasih: جَيِّدٌ.', 'الْحَمْدُ لِلّٰه، أَنَا كُوَيِّس النَّهَارْدَه.', 'Çok şükür, bugün iyiyim.', 'Günlük', 41, true],
+  ['w_dilwaqti', 'دِلْوَقْتِي', 'dilvakti', 'و-ق-ت', 'Zarf', 'Mısır', 'Şimdi, şu an', 'Fasih: الْآنَ. Şam: هَلَّق.', 'عِنْدِي شُغْل دِلْوَقْتِي، أَكَلِّمَك بَعْدَيْن.', 'Şu an işim var, sonra ararım.', 'Günlük', 39, true],
+  ['w_awi', 'أَوِي', 'avî', 'ق-و-ي', 'Zarf', 'Mısır', 'Çok, fazlasıyla', 'Fasih: جِدًّا / كَثِيرًا.', 'مِصْر جَمِيلَة أَوِي.', 'Mısır çok güzel.', 'Günlük', 37, true],
+  ['w_eg_fayn', 'فَيْن؟', 'fên', 'أ-ي-ن', 'Zarf', 'Mısır', 'Nerede?', 'Fasih: أَيْنَ.', 'الْمَحَطَّة فَيْن مِن هِنَا؟', 'İstasyon buradan nerede?', 'Sokak', 35, true],
+  ['w_eg_eh', 'إِيه؟', 'êh', 'أ-ي-ش', 'Zarf', 'Mısır', 'Ne?', 'Fasih: مَاذَا.', 'اِسْمَك إِيه؟', 'Adın ne?', 'Günlük', 42, true],
+  ['w_eg_leh', 'لِيه؟', 'lêh', '—', 'Zarf', 'Mısır', 'Neden? Niçin?', 'Fasih: لِمَاذَا.', 'زَعْلَان لِيه؟', 'Neden üzgünsün?', 'Günlük', 36, true],
+  ['w_eg_imta', 'إِمْتَى؟', 'imtâ', 'م-ت-ي', 'Zarf', 'Mısır', 'Ne zaman?', 'Fasih: مَتَى.', 'هَتْرْجَع إِمْتَى؟', 'Ne zaman döneceksin?', 'Günlük', 31, true],
+  ['w_eg_min', 'مِين؟', 'mîn', '—', 'Zarf', 'Mısır', 'Kim?', 'Fasih: مَنْ.', 'مِين اللِّي كَلِّمَك؟', 'Seni arayan kimdi?', 'Günlük', 30, true],
+  ['w_eg_bardu', 'بَرْضُو', 'bardu', '—', 'Zarf', 'Mısır', 'De, da, ayrıca, yine de', 'Fasih: أَيْضًا.', 'أَنَا بَرْضُو جَاي مَعَاكُم.', 'Ben de sizinle geliyorum.', 'Günlük', 32, true],
+  ['w_eg_khalas', 'خَلَاص', 'halâs', 'خ-ل-ص', 'İfade', 'Mısır', 'Tamam, bitti, yeter', 'Günlükte çok sık kullanılır.', 'خَلَاص مَفِيش مُشْكِلَة.', 'Tamam, hiç sorun yok.', 'Günlük', 38, true],
+  ['w_eg_mafish', 'مَافِيش', 'mâfîş', '—', 'İfade', 'Mısır', 'Yok, bulunmuyor', 'Fasih: لَا يُوجَدُ.', 'مَافِيش وَقْت النَّهَارْدَه.', 'Bugün vakit yok.', 'Günlük', 40, true],
+  ['w_eg_lissa', 'لِسَّه', 'lisse', 'س-و-ع', 'Zarf', 'Mısır', 'Henüz, hâlâ, az önce', 'Bağlama göre "hâlâ" veya "henüz" anlamı verir.', 'لِسَّه مَا وَصَلْش.', 'Henüz ulaşmadı.', 'Günlük', 33, true],
+  ['w_eg_mashi', 'مَاشِي', 'mâşî', 'م-ش-ي', 'İfade', 'Mısır', 'Olur, tamam, anlaştık', 'Sözleşirken sık duyulur.', 'مَاشِي، نَتْقَابِل بُكْرَه.', 'Tamam, yarın buluşuruz.', 'Günlük', 34, true],
+
+  // === ŞAM LEHÇESİ (15 KELİME) ===
+  ['w_hallaq', 'هَلَّق', 'hallak', 'و-ق-ت', 'Zarf', 'Şam', 'Şimdi, şu an', 'Suriye, Lübnan, Ürdün ve Filistin’de çok yaygındır.', 'هَلَّق طَالِعْ مِنِ الْبَيْت.', 'Şimdi evden çıkıyorum.', 'Günlük', 48, true],
+  ['w_biddi', 'بِدِّي', 'biddî', 'و-د-د', 'İfade', 'Şam', 'İstiyorum', 'Aslı بِوُدِّي. بِدَّك (istiyorsun), بِدُّو (istiyor).', 'بِدِّي فِنْجَان قَهْوَة بَلَا سُكَّر.', 'Şekersiz bir fincan kahve istiyorum.', 'Günlük', 46, true],
+  ['w_lv_kifak', 'كِيفَك؟', 'kîfek', 'ك-ي-ف', 'İfade', 'Şam', 'Nasılsın?', 'Kadın için كِيفِك (kîfik).', 'كِيفَك الْيَوْم، شُو أَخْبَارَك؟', 'Bugün nasılsın, ne var ne yok?', 'Günlük', 44, true],
+  ['w_lv_ktir', 'كْتِير', 'ktîr', 'ك-ث-ر', 'Zarf', 'Şam', 'Çok, fazlasıyla', 'Fasih: كَثِيرًا. Mağrip: بِزَّاف.', 'مَمْنُون كْتِير عَ الْمُسَاعَدَة.', 'Yardım için çok minnettarım.', 'Günlük', 41, true],
+  ['w_lv_shu', 'شُو؟', 'şû', '—', 'Zarf', 'Şam', 'Ne?', 'Fasih: مَاذَا.', 'شُو رَأْيَك نِطْلَع؟', 'Dışarı çıkmaya ne dersin?', 'Günlük', 43, true],
+  ['w_lv_wayn', 'وَيْن؟', 'veyn', 'أ-ي-ن', 'Zarf', 'Şam', 'Nerede? Nereye?', 'Fasih: أَيْنَ.', 'وَيْن رَايِح هَلَّق؟', 'Şimdi nereye gidiyorsun?', 'Günlük', 36, true],
+  ['w_lv_leysh', 'لَيْش؟', 'leyş', '—', 'Zarf', 'Şam', 'Neden? Niçin?', 'Fasih: لِمَاذَا.', 'لَيْش تَأَخَّرْت؟', 'Neden geciktin?', 'Günlük', 37, true],
+  ['w_lv_imta', 'إِيمْتَى؟', 'îmtâ', 'م-ت-ي', 'Zarf', 'Şam', 'Ne zaman?', 'Fasih: مَتَى.', 'إِيمْتَى الدَّرْس بَكْرَا؟', 'Yarın ders ne zaman?', 'Günlük', 30, true],
+  ['w_lv_mafi', 'مَافِي', 'mâfî', '—', 'İfade', 'Şam', 'Yok', 'Fasih: لَا يُوجَدُ.', 'مَافِي مِشْكِلِة أَبَدًا.', 'Hiç sorun yok.', 'Günlük', 38, true],
+  ['w_lv_shway', 'شْوَيّ', 'şveyy', 'ش-ي-أ', 'Zarf', 'Şam', 'Biraz, azıcık', 'Fasih: قَلِيلًا.', 'اِسْتَنَّى شْوَيّ مِن فَضْلَك.', 'Lütfen biraz bekle.', 'Günlük', 35, true],
+  ['w_lv_bass', 'بَسّ', 'bess', '—', 'Zarf', 'Şam', 'Sadece, ama, yeter', 'Hem "yalnızca" hem "ama" anlamında kullanılır.', 'بَدِّي هَاد بَسّ.', 'Sadece bunu istiyorum.', 'Günlük', 34, true],
+  ['w_lv_yislamo', 'يَسْلَمُو', 'yislemû', 'س-ل-م', 'İfade', 'Şam', 'Ellerine sağlık, teşekkürler', 'يَسْلَمُو إِيدَيْك ifadesinin kısa halidir.', 'يَسْلَمُو عَ الضِّيَافِة الْحِلْوِة.', 'Güzel ikram için teşekkürler.', 'Günlük', 39, true],
+  ['w_lv_tikram', 'تِكْرَم', 'tikram', 'ك-ر-م', 'İfade', 'Şam', 'Tabii, başüstüne, rica ederim', 'Nazik kabul ve hizmet cevabıdır.', 'تِكْرَم عَيْنَك، هَلَّق بَجِيبُو.', 'Başüstüne, hemen getiriyorum.', 'Günlük', 37, true],
+  ['w_lv_hilu', 'حِلُو', 'hilu', 'ح-ل-و', 'Sıfat', 'Şam', 'Güzel, hoş, tatlı', 'Müennesi: حِلْوِة.', 'الْمَكَان كْتِير حِلُو.', 'Mekân çok güzel.', 'Günlük', 33, true],
+  ['w_lv_hki', 'اِحْكِي', 'ihkî', 'ح-ك-ي', 'Fiil', 'Şam', 'Konuş, anlat, söyle', 'Fasih: تَكَلَّمَ.', 'بَتِحْكِي عَرَبِي مْنِيح.', 'İyi Arapça konuşuyorsun.', 'Günlük', 31, true],
+
+  // === KÖRFEZ LEHÇESİ (14 KELİME) ===
+  ['w_shlonak', 'شْلُونَك؟', 'şlônek', 'ل-و-ن', 'İfade', 'Körfez', 'Nasılsın? (erkek için)', 'Kadın için شْلُونِك / شْلُونِش (şlônik) denir.', 'يَا هَلَا، شْلُونَك وَشْلُون أَهْلَك؟', 'Hoş geldin, sen ve ailen nasılsınız?', 'Günlük', 41, true],
+  ['w_zayn', 'زَيْن', 'zeyn', 'ز-ي-ن', 'Sıfat', 'Körfez', 'İyi, hoş, güzel, tamam', 'Körfez ve Irak’ta hem onay hem beğeni bildirir.', 'زَيْن، نَتَلَاقَى بَاچِر.', 'Tamam, yarın buluşuruz.', 'Sokak', 37, true],
+  ['w_gf_wajid', 'وَاجِد', 'vâcid', 'و-ج-د', 'Zarf', 'Körfez', 'Çok, fazlasıyla', 'Fasih: كَثِيرًا.', 'شُكْرًا وَاجِد يَا أَخُوي.', 'Çok teşekkürler kardeşim.', 'Günlük', 35, true],
+  ['w_gf_wish', 'وِش؟', 'viş', '—', 'Zarf', 'Körfez', 'Ne?', 'Suudi ve Körfez konuşmasında مَاذَا yerine.', 'وِش الْعِلْم؟', 'Ne haber? Durumlar ne?', 'Günlük', 32, true],
+  ['w_gf_abgha', 'أَبْغَى', 'ebgâ', 'ب-غ-ي', 'Fiil', 'Körfez', 'İstiyorum', 'Körfez’in doğusunda أَبِي (ebî) de kullanılır.', 'أَبْغَى قَهْوَة عَرَبِيَّة.', 'Arap kahvesi istiyorum.', 'Günlük', 36, true],
+  ['w_gf_bachir', 'بَاچِر', 'bâçir', 'ب-ك-ر', 'Zarf', 'Körfez', 'Yarın', 'Fasih: غَدًا.', 'نِشُوفَك بَاچِر إِنْ شَاءَ اللّٰه.', 'İnşallah yarın görüşürüz.', 'Günlük', 33, true],
+  ['w_gf_alhin', 'الْحِين', 'el-hîn', 'ح-ي-ن', 'Zarf', 'Körfez', 'Şimdi, şu an', 'Fasih: الْآنَ.', 'أَنَا جَاي الْحِين.', 'Şimdi geliyorum.', 'Günlük', 34, true],
+  ['w_gf_maku', 'مَا كُو', 'mâ kû', 'ك-و-ن', 'İfade', 'Körfez', 'Yok', 'Kuveyt ve Irak’ta özellikle yaygındır.', 'مَا كُو مِشْكِلَة.', 'Sorun yok.', 'Sokak', 31, true],
+  ['w_gf_hayyak', 'حَيَّاك', 'hayyâk', 'ح-ي-ي', 'İfade', 'Körfez', 'Hoş geldin, buyur', 'حَيَّاك اللّٰه ifadesinin samimi halidir.', 'حَيَّاك اللّٰه تَفَضَّل.', 'Hoş geldin, buyur içeri.', 'Günlük', 33, true],
+  ['w_gf_adel', 'عَدَل', 'adel', 'ع-د-ل', 'Sıfat', 'Körfez', 'Doğru, düzgün, tam yerinde', 'Beğeni ve doğrulama ifadesidir.', 'كَلَامَك عَدَل.', 'Sözün doğru.', 'Günlük', 28, true],
+  ['w_gf_sida', 'سِيدَا', 'sîdâ', '—', 'Zarf', 'Körfez', 'Dosdoğru, düz ileri', 'Yol tarifinde sık kullanılır.', 'رُوح سِيدَا وَبَعْدَيْن يَمِين.', 'Düz git sonra sağa dön.', 'Sokak', 29, true],
+  ['w_gf_khosh', 'خُوش', 'hoş', '—', 'Sıfat', 'Körfez', 'Güzel, hoş, iyi', 'Farsça kökenli; Irak ve Kuveyt’te yaygındır.', 'خُوش فِكْرَة!', 'Hoş fikir!', 'Günlük', 30, true],
+  ['w_gf_darisha', 'دَرِيشَة', 'derîşe', '—', 'İsim', 'Körfez', 'Pencere', 'Fasih: نَافِذَةٌ.', 'اِفْتَح الدَّرِيشَة.', 'Pencereyi aç.', 'Günlük', 27, true],
+  ['w_gf_shway', 'شْوَيّ', 'şveyy', 'ش-ي-أ', 'Zarf', 'Körfez', 'Biraz', 'Fasih: قَلِيلًا.', 'اِنْتَظِر شْوَيّ.', 'Biraz bekle.', 'Günlük', 26, true],
+
+  // === MAĞRİP LEHÇESİ (14 KELİME) ===
+  ['w_bezzaf', 'بِزَّاف', 'bezzâf', 'ج-ز-ف', 'Zarf', 'Mağrip', 'Çok, fazlasıyla', 'Fas, Cezayir ve Tunus’ta كَثِيرًا yerine.', 'شُكْرًا بِزَّاف، الْأَكْل بْنِين.', 'Çok teşekkürler, yemek çok lezzetli.', 'Günlük', 44, true],
+  ['w_daba', 'دَابَا', 'dâba', 'و-ق-ت', 'Zarf', 'Mağrip', 'Şimdi, derhal', 'Fas (Darija) lehçesinin en ayırt edici kelimesi.', 'أَنَا جَايْ دَابَا.', 'Şimdi geliyorum.', 'Sokak', 35, true],
+  ['w_mg_labas', 'لَابَاس', 'lâbâs', 'ب-أ-س', 'İfade', 'Mağrip', 'İyi, sorun yok, nasılsın?', 'لَابَاس؟ (nasılsın?) / لَابَاس الْحَمْدُ لِلّٰه (iyiyim).', 'لَابَاس عَلِيك؟ كُلْشِي مَزْيَان؟', 'İyi misin? Her şey yolunda mı?', 'Günlük', 41, true],
+  ['w_mg_shnu', 'شْنُو؟', 'şnû', '—', 'Zarf', 'Mağrip', 'Ne?', 'Fasih: مَاذَا.', 'شْنُو سْمِيْتَك؟', 'Adın ne?', 'Günlük', 34, true],
+  ['w_mg_fin', 'فِين؟', 'fîn', 'أ-ي-ن', 'Zarf', 'Mağrip', 'Nerede?', 'Fasih: أَيْنَ.', 'فِين غَادِي؟', 'Nereye gidiyorsun?', 'Sokak', 33, true],
+  ['w_mg_alash', 'عْلَاش؟', 'alâş', '—', 'Zarf', 'Mağrip', 'Neden? Niçin?', 'Fasih: لِمَاذَا.', 'عْلَاش مَا جِيتِيش؟', 'Neden gelmedin?', 'Günlük', 31, true],
+  ['w_mg_bghit', 'بْغِيت', 'bgît', 'ب-غ-ي', 'Fiil', 'Mağrip', 'İstiyorum', 'Olumsuzu: مَا بْغِيتْش (istemiyorum).', 'بْغِيت أَتَاي بِالنَّعْنَاع.', 'Nane çayı istiyorum.', 'Günlük', 36, true],
+  ['w_mg_shwiya', 'شْوِيَّا', 'şviyye', 'ش-ي-أ', 'Zarf', 'Mağrip', 'Biraz, azıcık', 'Fasih: قَلِيلًا.', 'صْبَر شْوِيَّا.', 'Biraz sabret.', 'Günlük', 32, true],
+  ['w_mg_zwin', 'زْوِين', 'zvîn', 'ز-ي-ن', 'Sıfat', 'Mağrip', 'Güzel, hoş', 'Müennesi: زْوِينَة.', 'هَاد الْمَدِينَة زْوِينَة بِزَّاف.', 'Bu şehir çok güzel.', 'Günlük', 38, true],
+  ['w_mg_mezyan', 'مَزْيَان', 'mezyân', 'ز-ي-ن', 'Sıfat', 'Mağrip', 'İyi, düzgün, tamam', 'Fasih: جَيِّدٌ.', 'مَزْيَان، الله يَعَاوْنَك.', 'İyi, Allah kolaylık versin.', 'Günlük', 35, true],
+  ['w_mg_bsaha', 'بْصَّحَّا', 'bsahha', 'ص-ح-ح', 'İfade', 'Mağrip', 'Afiyet olsun, güle güle kullan', 'Yemek, yeni kıyafet veya saç kesimi sonrası denir.', 'بْصَّحَّا وَالرَّاحَة!', 'Afiyet ve sıhhat olsun!', 'Günlük', 37, true],
+  ['w_mg_ghda', 'غْدَا', 'gadâ', 'غ-د-و', 'Zarf', 'Mağrip', 'Yarın', 'Fasih: غَدًا.', 'نْتْشَاوْفُو غْدَا.', 'Yarın görüşürüz.', 'Günlük', 30, true],
+  ['w_mg_kidayr', 'كِيدَايْر؟', 'kîdâyir', 'د-و-ر', 'İfade', 'Mağrip', 'Nasılsın?', 'Kadın için كِيدَايْرَة (kîdâyra).', 'السَّلَامُ عَلَيْكُمْ، كِيدَايْر؟', 'Selamün aleyküm, nasılsın?', 'Günlük', 34, true],
+  ['w_mg_mashi', 'مَاشِي', 'mâşî', '—', 'Zarf', 'Mağrip', 'Değil (olumsuzluk)', 'DİKKAT: Mısır’da "tamam", Mağrip’te "değil" demektir!', 'مَاشِي مُشْكِيل.', 'Sorun değil.', 'Günlük', 36, true],
+];
+
+    const SEED_ENTRIES = RAW_SEED_WORDS.map(
+      ([id, arabic, translit, root, pos, dialect, meaning, note, exAr, exTr, exCtx, votes, verified], index) => {
+        const author = SEED_AUTHORS[index % SEED_AUTHORS.length];
+        const day = String((index % 20) + 1).padStart(2, "0");
+        return {
+          id,
+          arabic,
+          translit,
+          root,
+          pos,
+          dialect,
+          createdAt: `2026-12-${day}`,
+          meanings: [
+            {
+              id: `${id}_m1`,
+              text: meaning,
+              note,
+              author,
+              votes,
+              userVote: 0,
+              verified,
+              createdAt: `2026-12-${day}`
+            }
+          ],
+          examples: [
+            {
+              id: `${id}_e1`,
+              arabic: exAr,
+              turkish: exTr,
+              context: exCtx,
+              author,
+              votes: Math.max(5, Math.round(votes * 0.55)),
+              userVote: 0
+            }
+          ],
+          comments: []
+        };
+      }
+    );
+
+    function loadSettings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+        const validOptional = ['Mısır', 'Şam', 'Körfez', 'Mağrip'];
+        const downloadedDialects = Array.isArray(saved.downloadedDialects)
+          ? saved.downloadedDialects.filter(d => validOptional.includes(d))
+          : [];
+        return {
+          theme: saved.theme === 'dark' ? 'dark' : 'light',
+          showHareke: saved.showHareke !== false,
+          fontSize: SIZE_OPTIONS.some(s => s.id === saved.fontSize) ? saved.fontSize : 'md',
+          fontFamily: FONT_OPTIONS.some(f => f.id === saved.fontFamily) ? saved.fontFamily : 'naskh',
+          downloadedDialects,
+          showFasihPill: saved.showFasihPill === true
+        };
+      } catch {
+        return {
+          theme: 'light',
+          showHareke: true,
+          fontSize: 'md',
+          fontFamily: 'naskh',
+          downloadedDialects: [],
+          showFasihPill: false
+        };
+      }
+    }
+
+    function isDialectAvailable(dialect) {
+      return dialect === 'Fasih' || state.settings.downloadedDialects.includes(dialect);
+    }
+
+    function getAvailableEntries() {
+      return state.entries.filter(e => isDialectAvailable(e.dialect));
+    }
+
+    function loadEntries() {
+      const seedCopy = JSON.parse(JSON.stringify(SEED_ENTRIES));
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const existingIds = new Set(parsed.map(e => e.id));
+            const newSeeds = seedCopy.filter(e => !existingIds.has(e.id));
+            if (newSeeds.length > 0) {
+              const merged = [...parsed, ...newSeeds];
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); } catch {}
+              return merged;
+            }
+            return parsed;
+          }
+        }
+      } catch {}
+      return seedCopy;
+    }
+
+    const state = {
+      entries: loadEntries(),
+      settings: loadSettings(),
+      tab: 'search', // 'search' | 'add' | 'settings'
+      selectedWordId: null,
+      searchQuery: '',
+      dialectFilter: 'Tümü',
+      sortBy: 'top', // 'top' | 'votes' | 'new'
+      showAddMeaning: false,
+      showAddExample: false
+    };
+
+    function saveEntries() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.entries));
+      } catch {}
+    }
+
+    function saveSettings() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+      } catch {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function applyThemeAndHeader() {
+      const app = document.getElementById('app');
+      app.setAttribute('data-theme', state.settings.theme);
+
+      const sun = document.getElementById('themeIconSun');
+      const moon = document.getElementById('themeIconMoon');
+      if (state.settings.theme === 'dark') {
+        sun.classList.remove('hidden');
+        moon.classList.add('hidden');
+      } else {
+        sun.classList.add('hidden');
+        moon.classList.remove('hidden');
+      }
+
+      document.getElementById('quickHarekeBtn').textContent = state.settings.showHareke ? 'Hareke: Açık' : 'Hareke: Kapalı';
+
+      const backBtn = document.getElementById('backBtn');
+      const title = document.getElementById('headerTitle');
+      const subtitle = document.getElementById('headerSubtitle');
+      const offlineBadge = document.getElementById('offlineBadge');
+
+      if (state.selectedWordId) {
+        backBtn.classList.remove('hidden');
+        backBtn.classList.add('flex');
+        const entry = state.entries.find(e => e.id === state.selectedWordId);
+        title.textContent = entry ? entry.translit : 'Kelime Detayı';
+        subtitle.textContent = entry ? `${entry.dialect} · ${entry.pos}` : '';
+        offlineBadge.classList.add('hidden');
+      } else {
+        backBtn.classList.add('hidden');
+        backBtn.classList.remove('flex');
+        offlineBadge.classList.remove('hidden');
+        if (state.tab === 'search') {
+          const activeCount = getAvailableEntries().length;
+          const packCount = state.settings.downloadedDialects.length;
+          title.textContent = 'Kâmûs';
+          subtitle.textContent = packCount > 0
+            ? `${activeCount} kayıt · Fasih + ${packCount} lehçe`
+            : `${activeCount} kayıt · Fasih (Temel)`;
+        } else if (state.tab === 'add') {
+          title.textContent = 'Katkı Yap';
+          subtitle.textContent = 'Topluluk sözlüğüne yeni kelime ekle';
+        } else {
+          title.textContent = 'Ayarlar';
+          subtitle.textContent = 'Görünüm, yazı tipi ve çevrimdışı veri';
+        }
+      }
+
+      const mainContent = document.getElementById('mainContent');
+      const stickySearchBar = document.getElementById('stickySearchBar');
+      const showSearchBar = !state.selectedWordId && state.tab === 'search';
+      if (showSearchBar) {
+        stickySearchBar.classList.remove('hidden');
+        mainContent.classList.add('pb-36');
+        mainContent.classList.remove('pb-24');
+        const searchInput = document.getElementById('searchInput');
+        if (searchInput && searchInput.value !== state.searchQuery) {
+          searchInput.value = state.searchQuery;
+        }
+        const clearBtn = document.getElementById('clearSearchBtn');
+        if (clearBtn) {
+          clearBtn.classList.toggle('hidden', !state.searchQuery);
+          clearBtn.classList.toggle('flex', Boolean(state.searchQuery));
+        }
+      } else {
+        stickySearchBar.classList.add('hidden');
+        mainContent.classList.remove('pb-36');
+        mainContent.classList.add('pb-24');
+      }
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = !state.selectedWordId && btn.dataset.tab === state.tab;
+        btn.style.color = active ? 'var(--text)' : 'var(--text-muted)';
+        btn.style.backgroundColor = active ? 'var(--surface)' : 'transparent';
+      });
+    }
+
+    function totalVotes(entry) {
+      return entry.meanings.reduce((sum, m) => sum + (m.votes || 0), 0);
+    }
+
+    function entryMatchesQuery(entry, q) {
+      if (!q) return true;
+      const haystack = [
+        entry.arabic,
+        stripHareke(entry.arabic),
+        entry.translit,
+        entry.root,
+        entry.dialect,
+        entry.pos,
+        ...entry.meanings.map(m => `${m.text} ${m.note || ''}`),
+        ...entry.examples.map(ex => `${ex.arabic} ${ex.turkish}`)
+      ].map(normalizeSearch).join(' ');
+      return haystack.includes(q);
+    }
+
+    function getUndownloadedMatches() {
+      const q = normalizeSearch(state.searchQuery);
+      if (!q) return [];
+      const counts = {};
+      state.entries.forEach(entry => {
+        if (isDialectAvailable(entry.dialect)) return;
+        if (entryMatchesQuery(entry, q)) {
+          counts[entry.dialect] = (counts[entry.dialect] || 0) + 1;
+        }
+      });
+      return Object.entries(counts).map(([dialect, count]) => ({ dialect, count }));
+    }
+
+    function getFilteredEntries() {
+      const q = normalizeSearch(state.searchQuery);
+      let list = getAvailableEntries().filter(entry => {
+        if (state.dialectFilter !== 'Tümü' && entry.dialect !== state.dialectFilter) return false;
+        return entryMatchesQuery(entry, q);
+      });
+
+      if (state.sortBy === 'votes') {
+        list.sort((a, b) => totalVotes(b) - totalVotes(a));
+      } else if (state.sortBy === 'new') {
+        list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      } else {
+        list.sort((a, b) => {
+          const av = a.meanings.some(m => m.verified) ? 1 : 0;
+          const bv = b.meanings.some(m => m.verified) ? 1 : 0;
+          if (bv !== av) return bv - av;
+          return totalVotes(b) - totalVotes(a);
+        });
+      }
+      return list;
+    }
+
+    function openDialectModal() {
+      const modal = document.getElementById('dialectModal');
+      const panel = document.getElementById('dialectModalPanel');
+      renderDialectModalContent();
+      modal.classList.remove('hidden');
+      panel.focus?.();
+    }
+
+    function closeDialectModal() {
+      document.getElementById('dialectModal').classList.add('hidden');
+    }
+
+    function renderDialectModalContent() {
+      const panel = document.getElementById('dialectModalPanel');
+      const rows = DIALECT_META.map(meta => {
+        const count = state.entries.filter(e => e.dialect === meta.id).length;
+        if (meta.core) {
+          const pinned = state.settings.showFasihPill;
+          return `
+            <div class="subtle-surface rounded-2xl p-3.5 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <p class="text-sm font-semibold">${meta.id}</p>
+                  <span class="text-xs px-2 py-0.5 rounded-full" style="background-color: var(--badge-bg); color: var(--badge-text);">Temel</span>
+                </div>
+                <p class="text-xs mt-0.5" style="color: var(--text-muted);">${meta.desc} · ${count} kelime</p>
+              </div>
+              <button data-toggle-fasih-pill class="px-3 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors ${pinned ? 'pill-active' : 'btn-ghost'}">
+                ${pinned ? 'Sekmeden Gizle' : 'Sekmede Göster'}
+              </button>
+            </div>
+          `;
+        }
+
+        const installed = state.settings.downloadedDialects.includes(meta.id);
+        return `
+          <div class="subtle-surface rounded-2xl p-3.5 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <p class="text-sm font-semibold">${meta.id}</p>
+                ${installed ? `<span class="text-xs font-medium" style="color: var(--text);">✓ İndirildi</span>` : ''}
+              </div>
+              <p class="text-xs mt-0.5" style="color: var(--text-muted);">${meta.desc} · ${count} kelime</p>
+            </div>
+            <button data-toggle-dialect="${meta.id}" class="px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 transition-colors ${installed ? 'btn-ghost' : 'btn-primary'}">
+              ${installed ? 'Kaldır' : 'İndir'}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      panel.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold">Lehçe Paketleri</h2>
+            <p class="text-xs mt-0.5" style="color: var(--text-muted);">Yalnızca ihtiyacınız olan lehçeleri indirip üst çubuğa ekleyin.</p>
+          </div>
+          <button id="closeDialectModalBtn" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center shrink-0" aria-label="Kapat">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="space-y-2.5">${rows}</div>
+        <button id="doneDialectModalBtn" class="btn-primary w-full py-2.5 rounded-2xl text-xs font-semibold">Tamam</button>
+      `;
+
+      document.getElementById('closeDialectModalBtn').addEventListener('click', closeDialectModal);
+      document.getElementById('doneDialectModalBtn').addEventListener('click', closeDialectModal);
+
+      const fasihBtn = panel.querySelector('[data-toggle-fasih-pill]');
+      if (fasihBtn) {
+        fasihBtn.addEventListener('click', () => {
+          state.settings.showFasihPill = !state.settings.showFasihPill;
+          if (!state.settings.showFasihPill && state.dialectFilter === 'Fasih') {
+            state.dialectFilter = 'Tümü';
+          }
+          saveSettings();
+          showToast(state.settings.showFasihPill ? 'Fasih sekmesi üst çubuğa eklendi' : 'Fasih sekmesi gizlendi');
+          renderDialectModalContent();
+          render();
+        });
+      }
+
+      panel.querySelectorAll('[data-toggle-dialect]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const dialect = btn.dataset.toggleDialect;
+          const exists = state.settings.downloadedDialects.includes(dialect);
+          if (exists) {
+            state.settings.downloadedDialects = state.settings.downloadedDialects.filter(d => d !== dialect);
+            if (state.dialectFilter === dialect) state.dialectFilter = 'Tümü';
+            saveSettings();
+            showToast(`${dialect} lehçesi kaldırıldı`);
+          } else {
+            state.settings.downloadedDialects.push(dialect);
+            saveSettings();
+            showToast(`${dialect} lehçesi indirildi ve eklendi`);
+          }
+          renderDialectModalContent();
+          render();
+        });
+      });
+    }
+
+    function renderSearchTab() {
+      const main = document.getElementById('mainContent');
+      const sz = getSizeConfig();
+      const filtered = getFilteredEntries();
+
+      const visibleDialects = ['Tümü'];
+      if (state.settings.showFasihPill) visibleDialects.push('Fasih');
+      visibleDialects.push(...state.settings.downloadedDialects);
+
+      if (!visibleDialects.includes(state.dialectFilter)) {
+        state.dialectFilter = 'Tümü';
+      }
+
+      const dialectPills = visibleDialects.map(d => `
+        <button data-dialect="${d}" class="dialect-pill px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${state.dialectFilter === d ? 'pill-active' : 'pill-inactive'}">
+          ${d}
+        </button>
+      `).join('');
+
+      const addDialectBtn = `
+        <button id="openDialectModalBtn" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center shrink-0 transition-colors" aria-label="Lehçe ekle veya indir" title="Lehçe paketlerini yönet">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      `;
+
+      const lockedMatches = getUndownloadedMatches();
+      const lockedHintHtml = lockedMatches.length > 0 ? `
+        <div class="subtle-surface rounded-2xl p-3.5 space-y-2.5">
+          <p class="text-xs font-medium" style="color: var(--text-secondary);">Diğer lehçe paketlerinde de eşleşme bulundu:</p>
+          <div class="flex flex-wrap gap-2">
+            ${lockedMatches.map(item => `
+              <button data-quick-download="${item.dialect}" class="quick-dl-btn btn-primary px-3.5 py-1.5 rounded-full text-xs font-medium">
+                ${escapeHtml(item.dialect)} (${item.count}) · İndir
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      const listHtml = filtered.length === 0 ? `
+        ${lockedHintHtml}
+        <div class="card-surface rounded-2xl p-6 text-center space-y-3 mt-2">
+          <p class="text-sm font-medium">${lockedMatches.length > 0 ? 'Aktif sözlükte eşleşme yok' : `“${escapeHtml(state.searchQuery)}” için sonuç bulunamadı`}</p>
+          <p class="text-xs" style="color: var(--text-muted);">Harekeli veya harekesiz yazabilirsiniz. İsterseniz “+” ile başka lehçe indirebilir veya bu kelimeyi ekleyebilirsiniz.</p>
+          <div class="flex items-center justify-center gap-2">
+            <button id="emptyDialectBtn" class="btn-ghost px-4 py-2 rounded-full text-xs font-medium">+ Lehçe İndir</button>
+            <button id="emptyAddBtn" class="btn-primary px-4 py-2 rounded-full text-xs font-medium">Yeni Kelime Ekle</button>
+          </div>
+        </div>
+      ` : filtered.map(entry => {
+        const sortedMeanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
+        const topMeaning = sortedMeanings[0];
+        const hasVerified = entry.meanings.some(m => m.verified);
+        const votes = totalVotes(entry);
+
+        return `
+          <article data-word-id="${entry.id}" class="word-card card-surface rounded-2xl p-4 cursor-pointer transition-all hover:opacity-95 active:scale-[0.99] fade-in">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
+                  <span class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.pos)}</span>
+                  ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs font-medium" style="color: var(--text);" title="Topluluk tarafından doğrulandı">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
+                  </span>` : ''}
+                </div>
+                <p class="text-sm font-medium leading-snug pt-0.5">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
+                <div class="flex items-center gap-2 text-xs pt-0.5" style="color: var(--text-muted);">
+                  <span>${escapeHtml(entry.translit)}</span>
+                  ${entry.root && entry.root !== '—' ? `<span>·</span><span>Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
+                </div>
+              </div>
+              <div class="text-right shrink-0 pl-2">
+                <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
+              </div>
+            </div>
+            <div class="mt-3 pt-2.5 border-t hairline flex items-center justify-between text-xs" style="color: var(--text-muted);">
+              <div class="flex items-center gap-3">
+                <span>${entry.meanings.length} anlam</span>
+                <span>${entry.examples.length} örnek</span>
+                <span>${entry.comments.length} yorum</span>
+              </div>
+              <span class="font-medium" style="color: var(--text);">${votes} oy</span>
+            </div>
+          </article>
+        `;
+      }).join('') + (filtered.length > 0 ? lockedHintHtml : '');
+
+      main.innerHTML = `
+        <div class="space-y-3">
+          <!-- Sadeleştirilmiş Lehçe Filtreleri (Tümü, +) -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            ${dialectPills}
+            ${addDialectBtn}
+          </div>
+
+          <!-- Sonuç Bilgisi & Sıralama -->
+          <div class="flex items-center justify-between text-xs pt-0.5" style="color: var(--text-muted);">
+            <span>${filtered.length} kelime gösteriliyor</span>
+            <div class="flex items-center gap-1">
+              <button data-sort="top" class="sort-btn px-2 py-1 rounded-lg ${state.sortBy === 'top' ? 'font-semibold' : ''}" style="${state.sortBy === 'top' ? 'color: var(--text); background-color: var(--surface);' : ''}">Öne Çıkan</button>
+              <button data-sort="votes" class="sort-btn px-2 py-1 rounded-lg ${state.sortBy === 'votes' ? 'font-semibold' : ''}" style="${state.sortBy === 'votes' ? 'color: var(--text); background-color: var(--surface);' : ''}">En Çok Oy</button>
+              <button data-sort="new" class="sort-btn px-2 py-1 rounded-lg ${state.sortBy === 'new' ? 'font-semibold' : ''}" style="${state.sortBy === 'new' ? 'color: var(--text); background-color: var(--surface);' : ''}">Yeni</button>
+            </div>
+          </div>
+
+          <!-- Kelime Kartları -->
+          <div class="space-y-2.5">
+            ${listHtml}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('openDialectModalBtn').addEventListener('click', openDialectModal);
+
+      document.querySelectorAll('.quick-dl-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const dialect = btn.dataset.quickDownload;
+          if (!state.settings.downloadedDialects.includes(dialect)) {
+            state.settings.downloadedDialects.push(dialect);
+            saveSettings();
+            showToast(`${dialect} lehçesi indirildi`);
+            render();
+          }
+        });
+      });
+
+      const emptyDialectBtn = document.getElementById('emptyDialectBtn');
+      if (emptyDialectBtn) emptyDialectBtn.addEventListener('click', openDialectModal);
+
+      document.querySelectorAll('.dialect-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.dialectFilter = btn.dataset.dialect;
+          renderSearchTab();
+        });
+      });
+
+      document.querySelectorAll('.sort-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.sortBy = btn.dataset.sort;
+          renderSearchTab();
+        });
+      });
+
+      document.querySelectorAll('.word-card').forEach(card => {
+        card.addEventListener('click', () => {
+          state.selectedWordId = card.dataset.wordId;
+          state.showAddMeaning = false;
+          state.showAddExample = false;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
+
+      const emptyAddBtn = document.getElementById('emptyAddBtn');
+      if (emptyAddBtn) {
+        emptyAddBtn.addEventListener('click', () => {
+          state.tab = 'add';
+          render();
+        });
+      }
+    }
+
+    function renderDetailView() {
+      const main = document.getElementById('mainContent');
+      const entry = state.entries.find(e => e.id === state.selectedWordId);
+      if (!entry) {
+        state.selectedWordId = null;
+        render();
+        return;
+      }
+
+      const sz = getSizeConfig();
+      const meanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
+
+      const meaningsHtml = meanings.map(m => `
+        <div class="card-surface rounded-2xl p-3.5 flex gap-3 items-start">
+          <!-- Oylama -->
+          <div class="flex flex-col items-center gap-0.5 shrink-0 pt-0.5">
+            <button data-vote-meaning="${m.id}" data-dir="1" class="vote-m-btn w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${m.userVote === 1 ? 'pill-active' : 'btn-ghost'}" aria-label="Yukarı oyla">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m18 15-6-6-6 6"/></svg>
+            </button>
+            <span class="text-xs font-semibold tabular-nums py-0.5">${m.votes}</span>
+            <button data-vote-meaning="${m.id}" data-dir="-1" class="vote-m-btn w-7 h-7 rounded-lg flex items-center justify-center transition-colors ${m.userVote === -1 ? 'pill-active' : 'btn-ghost'}" aria-label="Aşağı oyla">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+          </div>
+          <!-- İçerik -->
+          <div class="flex-1 min-w-0 space-y-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <p class="text-sm font-semibold leading-snug">${escapeHtml(m.text)}</p>
+              <button data-verify-meaning="${m.id}" class="verify-btn shrink-0 text-xs px-2 py-0.5 rounded-full flex items-center gap-1 transition-colors ${m.verified ? 'pill-active' : 'pill-inactive'}" title="Doğrulama durumunu değiştir">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>
+                <span>${m.verified ? 'Doğrulandı' : 'Doğrula'}</span>
+              </button>
+            </div>
+            ${m.note ? `<p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(m.note)}</p>` : ''}
+            <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(m.author)} · ${escapeHtml(m.createdAt || 'Bugün')}</p>
+          </div>
+        </div>
+      `).join('');
+
+      const examplesHtml = entry.examples.length === 0 ? `
+        <p class="text-xs py-2" style="color: var(--text-muted);">Henüz örnek cümle eklenmemiş. İlk kullanım örneğini siz paylaşın.</p>
+      ` : [...entry.examples].sort((a, b) => b.votes - a.votes).map(ex => `
+        <div class="subtle-surface rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs px-2 py-0.5 rounded-full" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(ex.context)}</span>
+            <button data-vote-example="${ex.id}" class="vote-ex-btn text-xs px-2.5 py-1 rounded-full flex items-center gap-1 ${ex.userVote === 1 ? 'pill-active' : 'pill-inactive'}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m18 15-6-6-6 6"/></svg>
+              <span>${ex.votes}</span>
+            </button>
+          </div>
+          <p class="ar-text ${arFontClass()} text-right" style="font-size: ${sz.bodyPx}px;">${escapeHtml(displayArabic(ex.arabic))}</p>
+          <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(ex.turkish)}</p>
+          <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(ex.author)}</p>
+        </div>
+      `).join('');
+
+      const commentsHtml = entry.comments.length === 0 ? `
+        <p class="text-xs py-2" style="color: var(--text-muted);">Henüz tartışma başlatılmamış.</p>
+      ` : entry.comments.map(c => `
+        <div class="py-3 border-b hairline last:border-b-0 space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold">${escapeHtml(c.author)}</span>
+            <span style="color: var(--text-muted);">${escapeHtml(c.createdAt)}</span>
+          </div>
+          <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(c.text)}</p>
+        </div>
+      `).join('');
+
+      main.innerHTML = `
+        <div class="space-y-5 fade-in">
+          <!-- Kelime Başlık Kartı -->
+          <section class="card-surface rounded-2xl p-5 text-center space-y-3">
+            <div class="flex items-center justify-center gap-2 flex-wrap">
+              <span class="text-xs px-2.5 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
+              <span class="text-xs px-2.5 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">${escapeHtml(entry.pos)}</span>
+              ${entry.root && entry.root !== '—' ? `<span class="text-xs px-2.5 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
+            </div>
+            <div class="ar-text ${arFontClass()} py-1" style="font-size: ${Math.min(sz.wordPx + 14, 52)}px;">
+              ${escapeHtml(displayArabic(entry.arabic))}
+            </div>
+            <p class="text-sm font-medium" style="color: var(--text-secondary);">/${escapeHtml(entry.translit)}/</p>
+            <div class="flex items-center justify-center gap-2 pt-1">
+              <button id="copyWordBtn" class="btn-ghost px-3.5 py-1.5 rounded-full text-xs font-medium">Kelimeyi Kopyala</button>
+              <button id="toggleDetailHarekeBtn" class="btn-ghost px-3.5 py-1.5 rounded-full text-xs font-medium">${state.settings.showHareke ? 'Harekeyi Gizle' : 'Harekeyi Göster'}</button>
+            </div>
+          </section>
+
+          <!-- Topluluk Anlamları -->
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold">Anlamlar (${entry.meanings.length})</h2>
+              <button id="toggleAddMeaningBtn" class="text-xs font-medium underline underline-offset-4">${state.showAddMeaning ? 'Vazgeç' : '+ Anlam Öner'}</button>
+            </div>
+
+            ${state.showAddMeaning ? `
+              <form id="addMeaningForm" class="subtle-surface rounded-2xl p-3.5 space-y-2.5">
+                <input id="newMeaningText" required placeholder="Türkçe anlamı yazın..." class="input-field w-full rounded-xl px-3 py-2 text-xs" />
+                <textarea id="newMeaningNote" rows="2" placeholder="Kullanım notu veya çoğul bilgisi (isteğe bağlı)..." class="input-field w-full rounded-xl px-3 py-2 text-xs resize-none"></textarea>
+                <button type="submit" class="btn-primary w-full py-2 rounded-xl text-xs font-medium">Anlamı Gönder</button>
+              </form>
+            ` : ''}
+
+            <div class="space-y-2">
+              ${meaningsHtml}
+            </div>
+          </section>
+
+          <!-- Örnek Cümleler -->
+          <section class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold">Örnek Cümleler (${entry.examples.length})</h2>
+              <button id="toggleAddExampleBtn" class="text-xs font-medium underline underline-offset-4">${state.showAddExample ? 'Vazgeç' : '+ Örnek Ekle'}</button>
+            </div>
+
+            ${state.showAddExample ? `
+              <form id="addExampleForm" class="subtle-surface rounded-2xl p-3.5 space-y-2.5">
+                <input id="newExArabic" required placeholder="Arapça örnek cümle..." class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
+                <input id="newExTurkish" required placeholder="Türkçe çevirisi..." class="input-field w-full rounded-xl px-3 py-2 text-xs" />
+                <select id="newExContext" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+                  ${CONTEXTS.map(c => `<option value="${c}">Bağlam: ${c}</option>`).join('')}
+                </select>
+                <button type="submit" class="btn-primary w-full py-2 rounded-xl text-xs font-medium">Örnek Cümleyi Kaydet</button>
+              </form>
+            ` : ''}
+
+            <div class="space-y-2">
+              ${examplesHtml}
+            </div>
+          </section>
+
+          <!-- Yorum ve Tartışma -->
+          <section class="space-y-2.5">
+            <h2 class="text-sm font-semibold">Yorum ve Tartışma (${entry.comments.length})</h2>
+            <div class="card-surface rounded-2xl px-3.5 py-1">
+              ${commentsHtml}
+            </div>
+            <form id="addCommentForm" class="flex gap-2">
+              <input id="newCommentText" required placeholder="Köken, telaffuz veya kullanım notu yazın..." class="input-field flex-1 rounded-xl px-3 py-2.5 text-xs" />
+              <button type="submit" class="btn-primary px-4 rounded-xl text-xs font-medium shrink-0">Gönder</button>
+            </form>
+          </section>
+        </div>
+      `;
+
+      document.getElementById('copyWordBtn').addEventListener('click', () => {
+        const text = displayArabic(entry.arabic);
+        navigator.clipboard?.writeText(text).catch(() => {});
+        showToast(`“${text}” panoya kopyalandı`);
+      });
+
+      document.getElementById('toggleDetailHarekeBtn').addEventListener('click', () => {
+        state.settings.showHareke = !state.settings.showHareke;
+        saveSettings();
+        render();
+      });
+
+      document.querySelectorAll('.vote-m-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mid = btn.dataset.voteMeaning;
+          const dir = Number(btn.dataset.dir);
+          const m = entry.meanings.find(x => x.id === mid);
+          if (!m) return;
+          if (m.userVote === dir) {
+            m.votes -= dir;
+            m.userVote = 0;
+          } else {
+            m.votes += dir - (m.userVote || 0);
+            m.userVote = dir;
+          }
+          saveEntries();
+          renderDetailView();
+        });
+      });
+
+      document.querySelectorAll('.verify-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mid = btn.dataset.verifyMeaning;
+          const m = entry.meanings.find(x => x.id === mid);
+          if (!m) return;
+          m.verified = !m.verified;
+          saveEntries();
+          showToast(m.verified ? 'Anlam doğrulandı olarak işaretlendi' : 'Doğrulama işareti kaldırıldı');
+          renderDetailView();
+        });
+      });
+
+      document.querySelectorAll('.vote-ex-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const eid = btn.dataset.voteExample;
+          const ex = entry.examples.find(x => x.id === eid);
+          if (!ex) return;
+          if (ex.userVote === 1) {
+            ex.votes -= 1;
+            ex.userVote = 0;
+          } else {
+            ex.votes += 1;
+            ex.userVote = 1;
+          }
+          saveEntries();
+          renderDetailView();
+        });
+      });
+
+      document.getElementById('toggleAddMeaningBtn').addEventListener('click', () => {
+        state.showAddMeaning = !state.showAddMeaning;
+        renderDetailView();
+      });
+
+      document.getElementById('toggleAddExampleBtn').addEventListener('click', () => {
+        state.showAddExample = !state.showAddExample;
+        renderDetailView();
+      });
+
+      const meaningForm = document.getElementById('addMeaningForm');
+      if (meaningForm) {
+        meaningForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const text = document.getElementById('newMeaningText').value.trim();
+          const note = document.getElementById('newMeaningNote').value.trim();
+          if (!text) return;
+          entry.meanings.push({
+            id: uid('m'),
+            text,
+            note,
+            author: 'Siz (Topluluk)',
+            votes: 1,
+            userVote: 1,
+            verified: false,
+            createdAt: 'Az önce'
+          });
+          state.showAddMeaning = false;
+          saveEntries();
+          showToast('Yeni anlam çevrimdışı eklendi');
+          renderDetailView();
+        });
+      }
+
+      const exampleForm = document.getElementById('addExampleForm');
+      if (exampleForm) {
+        exampleForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const arabic = document.getElementById('newExArabic').value.trim();
+          const turkish = document.getElementById('newExTurkish').value.trim();
+          const context = document.getElementById('newExContext').value;
+          if (!arabic || !turkish) return;
+          entry.examples.push({
+            id: uid('e'),
+            arabic,
+            turkish,
+            context,
+            author: 'Siz (Topluluk)',
+            votes: 1,
+            userVote: 1
+          });
+          state.showAddExample = false;
+          saveEntries();
+          showToast('Örnek cümle eklendi');
+          renderDetailView();
+        });
+      }
+
+      document.getElementById('addCommentForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = document.getElementById('newCommentText').value.trim();
+        if (!text) return;
+        entry.comments.push({
+          id: uid('c'),
+          author: 'Siz (Topluluk)',
+          text,
+          createdAt: 'Az önce'
+        });
+        saveEntries();
+        showToast('Yorumunuz eklendi');
+        renderDetailView();
+      });
+    }
+
+    function renderAddTab() {
+      const main = document.getElementById('mainContent');
+      main.innerHTML = `
+        <form id="newWordForm" class="space-y-4 fade-in">
+          <div class="subtle-surface rounded-2xl p-3.5 text-xs leading-relaxed" style="color: var(--text-secondary);">
+            Eklediğiniz kelimeler cihazınıza hemen kaydedilir ve çevrimdışı olarak aranabilir. Topluluk üyeleri anlamları oylayıp örnek cümle ekleyebilir.
+          </div>
+
+          <div class="space-y-3 card-surface rounded-2xl p-4">
+            <h2 class="text-sm font-semibold">Kelime Bilgileri</h2>
+
+            <div class="space-y-1">
+              <label class="text-xs font-medium" style="color: var(--text-secondary);">Arapça Kelime (harekeli veya harekesiz) *</label>
+              <input id="fArabic" required placeholder="Örn: مَرْحَبًا" class="input-field ar-text ${arFontClass()} w-full rounded-xl px-3.5 py-2.5 text-right text-lg" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="space-y-1">
+                <label class="text-xs font-medium" style="color: var(--text-secondary);">Okunuş (Latin) *</label>
+                <input id="fTranslit" required placeholder="Örn: merhaben" class="input-field w-full rounded-xl px-3 py-2 text-xs" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs font-medium" style="color: var(--text-secondary);">Kök (Cezir)</label>
+                <input id="fRoot" placeholder="Örn: ر-ح-ب" class="input-field ar-text w-full rounded-xl px-3 py-2 text-xs text-right" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="space-y-1">
+                <label class="text-xs font-medium" style="color: var(--text-secondary);">Lehçe / Kapsam</label>
+                <select id="fDialect" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+                  ${DIALECTS.filter(d => d !== 'Tümü').map(d => `<option value="${d}">${d}</option>`).join('')}
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs font-medium" style="color: var(--text-secondary);">Kelime Türü</label>
+                <select id="fPos" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+                  ${POS_LIST.map(p => `<option value="${p}">${p}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label class="text-xs font-medium" style="color: var(--text-secondary);">Türkçe Anlam *</label>
+              <input id="fMeaning" required placeholder="Örn: Merhaba, hoş geldiniz" class="input-field w-full rounded-xl px-3 py-2.5 text-xs" />
+            </div>
+
+            <div class="space-y-1">
+              <label class="text-xs font-medium" style="color: var(--text-secondary);">Kullanım Notu (isteğe bağlı)</label>
+              <textarea id="fNote" rows="2" placeholder="Çoğul hali, bölge farkı veya nezaket düzeyi..." class="input-field w-full rounded-xl px-3 py-2 text-xs resize-none"></textarea>
+            </div>
+          </div>
+
+          <div class="space-y-3 card-surface rounded-2xl p-4">
+            <h2 class="text-sm font-semibold">İlk Örnek Cümle (isteğe bağlı)</h2>
+            <input id="fExArabic" placeholder="Arapça örnek cümle..." class="input-field ar-text ${arFontClass()} w-full rounded-xl px-3.5 py-2.5 text-right text-base" />
+            <input id="fExTurkish" placeholder="Türkçe çevirisi..." class="input-field w-full rounded-xl px-3 py-2 text-xs" />
+            <select id="fExContext" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+              ${CONTEXTS.map(c => `<option value="${c}">Bağlam: ${c}</option>`).join('')}
+            </select>
+          </div>
+
+          <button type="submit" class="btn-primary w-full py-3.5 rounded-2xl text-sm font-semibold">Sözlüğe Ekle</button>
+        </form>
+      `;
+
+      document.getElementById('newWordForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const arabic = document.getElementById('fArabic').value.trim();
+        const translit = document.getElementById('fTranslit').value.trim();
+        const root = document.getElementById('fRoot').value.trim() || '—';
+        const dialect = document.getElementById('fDialect').value;
+        const pos = document.getElementById('fPos').value;
+        const meaning = document.getElementById('fMeaning').value.trim();
+        const note = document.getElementById('fNote').value.trim();
+        const exAr = document.getElementById('fExArabic').value.trim();
+        const exTr = document.getElementById('fExTurkish').value.trim();
+        const exCtx = document.getElementById('fExContext').value;
+
+        if (!arabic || !translit || !meaning) return;
+
+        const newEntry = {
+          id: uid('w'),
+          arabic,
+          translit,
+          root,
+          pos,
+          dialect,
+          createdAt: new Date().toISOString().slice(0, 10),
+          meanings: [
+            {
+              id: uid('m'),
+              text: meaning,
+              note,
+              author: 'Siz (Topluluk)',
+              votes: 1,
+              userVote: 1,
+              verified: false,
+              createdAt: 'Bugün'
+            }
+          ],
+          examples: (exAr && exTr) ? [
+            {
+              id: uid('e'),
+              arabic: exAr,
+              turkish: exTr,
+              context: exCtx,
+              author: 'Siz (Topluluk)',
+              votes: 1,
+              userVote: 1
+            }
+          ] : [],
+          comments: []
+        };
+
+        state.entries.unshift(newEntry);
+        if (dialect !== 'Fasih' && !state.settings.downloadedDialects.includes(dialect)) {
+          state.settings.downloadedDialects.push(dialect);
+          saveSettings();
+        }
+        saveEntries();
+        state.selectedWordId = newEntry.id;
+        state.tab = 'search';
+        showToast('Kelime sözlüğe eklendi');
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    }
+
+    function renderSettingsTab() {
+      const main = document.getElementById('mainContent');
+      const sz = getSizeConfig();
+      const availableEntries = getAvailableEntries();
+      const totalMeanings = availableEntries.reduce((s, e) => s + e.meanings.length, 0);
+      const totalExamples = availableEntries.reduce((s, e) => s + e.examples.length, 0);
+      const activePackNames = ['Fasih (Temel)', ...state.settings.downloadedDialects].join(', ');
+
+      main.innerHTML = `
+        <div class="space-y-4 fade-in">
+          <!-- Canlı Önizleme -->
+          <section class="card-surface rounded-2xl p-5 space-y-2 text-center">
+            <p class="text-xs font-medium" style="color: var(--text-muted);">Canlı Yazı Önizlemesi</p>
+            <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">
+              ${escapeHtml(displayArabic('اَلْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ'))}
+            </div>
+            <p class="text-xs" style="color: var(--text-secondary);">Güzel söz sadakadır.</p>
+          </section>
+
+          <!-- Tema ve Hareke -->
+          <section class="card-surface rounded-2xl divide-y hairline">
+            <div class="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p class="text-sm font-medium">Koyu Tema</p>
+                <p class="text-xs" style="color: var(--text-muted);">Minimalist siyah-beyaz gece görünümü</p>
+              </div>
+              <button id="themeSwitch" class="switch-track shrink-0" data-on="${state.settings.theme === 'dark'}" aria-label="Koyu tema aç/kapat">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+            <div class="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p class="text-sm font-medium">Hareke Gösterimi</p>
+                <p class="text-xs" style="color: var(--text-muted);">Kapalıyken tüm kelimeler ve örnekler harekesiz görünür</p>
+              </div>
+              <button id="harekeSwitch" class="switch-track shrink-0" data-on="${state.settings.showHareke}" aria-label="Hareke aç/kapat">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Lehçe Paketleri -->
+          <section class="card-surface rounded-2xl p-4 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm font-medium">Lehçe Paketleri</p>
+              <p class="text-xs truncate" style="color: var(--text-muted);">Aktif: ${escapeHtml(activePackNames)}</p>
+            </div>
+            <button id="settingsManageDialectsBtn" class="btn-ghost px-3.5 py-2 rounded-full text-xs font-medium shrink-0">Yönet</button>
+          </section>
+
+          <!-- Yazı Boyutu -->
+          <section class="card-surface rounded-2xl p-4 space-y-3">
+            <div>
+              <p class="text-sm font-medium">Arapça Yazı Boyutu</p>
+              <p class="text-xs" style="color: var(--text-muted);">Harekeleri rahat okumak için boyutu ayarlayın</p>
+            </div>
+            <div class="grid grid-cols-4 gap-2">
+              ${SIZE_OPTIONS.map(s => `
+                <button data-size="${s.id}" class="size-btn py-2 px-1 rounded-xl text-xs font-medium transition-colors ${state.settings.fontSize === s.id ? 'pill-active' : 'pill-inactive'}">
+                  ${s.label}
+                </button>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- Arapça Yazı Karakteri -->
+          <section class="card-surface rounded-2xl p-4 space-y-2.5">
+            <div>
+              <p class="text-sm font-medium">Arapça Yazı Karakteri</p>
+              <p class="text-xs" style="color: var(--text-muted);">Okuma alışkanlığınıza en uygun stili seçin</p>
+            </div>
+            <div class="space-y-2">
+              ${FONT_OPTIONS.map(f => `
+                <button data-font="${f.id}" class="font-btn w-full rounded-xl p-3 flex items-center justify-between gap-3 text-left transition-colors ${state.settings.fontFamily === f.id ? 'pill-active' : 'pill-inactive'}">
+                  <div class="min-w-0">
+                    <p class="text-xs font-semibold">${f.label}</p>
+                    <p class="text-xs opacity-75 truncate">${f.desc}</p>
+                  </div>
+                  <span class="ar-text ar-font-${f.id} text-lg shrink-0">${escapeHtml(displayArabic(f.sample))}</span>
+                </button>
+              `).join('')}
+            </div>
+          </section>
+
+          <!-- Çevrimdışı Paket -->
+          <section class="card-surface rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="text-sm font-medium">Çevrimdışı Sözlük Deposu</p>
+                <p class="text-xs" style="color: var(--text-muted);">İndirdiğiniz paketler internet olmadan çalışır</p>
+              </div>
+              <span class="text-xs px-2.5 py-1 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--text);">Aktif</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="subtle-surface rounded-xl py-2.5 px-2">
+                <p class="text-base font-semibold tabular-nums">${availableEntries.length}</p>
+                <p class="text-xs" style="color: var(--text-muted);">Kelime</p>
+              </div>
+              <div class="subtle-surface rounded-xl py-2.5 px-2">
+                <p class="text-base font-semibold tabular-nums">${totalMeanings}</p>
+                <p class="text-xs" style="color: var(--text-muted);">Anlam</p>
+              </div>
+              <div class="subtle-surface rounded-xl py-2.5 px-2">
+                <p class="text-base font-semibold tabular-nums">${totalExamples}</p>
+                <p class="text-xs" style="color: var(--text-muted);">Örnek</p>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button id="exportJsonBtn" class="btn-ghost py-2.5 rounded-xl text-xs font-medium">Yedeği İndir (JSON)</button>
+              <button id="resetDataBtn" class="btn-ghost py-2.5 rounded-xl text-xs font-medium">Varsayılana Sıfırla</button>
+            </div>
+          </section>
+        </div>
+      `;
+
+      document.getElementById('themeSwitch').addEventListener('click', () => {
+        state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+        saveSettings();
+        render();
+      });
+
+      document.getElementById('harekeSwitch').addEventListener('click', () => {
+        state.settings.showHareke = !state.settings.showHareke;
+        saveSettings();
+        render();
+      });
+
+      document.getElementById('settingsManageDialectsBtn').addEventListener('click', openDialectModal);
+
+      document.querySelectorAll('.size-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.settings.fontSize = btn.dataset.size;
+          saveSettings();
+          renderSettingsTab();
+        });
+      });
+
+      document.querySelectorAll('.font-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.settings.fontFamily = btn.dataset.font;
+          saveSettings();
+          renderSettingsTab();
+        });
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state.entries, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'kamus-sozluk-yedek.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Sözlük yedeği JSON olarak indirildi');
+      });
+
+      document.getElementById('resetDataBtn').addEventListener('click', () => {
+        state.entries = JSON.parse(JSON.stringify(SEED_ENTRIES));
+        state.settings.downloadedDialects = [];
+        state.settings.showFasihPill = false;
+        state.dialectFilter = 'Tümü';
+        saveEntries();
+        saveSettings();
+        showToast('Başlangıç verisine ve varsayılan görünüme dönüldü');
+        render();
+      });
+    }
+
+    function render() {
+      applyThemeAndHeader();
+      if (state.selectedWordId) {
+        renderDetailView();
+      } else if (state.tab === 'search') {
+        renderSearchTab();
+      } else if (state.tab === 'add') {
+        renderAddTab();
+      } else {
+        renderSettingsTab();
+      }
+    }
+
+    /* Üst çubuk ve alt menü olayları */
+    document.getElementById('backBtn').addEventListener('click', () => {
+      state.selectedWordId = null;
+      render();
+    });
+
+    document.getElementById('quickHarekeBtn').addEventListener('click', () => {
+      state.settings.showHareke = !state.settings.showHareke;
+      saveSettings();
+      render();
+      showToast(state.settings.showHareke ? 'Harekeler gösteriliyor' : 'Harekeler gizlendi');
+    });
+
+    document.getElementById('quickThemeBtn').addEventListener('click', () => {
+      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+      saveSettings();
+      render();
+    });
+
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.selectedWordId = null;
+        state.tab = btn.dataset.tab;
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    });
+
+    /* Kalıcı sabit arama kutusu olayları (yeniden çizimde odak kaybı olmaz) */
+    const persistentSearchInput = document.getElementById('searchInput');
+    const persistentClearBtn = document.getElementById('clearSearchBtn');
+
+    persistentSearchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      persistentClearBtn.classList.toggle('hidden', !state.searchQuery);
+      persistentClearBtn.classList.toggle('flex', Boolean(state.searchQuery));
+      if (!state.selectedWordId && state.tab === 'search') {
+        renderSearchTab();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+    });
+
+    persistentClearBtn.addEventListener('click', () => {
+      state.searchQuery = '';
+      persistentSearchInput.value = '';
+      persistentClearBtn.classList.add('hidden');
+      persistentClearBtn.classList.remove('flex');
+      renderSearchTab();
+      persistentSearchInput.focus();
+    });
+
+    const dialectModal = document.getElementById('dialectModal');
+    dialectModal.addEventListener('click', (e) => {
+      if (e.target === dialectModal) closeDialectModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !dialectModal.classList.contains('hidden')) {
+        closeDialectModal();
+      }
+    });
+
+    /* İlk yükleme */
+    render();
+  </script>
+</body>
+</html>
