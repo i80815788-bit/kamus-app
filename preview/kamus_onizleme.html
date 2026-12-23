@@ -281,18 +281,18 @@
 
       <!-- Altta Yalnızca Yüzen İnce Arama Kutucuğu -->
       <div id="bottomDock" class="hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 bottom-dock">
-        <div id="stickySearchBar" class="px-4 pb-3 pt-1">
-          <div class="bottom-search-pill flex items-center rounded-full px-3 h-9 gap-2">
-            <svg class="shrink-0 pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--text-muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <div id="stickySearchBar" class="px-3 pb-7 pt-1">
+          <div class="bottom-search-pill flex items-center rounded-full px-3.5 h-11 gap-2.5">
+            <svg class="shrink-0 pointer-events-none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--text-muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <input
               id="searchInput"
               type="search"
               placeholder="Arapça, okunuş veya Türkçe ara..."
-              class="flex-1 min-w-0 bg-transparent outline-none text-[13px] leading-none"
+              class="flex-1 min-w-0 bg-transparent outline-none text-sm leading-none"
               style="color: var(--text);"
             />
-            <button id="clearSearchBtn" class="hidden w-5 h-5 rounded-full items-center justify-center shrink-0 transition-opacity hover:opacity-80" style="background-color: var(--badge-bg); color: var(--text);" aria-label="Aramayı temizle">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <button id="clearSearchBtn" class="hidden w-6 h-6 rounded-full items-center justify-center shrink-0 transition-opacity hover:opacity-80" style="background-color: var(--badge-bg); color: var(--text);" aria-label="Aramayı temizle">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
           </div>
         </div>
@@ -892,7 +892,7 @@
       const mainContent = document.getElementById('mainContent');
       if (isHome) {
         bottomDock.classList.remove('hidden');
-        mainContent.classList.add('pb-24');
+        mainContent.classList.add('pb-28');
         mainContent.classList.remove('pb-10');
         const searchInput = document.getElementById('searchInput');
         if (searchInput && searchInput.value !== state.searchQuery) {
@@ -905,7 +905,7 @@
         }
       } else {
         bottomDock.classList.add('hidden');
-        mainContent.classList.remove('pb-24');
+        mainContent.classList.remove('pb-28');
         mainContent.classList.add('pb-10');
       }
     }
