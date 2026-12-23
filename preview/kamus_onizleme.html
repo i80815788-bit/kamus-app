@@ -354,7 +354,7 @@
             <input
               id="searchInput"
               type="search"
-              placeholder="Arapça, okunuş veya Türkçe ara..."
+              placeholder="Kelime veya anlam ara..."
               class="flex-1 min-w-0 bg-transparent outline-none text-sm leading-none px-1"
               style="color: var(--text);"
             />
@@ -1196,7 +1196,7 @@
         const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
 
         return `
-          <article data-word-id="${entry.id}" class="word-card card-surface rounded-2xl p-4 cursor-pointer transition-all hover:opacity-95 active:scale-[0.99] fade-in">
+          <article data-word-id="${entry.id}" class="word-card py-4 px-0.5 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
             ${isLongPhrase ? `
               <div class="space-y-1.5">
                 <div class="flex items-center flex-wrap gap-1.5">
@@ -1234,7 +1234,7 @@
                 </div>
               </div>
             `}
-            <div class="mt-3 pt-2.5 border-t hairline flex items-center justify-between text-xs" style="color: var(--text-muted);">
+            <div class="mt-2.5 flex items-center justify-between text-xs" style="color: var(--text-muted);">
               <div class="flex items-center gap-3">
                 <span>${entry.meanings.length} anlam</span>
                 <span>${entry.examples.length} örnek</span>
@@ -1247,7 +1247,7 @@
       }).join('') + (filtered.length > 0 ? lockedHintHtml : '');
 
       main.innerHTML = `
-        <div class="space-y-3">
+        <div class="space-y-2.5">
           <!-- Sadeleştirilmiş Lehçe Filtreleri (Tümü, +) -->
           <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
             ${dialectPills}
@@ -1255,17 +1255,17 @@
           </div>
 
           <!-- Sonuç Bilgisi & Sıralama -->
-          <div class="flex items-center justify-between text-xs pt-0.5" style="color: var(--text-muted);">
-            <span>${filtered.length} kelime gösteriliyor</span>
-            <div class="flex items-center gap-1">
-              <button data-sort="top" class="sort-btn px-2 py-1 rounded-lg ${state.sortBy === 'top' ? 'font-semibold' : ''}" style="${state.sortBy === 'top' ? 'color: var(--text); background-color: var(--surface);' : ''}">Öne Çıkan</button>
-              <button data-sort="votes" class="sort-btn px-2 py-1 rounded-lg ${state.sortBy === 'votes' ? 'font-semibold' : ''}" style="${state.sortBy === 'votes' ? 'color: var(--text); background-color: var(--surface);' : ''}">En Çok Oy</button>
-              <button data-sort="new" class="sort-btn px-2 py-1 rounded-lg ${state.sortBy === 'new' ? 'font-semibold' : ''}" style="${state.sortBy === 'new' ? 'color: var(--text); background-color: var(--surface);' : ''}">Yeni</button>
+          <div class="flex items-center justify-between gap-2 text-xs pt-0.5" style="color: var(--text-muted);">
+            <span class="whitespace-nowrap shrink-0">${filtered.length} kelime</span>
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button data-sort="top" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'top' ? 'font-semibold' : ''}" style="${state.sortBy === 'top' ? 'color: var(--text); background-color: var(--surface);' : ''}">Öne Çıkan</button>
+              <button data-sort="votes" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'votes' ? 'font-semibold' : ''}" style="${state.sortBy === 'votes' ? 'color: var(--text); background-color: var(--surface);' : ''}">En Çok Oy</button>
+              <button data-sort="new" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'new' ? 'font-semibold' : ''}" style="${state.sortBy === 'new' ? 'color: var(--text); background-color: var(--surface);' : ''}">Yeni</button>
             </div>
           </div>
 
-          <!-- Kelime Kartları -->
-          <div class="space-y-2.5">
+          <!-- Kelime Listesi (yalnızca ince yatay çizgi ayrımı) -->
+          <div class="${filtered.length > 0 ? 'border-t hairline divide-y hairline' : ''}">
             ${listHtml}
           </div>
         </div>
@@ -2039,7 +2039,7 @@
     const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
     let isListening = false;
-    const defaultPlaceholder = 'Arapça, okunuş veya Türkçe ara...';
+    const defaultPlaceholder = 'Kelime veya anlam ara...';
 
     function setListeningUI(active) {
       isListening = active;

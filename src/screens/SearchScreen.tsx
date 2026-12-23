@@ -201,8 +201,17 @@ export function SearchScreen({
               </TouchableOpacity>
             </ScrollView>
 
-            <View style={styles.metaRow}>
-              <Text style={{ fontSize: 12, color: palette.textMuted }}>
+            <View
+              style={[
+                styles.metaRow,
+                filtered.length > 0 && {
+                  borderBottomWidth: StyleSheet.hairlineWidth,
+                  borderBottomColor: palette.border,
+                  paddingBottom: 10,
+                },
+              ]}
+            >
+              <Text style={{ fontSize: 12, color: palette.textMuted }} numberOfLines={1}>
                 {filtered.length} kelime
               </Text>
               <View style={styles.sortGroup}>
@@ -222,6 +231,7 @@ export function SearchScreen({
                     ]}
                   >
                     <Text
+                      numberOfLines={1}
                       style={{
                         fontSize: 12,
                         fontWeight: sortBy === key ? '600' : '400',
@@ -309,10 +319,10 @@ export function SearchScreen({
           return (
             <TouchableOpacity
               onPress={() => onSelectWord(item.id)}
-              activeOpacity={0.85}
+              activeOpacity={0.65}
               style={[
                 styles.card,
-                { backgroundColor: palette.card, borderColor: palette.border },
+                { borderBottomColor: palette.border },
               ]}
             >
               {isLongPhrase ? (
@@ -495,7 +505,7 @@ export function SearchScreen({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Arapça, okunuş veya Türkçe ara..."
+            placeholder="Kelime veya anlam ara..."
             placeholderTextColor={palette.textMuted}
             style={[styles.searchInput, { color: palette.text }]}
           />
@@ -605,7 +615,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  listHeader: { gap: 10, paddingTop: 12, paddingBottom: 2 },
+  listHeader: { gap: 10, paddingTop: 12, paddingBottom: 8 },
   pillRow: { gap: 8, paddingVertical: 2 },
   pill: {
     borderWidth: 1,
@@ -627,18 +637,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 4,
   },
-  sortGroup: { flexDirection: 'row', gap: 4 },
-  sortBtn: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  listContent: { paddingHorizontal: 16, paddingBottom: 92, gap: 10 },
-  card: { borderWidth: 1, borderRadius: 18, padding: 14 },
+  sortGroup: { flexDirection: 'row', gap: 2 },
+  sortBtn: { paddingHorizontal: 7, paddingVertical: 4, borderRadius: 8 },
+  listContent: { paddingHorizontal: 16, paddingBottom: 92 },
+  card: {
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   cardInfo: { flex: 1 },
   tagRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
   cardFooter: {
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
+    marginTop: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
