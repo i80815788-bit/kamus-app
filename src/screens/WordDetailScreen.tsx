@@ -23,7 +23,7 @@ interface WordDetailScreenProps {
   settings: AppSettings;
   palette: ThemePalette;
   onToggleHareke: () => void;
-  onVoteMeaning: (wordId: string, meaningId: string, dir: -1 | 1) => void;
+  onVoteMeaning?: (wordId: string, meaningId: string, dir: -1 | 1) => void;
   onToggleVerifyMeaning: (wordId: string, meaningId: string) => void;
   onAddMeaning: (wordId: string, text: string, note: string) => void;
   onEditMeaning: (wordId: string, meaningId: string, text: string, note: string) => void;
@@ -39,12 +39,17 @@ interface WordDetailScreenProps {
   onAddComment: (wordId: string, text: string) => void;
 }
 
+const isSourceMetaNote = (text?: string) =>
+  /Vikisözlük|Kaikki\.org|CC BY-SA/i.test(text ?? '');
+
+const isSourceAuthor = (author?: string) =>
+  /^Vikisözlük|Kaikki\.org|CC BY-SA/i.test(author ?? '');
+
 export function WordDetailScreen({
   entry,
   settings,
   palette,
   onToggleHareke,
-  onVoteMeaning,
   onToggleVerifyMeaning,
   onAddMeaning,
   onEditMeaning,
@@ -420,6 +425,8 @@ export function WordDetailScreen({
 
         {sortedMeanings.map((m) => {
           const isEditing = editingMeaningId === m.id;
+          const cleanNote = m.note && !isSourceMetaNote(m.note) ? m.note : '';
+          const showAuthor = m.author && !isSourceAuthor(m.author);
           return (
             <View
               key={m.id}
@@ -428,157 +435,113 @@ export function WordDetailScreen({
                 { backgroundColor: palette.card, borderColor: palette.border },
               ]}
             >
-              <View style={styles.voteColumn}>
-                <TouchableOpacity
-                  onPress={() => onVoteMeaning(entry.id, m.id, 1)}
-                  style={[
-                    styles.voteBtn,
-                    {
-                      backgroundColor: m.userVote === 1 ? palette.invertedBg : 'transparent',
-                      borderColor: m.userVote === 1 ? palette.invertedBg : palette.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: m.userVote === 1 ? palette.invertedText : palette.text,
-                      fontSize: 12,
-                    }}
-                  >
-                    ▲
-                  </Text>
-                </TouchableOpacity>
-                <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
-                  {m.votes}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => onVoteMeaning(entry.id, m.id, -1)}
-                  style={[
-                    styles.voteBtn,
-                    {
-                      backgroundColor: m.userVote === -1 ? palette.invertedBg : 'transparent',
-                      borderColor: m.userVote === -1 ? palette.invertedBg : palette.border,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: m.userVote === -1 ? palette.invertedText : palette.text,
-                      fontSize: 12,
-                    }}
-                  >
-                    ▼
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={{ flex: 1, gap: 6 }}>
-                {isEditing ? (
-                  <>
-                    <TextInput
-                      value={editMeaningText}
-                      onChangeText={setEditMeaningText}
-                      placeholder="Türkçe anlam..."
-                      placeholderTextColor={palette.textMuted}
-                      style={[
-                        styles.input,
-                        { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
-                      ]}
-                    />
-                    <TextInput
-                      value={editMeaningNote}
-                      onChangeText={setEditMeaningNote}
-                      placeholder="Not / açıklama (boş bırakılabilir)..."
-                      placeholderTextColor={palette.textMuted}
-                      multiline
-                      style={[
-                        styles.input,
-                        { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text, minHeight: 54 },
-                      ]}
-                    />
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
+              {isEditing ? (
+                <>
+                  <TextInput
+                    value={editMeaningText}
+                    onChangeText={setEditMeaningText}
+                    placeholder="Türkçe anlam..."
+                    placeholderTextColor={palette.textMuted}
+                    style={[
+                      styles.input,
+                      { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
+                    ]}
+                  />
+                  <TextInput
+                    value={editMeaningNote}
+                    onChangeText={setEditMeaningNote}
+                    placeholder="Not / açıklama (boş bırakılabilir)..."
+                    placeholderTextColor={palette.textMuted}
+                    multiline
+                    style={[
+                      styles.input,
+                      { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text, minHeight: 54 },
+                    ]}
+                  />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        if (!editMeaningText.trim()) return;
+                        onEditMeaning(entry.id, m.id, editMeaningText.trim(), editMeaningNote.trim());
+                        setEditingMeaningId(null);
+                      }}
+                      style={[styles.primaryBtn, { flex: 1, backgroundColor: palette.invertedBg }]}
+                    >
+                      <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                        Kaydet
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setEditingMeaningId(null)}
+                      style={[styles.verifyPill, { justifyContent: 'center', paddingHorizontal: 14, borderColor: palette.border }]}
+                    >
+                      <Text style={{ fontSize: 12, color: palette.text }}>İptal</Text>
+                    </TouchableOpacity>
+                    {entry.meanings.length > 1 && (
                       <TouchableOpacity
                         onPress={() => {
-                          if (!editMeaningText.trim()) return;
-                          onEditMeaning(entry.id, m.id, editMeaningText.trim(), editMeaningNote.trim());
+                          onDeleteMeaning(entry.id, m.id);
                           setEditingMeaningId(null);
                         }}
-                        style={[styles.primaryBtn, { flex: 1, backgroundColor: palette.invertedBg }]}
+                        style={[styles.verifyPill, { justifyContent: 'center', paddingHorizontal: 12, borderColor: palette.border }]}
                       >
-                        <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
-                          Kaydet
-                        </Text>
+                        <Text style={{ fontSize: 12, color: palette.textMuted }}>Sil</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.meaningHead}>
+                    <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: palette.text }}>
+                      {m.text}
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setEditingMeaningId(m.id);
+                          setEditMeaningText(m.text);
+                          setEditMeaningNote(cleanNote);
+                        }}
+                        accessibilityLabel="Anlamı düzenle"
+                        style={[styles.verifyPill, { borderColor: palette.border, paddingHorizontal: 8 }]}
+                      >
+                        <Text style={{ fontSize: 11, color: palette.text }}>✎</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        onPress={() => setEditingMeaningId(null)}
-                        style={[styles.verifyPill, { justifyContent: 'center', paddingHorizontal: 14, borderColor: palette.border }]}
+                        onPress={() => onToggleVerifyMeaning(entry.id, m.id)}
+                        style={[
+                          styles.verifyPill,
+                          {
+                            backgroundColor: m.verified ? palette.invertedBg : 'transparent',
+                            borderColor: m.verified ? palette.invertedBg : palette.border,
+                          },
+                        ]}
                       >
-                        <Text style={{ fontSize: 12, color: palette.text }}>İptal</Text>
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: '600',
+                            color: m.verified ? palette.invertedText : palette.textSecondary,
+                          }}
+                        >
+                          {m.verified ? '✓ Doğrulandı' : 'Doğrula'}
+                        </Text>
                       </TouchableOpacity>
-                      {entry.meanings.length > 1 && (
-                        <TouchableOpacity
-                          onPress={() => {
-                            onDeleteMeaning(entry.id, m.id);
-                            setEditingMeaningId(null);
-                          }}
-                          style={[styles.verifyPill, { justifyContent: 'center', paddingHorizontal: 12, borderColor: palette.border }]}
-                        >
-                          <Text style={{ fontSize: 12, color: palette.textMuted }}>Sil</Text>
-                        </TouchableOpacity>
-                      )}
                     </View>
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.meaningHead}>
-                      <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: palette.text }}>
-                        {m.text}
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <TouchableOpacity
-                          onPress={() => {
-                            setEditingMeaningId(m.id);
-                            setEditMeaningText(m.text);
-                            setEditMeaningNote(m.note ?? '');
-                          }}
-                          accessibilityLabel="Anlamı düzenle"
-                          style={[styles.verifyPill, { borderColor: palette.border, paddingHorizontal: 8 }]}
-                        >
-                          <Text style={{ fontSize: 11, color: palette.text }}>✎</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => onToggleVerifyMeaning(entry.id, m.id)}
-                          style={[
-                            styles.verifyPill,
-                            {
-                              backgroundColor: m.verified ? palette.invertedBg : 'transparent',
-                              borderColor: m.verified ? palette.invertedBg : palette.border,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 11,
-                              fontWeight: '600',
-                              color: m.verified ? palette.invertedText : palette.textSecondary,
-                            }}
-                          >
-                            {m.verified ? '✓ Doğrulandı' : 'Doğrula'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                    {!!m.note && (
-                      <Text style={{ fontSize: 12, color: palette.textSecondary, lineHeight: 18 }}>
-                        {m.note}
-                      </Text>
-                    )}
+                  </View>
+                  {!!cleanNote && (
+                    <Text style={{ fontSize: 12, color: palette.textSecondary, lineHeight: 18 }}>
+                      {cleanNote}
+                    </Text>
+                  )}
+                  {!!showAuthor && (
                     <Text style={{ fontSize: 11, color: palette.textMuted }}>
                       {m.author} · {m.createdAt}
                     </Text>
-                  </>
-                )}
-              </View>
+                  )}
+                </>
+              )}
             </View>
           );
         })}
@@ -832,19 +795,8 @@ const styles = StyleSheet.create({
   meaningCard: {
     borderWidth: 1,
     borderRadius: 16,
-    padding: 12,
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'flex-start',
-  },
-  voteColumn: { alignItems: 'center', gap: 3 },
-  voteBtn: {
-    width: 28,
-    height: 28,
-    borderWidth: 1,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 14,
+    gap: 6,
   },
   meaningHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   verifyPill: {
