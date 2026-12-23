@@ -18,7 +18,7 @@ import {
   WordEntry,
 } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
-import { formatArabicDisplay, normalizeForSearch } from '../utils/arabic';
+import { formatArabicDisplay, normalizeForSearch, stripHareke } from '../utils/arabic';
 
 type SortOption = 'top' | 'votes' | 'new';
 
@@ -42,6 +42,29 @@ interface SearchIndex {
   rootKey: string;
   meaningKey: string;
   meaningParts: string[];
+  isPastVerb: boolean;
+}
+
+function isPastTenseVerb(entry: WordEntry): boolean {
+  if (entry.pos !== 'Fiil') return false;
+  const rawAr = (entry.arabic || '').trim();
+  const plain = stripHareke(rawAr).replace(/[\u0640]/g, '').trim();
+  if (!plain || plain.includes(' ')) return false;
+  const len = plain.length;
+  if (len < 2 || len > 7) return false;
+  // Başında muzari "ي" olan formlar (ör. يَكُون، يحب، يشتري) mazi değil
+  if (plain.startsWith('ي')) return false;
+  if (plain.startsWith('و') && len >= 4 && (plain.endsWith('وا') || plain.endsWith('نا'))) return false;
+  const mText = (entry.meanings[0]?.text || '').toLocaleLowerCase('tr');
+  const isInfinitive = /(mak|mek)\b/.test(mText);
+  if (!isInfinitive && /(iyor|ıyor|uyor|üyor|ırım|irim|urum|ürüm|ırız|iriz|uruz|ürüz|acak|ecek)/.test(mText)) return false;
+  if (plain.startsWith('انف') && len === 6) return false;
+  if (/\u064E$/.test(rawAr) && isInfinitive) return true;
+  if (isInfinitive) {
+    if (plain.startsWith('ن') && len === 4 && !plain.startsWith('نا') && !plain.endsWith('ى')) return false;
+    return true;
+  }
+  return false;
 }
 
 function buildSearchIndex(entry: WordEntry): SearchIndex {
@@ -55,7 +78,8 @@ function buildSearchIndex(entry: WordEntry): SearchIndex {
     .flatMap((t) => t.split(/[,;/]/))
     .map(normalizeForSearch)
     .filter(Boolean);
-  return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts };
+  const isPastVerb = isPastTenseVerb(entry);
+  return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts, isPastVerb };
 }
 
 function scoreEntryMatch(idx: SearchIndex, q: string, rawQ: string): number {
@@ -73,6 +97,7 @@ function scoreEntryMatch(idx: SearchIndex, q: string, rawQ: string): number {
   if (isArabic) {
     const qNoAl = q.startsWith('ال') && q.length > 2 ? q.slice(2) : '';
     if (idx.arKey === q || idx.arNoAl === q) return 100;
+    if (q.length >= 3 && idx.isPastVerb && idx.rootKey && idx.rootKey !== '—' && idx.rootKey === qCompact) return 100;
     if (idx.arKey.startsWith(q)) return 92;
     if (q.length >= 2 && idx.arNoAl.startsWith(q)) return 84;
     if (qNoAl && (idx.arNoAl.startsWith(qNoAl) || idx.arKey.startsWith(qNoAl))) return 80;
@@ -157,7 +182,7 @@ export function SearchScreen({
   const filtered = useMemo(() => {
     const q = normalizeForSearch(debouncedQuery);
     if (!q) return [];
-    const scored: { entry: WordEntry; score: number; arLen: number }[] = [];
+    const scored: { entry: WordEntry; score: number; isPastVerb: number; isExactAr: number; arLen: number }[] = [];
     for (const { entry, index } of indexedEntries) {
       const available =
         entry.dialect === 'Fasih' ||
@@ -166,7 +191,13 @@ export function SearchScreen({
       if (activeDialect !== 'Tümü' && entry.dialect !== activeDialect) continue;
       const score = scoreEntryMatch(index, q, debouncedQuery);
       if (score > 0) {
-        scored.push({ entry, score, arLen: index.arKey.length });
+        scored.push({
+          entry,
+          score,
+          isPastVerb: index.isPastVerb ? 1 : 0,
+          isExactAr: index.arKey === q || index.arNoAl === q ? 1 : 0,
+          arLen: index.arKey.length,
+        });
       }
     }
 
@@ -187,6 +218,8 @@ export function SearchScreen({
     } else {
       scored.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
+        if (b.isPastVerb !== a.isPastVerb) return b.isPastVerb - a.isPastVerb;
+        if (b.isExactAr !== a.isExactAr) return b.isExactAr - a.isExactAr;
         const av = a.entry.meanings.some((m) => m.verified) ? 1 : 0;
         const bv = b.entry.meanings.some((m) => m.verified) ? 1 : 0;
         if (bv !== av) return bv - av;

@@ -885,6 +885,31 @@
     const SEED_ENTRIES = [...CURATED_ENTRIES, ...BULK_FASIH_ENTRIES];
     const SEED_BY_ID = new Map(SEED_ENTRIES.map(e => [e.id, e]));
 
+    function isPastTenseVerb(entry) {
+      if (entry.pos !== 'Fiil') return false;
+      const rawAr = (entry.arabic || '').trim();
+      const plain = stripHareke(rawAr).replace(/[\u0640]/g, '').trim();
+      if (!plain || plain.includes(' ')) return false;
+      const len = plain.length;
+      if (len < 2 || len > 7) return false;
+      // Başında muzari "ي" olan formlar (ör. يَكُون، يحب، يشتري) mazi değil
+      if (plain.startsWith('ي')) return false;
+      // "وَآَتَيْنَا", "وَقَالُوا" gibi vav bağlaçlı çekimli kalıpları kök mazi sayma
+      if (plain.startsWith('و') && len >= 4 && (plain.endsWith('وا') || plain.endsWith('نا'))) return false;
+      const mText = ((entry.meanings && entry.meanings[0] && entry.meanings[0].text) || '').toLocaleLowerCase('tr');
+      const isInfinitive = /(mak|mek)\b/.test(mText);
+      // Şahıs/şimdiki/gelecek zaman çekimlerini ele (ancak "yorulmak", "içecek vermek" gibi mastarlar korunur)
+      if (!isInfinitive && /(iyor|ıyor|uyor|üyor|ırım|irim|urum|ürüm|ırız|iriz|uruz|ürüz|acak|ecek)/.test(mText)) return false;
+      if (plain.startsWith('انف') && len === 6) return false;
+      if (/\u064E$/.test(rawAr) && isInfinitive) return true;
+      if (isInfinitive) {
+        // 4 harfli "ن..." muzarileri ("نعلم") ele
+        if (plain.startsWith('ن') && len === 4 && !plain.startsWith('نا') && !plain.endsWith('ى')) return false;
+        return true;
+      }
+      return false;
+    }
+
     function buildSearchIndex(entry) {
       const arKey = normalizeSearch(entry.arabic);
       const arNoAl = arKey.startsWith('ال') && arKey.length > 2 ? arKey.slice(2) : arKey;
@@ -896,7 +921,8 @@
         .flatMap(t => t.split(/[,;/]/))
         .map(normalizeSearch)
         .filter(Boolean);
-      return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts };
+      const isPastVerb = isPastTenseVerb(entry);
+      return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts, isPastVerb };
     }
 
     function scoreEntryMatch(idx, q, rawQ) {
@@ -914,6 +940,8 @@
       if (isArabic) {
         const qNoAl = q.startsWith('ال') && q.length > 2 ? q.slice(2) : '';
         if (idx.arKey === q || idx.arNoAl === q) return 100;
+        // Aranan kelime bir kök ise geçmiş zaman fiili (ör. "قول" -> قَالَ) ilk sıraya çıkar
+        if (q.length >= 3 && idx.isPastVerb && idx.rootKey && idx.rootKey !== '—' && idx.rootKey === qCompact) return 100;
         if (idx.arKey.startsWith(q)) return 92;
         if (q.length >= 2 && idx.arNoAl.startsWith(q)) return 84;
         if (qNoAl && (idx.arNoAl.startsWith(qNoAl) || idx.arKey.startsWith(qNoAl))) return 80;
@@ -1214,7 +1242,15 @@
         if (state.dialectFilter !== 'Tümü' && entry.dialect !== state.dialectFilter) return;
         const score = getEntryScore(entry, q, rawQ);
         if (score > 0) {
-          scored.push({ entry, score, arLen: entry._searchKey.arKey.length });
+          const idx = entry._searchKey;
+          const isExactAr = (idx.arKey === q || idx.arNoAl === q) ? 1 : 0;
+          scored.push({
+            entry,
+            score,
+            isPastVerb: idx.isPastVerb ? 1 : 0,
+            isExactAr,
+            arLen: idx.arKey.length
+          });
         }
       });
 
@@ -1235,6 +1271,8 @@
       } else {
         scored.sort((a, b) => {
           if (b.score !== a.score) return b.score - a.score;
+          if (b.isPastVerb !== a.isPastVerb) return b.isPastVerb - a.isPastVerb;
+          if (b.isExactAr !== a.isExactAr) return b.isExactAr - a.isExactAr;
           const av = a.entry.meanings.some(m => m.verified) ? 1 : 0;
           const bv = b.entry.meanings.some(m => m.verified) ? 1 : 0;
           if (bv !== av) return bv - av;
