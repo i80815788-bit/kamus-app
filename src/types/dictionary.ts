@@ -1,6 +1,6 @@
 export type Dialect = 'Fasih' | 'Mısır' | 'Şam' | 'Körfez' | 'Mağrip';
 export type DialectFilter = 'Tümü' | Dialect;
-export type WordPos = 'İsim' | 'Fiil' | 'Sıfat' | 'İfade' | 'Zarf';
+export type WordPos = 'İsim' | 'Fiil' | 'Harf';
 export type UsageContext = 'Günlük' | 'Resmi' | 'Sokak' | 'Akademik' | 'Ticari';
 export type ThemeMode = 'light' | 'dark';
 export type FontSizePreset = 'sm' | 'md' | 'lg' | 'xl';
@@ -87,7 +87,7 @@ export const DIALECT_FILTERS: DialectFilter[] = [
 ];
 
 export const DIALECTS: Dialect[] = ['Fasih', 'Mısır', 'Şam', 'Körfez', 'Mağrip'];
-export const POS_LIST: WordPos[] = ['İsim', 'Fiil', 'Sıfat', 'İfade', 'Zarf'];
+export const POS_LIST: WordPos[] = ['İsim', 'Fiil', 'Harf'];
 export const CONTEXT_LIST: UsageContext[] = [
   'Günlük',
   'Resmi',

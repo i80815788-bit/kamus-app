@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppSettings, WordEntry } from '../types/dictionary';
+import { AppSettings, POS_LIST, WordEntry, WordPos } from '../types/dictionary';
 import { SEED_ENTRIES } from '../data/seedEntries';
 
 const ENTRIES_KEY = '@kamus/entries_v1';
@@ -20,14 +20,23 @@ export async function loadOfflineEntries(): Promise<WordEntry[]> {
     if (!raw) return SEED_ENTRIES;
     const parsed = JSON.parse(raw) as WordEntry[];
     if (!Array.isArray(parsed) || parsed.length === 0) return SEED_ENTRIES;
-    const existingIds = new Set(parsed.map((e) => e.id));
+    const seedPosMap = new Map(SEED_ENTRIES.map((e) => [e.id, e.pos]));
+    let changed = false;
+    const normalized: WordEntry[] = parsed.map((e) => {
+      if (!POS_LIST.includes(e.pos)) {
+        changed = true;
+        return { ...e, pos: (seedPosMap.get(e.id) ?? 'İsim') as WordPos };
+      }
+      return e;
+    });
+    const existingIds = new Set(normalized.map((e) => e.id));
     const additions = SEED_ENTRIES.filter((e) => !existingIds.has(e.id));
-    if (additions.length > 0) {
-      const merged = [...parsed, ...additions];
+    if (additions.length > 0 || changed) {
+      const merged = [...normalized, ...additions];
       await AsyncStorage.setItem(ENTRIES_KEY, JSON.stringify(merged));
       return merged;
     }
-    return parsed;
+    return normalized;
   } catch {
     return SEED_ENTRIES;
   }
