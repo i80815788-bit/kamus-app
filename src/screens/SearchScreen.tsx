@@ -166,7 +166,8 @@ export function SearchScreen({
       <FlatList
         data={filtered}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+        style={{ flex: 1, backgroundColor: palette.bg }}
+        contentContainerStyle={[styles.listContent, { flexGrow: 1 }]}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={20}
         maxToRenderPerBatch={20}

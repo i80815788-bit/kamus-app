@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -14,10 +14,17 @@
     html, body {
       margin: 0;
       padding: 0;
-      min-height: 100%;
+      width: 100%;
+      height: 100%;
+      min-height: 100vh;
+      min-height: 100dvh;
+      background-color: var(--bg);
+      color: var(--text);
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
 
     /* Açık ve koyu minimalist siyah-beyaz tema değişkenleri */
+    html[data-theme="light"],
     #app[data-theme="light"] {
       --bg: #ffffff;
       --surface: #f7f7f7;
@@ -36,6 +43,7 @@
       --overlay: rgba(0, 0, 0, 0.4);
     }
 
+    html[data-theme="dark"],
     #app[data-theme="dark"] {
       --bg: #0a0a0a;
       --surface: #141414;
@@ -54,12 +62,32 @@
       --overlay: rgba(0, 0, 0, 0.72);
     }
 
+    #viewportBg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-color: var(--bg);
+      pointer-events: none;
+      transition: background-color 0.2s ease;
+    }
+
     #app {
+      position: relative;
       background-color: var(--bg);
       color: var(--text);
       min-height: 100vh;
+      min-height: 100dvh;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    #searchInput::-webkit-search-decoration,
+    #searchInput::-webkit-search-cancel-button,
+    #searchInput::-webkit-search-results-button,
+    #searchInput::-webkit-search-results-decoration {
+      -webkit-appearance: none;
+      appearance: none;
+      display: none;
     }
 
     .ar-text {
@@ -285,7 +313,8 @@
 </head>
 <body>
   <div id="app" data-theme="light">
-    <div class="mx-auto w-full max-w-lg min-h-screen flex flex-col relative">
+    <div id="viewportBg" aria-hidden="true"></div>
+    <div class="mx-auto w-full max-w-lg min-h-screen flex flex-col relative z-10" style="min-height: 100dvh;">
       <!-- Sabit İnce Üst Başlık -->
       <div id="stickyTop" class="sticky top-0 z-20" style="background-color: var(--bg);">
         <header id="topHeader" class="px-4 h-13 border-b hairline flex items-center justify-between gap-2" style="background-color: var(--bg); min-height: 52px;">
@@ -1044,6 +1073,12 @@
 
     function applyThemeAndHeader() {
       const app = document.getElementById('app');
+      document.documentElement.setAttribute('data-theme', state.settings.theme);
+      if (document.body) {
+        document.body.setAttribute('data-theme', state.settings.theme);
+        document.body.style.backgroundColor = state.settings.theme === 'dark' ? '#0a0a0a' : '#ffffff';
+      }
+      document.documentElement.style.backgroundColor = state.settings.theme === 'dark' ? '#0a0a0a' : '#ffffff';
       app.setAttribute('data-theme', state.settings.theme);
 
       const backBtn = document.getElementById('backBtn');
