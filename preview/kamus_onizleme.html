@@ -1264,8 +1264,7 @@
       harekeGlyph.textContent = state.settings.showHareke ? 'حَ' : 'ح';
 
       if (state.selectedWordId) {
-        const entry = state.entries.find(e => e.id === state.selectedWordId);
-        title.textContent = entry ? entry.translit : 'Kelime Detayı';
+        title.textContent = '';
       } else if (state.tab === 'add') {
         title.textContent = 'Katkı Yap';
       } else if (state.tab === 'settings') {
@@ -1684,48 +1683,6 @@
         { label: 'Emir', ar: entry.verbForms.emir || '', tr: trVerb ? trVerb.emir : '' }
       ].filter(r => Boolean(r.ar)) : [];
 
-      const verbFormsHtml = !isVerbWithForms ? '' : `
-        <section class="space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm font-semibold">Fiil Kalıpları</h2>
-            <button id="toggleEditVerbFormsBtn" class="text-xs font-medium underline underline-offset-4">${state.editingVerbForms ? 'Vazgeç' : 'Düzenle'}</button>
-          </div>
-          ${state.editingVerbForms ? `
-            <form id="editVerbFormsForm" class="subtle-surface rounded-2xl p-3.5 space-y-2.5">
-              <div class="space-y-1">
-                <label class="text-xs" style="color: var(--text-muted);">Mazi</label>
-                <input id="editVfMazi" value="${escapeHtml(entry.arabic)}" class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs" style="color: var(--text-muted);">Muzari</label>
-                <input id="editVfMuzari" value="${escapeHtml(entry.verbForms.muzari || '')}" class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs" style="color: var(--text-muted);">Masdar</label>
-                <input id="editVfMasdar" value="${escapeHtml(entry.verbForms.masdar || '')}" class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs" style="color: var(--text-muted);">Emir</label>
-                <input id="editVfEmir" value="${escapeHtml(entry.verbForms.emir || '')}" class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
-              </div>
-              <button type="submit" class="btn-primary w-full py-2 rounded-xl text-xs font-medium">Kalıpları Kaydet</button>
-            </form>
-          ` : `
-            <div class="card-surface rounded-2xl divide-y hairline overflow-hidden">
-              ${verbRows.map(row => `
-                <div class="px-4 py-3 flex items-center justify-between gap-3">
-                  <div class="min-w-0">
-                    <p class="text-sm font-medium leading-snug">${escapeHtml(row.tr || row.label)}</p>
-                    <p class="text-[11px]" style="color: var(--text-muted);">${row.label}</p>
-                  </div>
-                  <div class="ar-text ${arFontClass()} text-right shrink-0" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(row.ar))}</div>
-                </div>
-              `).join('')}
-            </div>
-          `}
-        </section>
-      `;
-
       const meaningsHtml = meanings.map(m => {
         const isEditing = state.editingMeaningId === m.id;
         return `
@@ -1806,30 +1763,82 @@
       const votes = totalVotes(entry);
 
       main.innerHTML = `
-        <div class="space-y-5 fade-in">
-          <!-- Kelime Başlık Kartı -->
-          <section class="card-surface rounded-2xl p-5 text-center space-y-3">
-            <div class="flex items-center justify-center gap-2 flex-wrap">
-              <span class="text-xs px-2.5 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
-              <span class="text-xs px-2.5 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">${escapeHtml(entry.pos)}</span>
-              ${entry.root && entry.root !== '—' ? `<span class="text-xs px-2.5 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
-              ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full font-medium pill-active">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
-              </span>` : ''}
+        <div class="space-y-4 fade-in">
+          <!-- Tek Birleşik Kelime & Fiil Kalıpları Kartı -->
+          <section class="card-surface rounded-2xl overflow-hidden">
+            <!-- Üst Satır: Etiketler ve İkon Butonlar -->
+            <div class="px-4 py-3 flex items-center justify-between gap-2 border-b hairline">
+              <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
+                <span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">${escapeHtml(entry.pos)}</span>
+                ${entry.root && entry.root !== '—' ? `<span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
+                ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium pill-active">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
+                </span>` : ''}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="copyWordBtn" type="button" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center transition-colors" aria-label="Kelimeyi kopyala" title="Kelimeyi kopyala">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                </button>
+                <button id="toggleDetailHarekeBtn" type="button" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors ${state.settings.showHareke ? 'pill-active' : 'btn-ghost'}" aria-label="${state.settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}" title="${state.settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}">
+                  <span class="ar-text text-sm font-bold leading-none">${state.settings.showHareke ? 'حَ' : 'ح'}</span>
+                </button>
+                ${isVerbWithForms ? `
+                  <button id="toggleEditVerbFormsBtn" type="button" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors ${state.editingVerbForms ? 'pill-active' : 'btn-ghost'}" aria-label="Fiil kalıplarını düzenle" title="Fiil kalıplarını düzenle">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                ` : ''}
+              </div>
             </div>
-            <div class="ar-text ${arFontClass()} py-1" style="font-size: ${Math.min(sz.wordPx + 14, 52)}px;">
-              ${escapeHtml(displayArabic(entry.arabic))}
-            </div>
-            <p class="text-sm font-medium" style="color: var(--text-secondary);">/${escapeHtml(entry.translit)}/</p>
-            <div class="flex items-center justify-center gap-2.5 pt-1">
-              <button id="copyWordBtn" type="button" class="w-9 h-9 rounded-full btn-ghost flex items-center justify-center transition-colors" aria-label="Kelimeyi kopyala" title="Kelimeyi kopyala">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-              </button>
-              <button id="toggleDetailHarekeBtn" type="button" class="w-9 h-9 rounded-full flex items-center justify-center transition-colors ${state.settings.showHareke ? 'pill-active' : 'btn-ghost'}" aria-label="${state.settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}" title="${state.settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}">
-                <span class="ar-text text-[15px] font-bold leading-none">${state.settings.showHareke ? 'حَ' : 'ح'}</span>
-              </button>
-            </div>
-            <div class="pt-3 mt-1 border-t hairline flex items-center justify-between text-xs" style="color: var(--text-muted);">
+
+            ${isVerbWithForms ? (state.editingVerbForms ? `
+              <form id="editVerbFormsForm" class="p-4 space-y-2.5">
+                <div class="grid grid-cols-1 gap-2">
+                  <div class="space-y-1">
+                    <label class="text-xs" style="color: var(--text-muted);">Mazi</label>
+                    <input id="editVfMazi" value="${escapeHtml(entry.arabic)}" class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
+                  </div>
+                  <div class="space-y-1">
+                    <label class="text-xs" style="color: var(--text-muted);">Muzari</label>
+                    <input id="editVfMuzari" value="${escapeHtml(entry.verbForms.muzari || '')}" class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
+                  </div>
+                  <div class="space-y-1">
+                    <label class="text-xs" style="color: var(--text-muted);">Masdar</label>
+                    <input id="editVfMasdar" value="${escapeHtml(entry.verbForms.masdar || '')}" class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
+                  </div>
+                  <div class="space-y-1">
+                    <label class="text-xs" style="color: var(--text-muted);">Emir</label>
+                    <input id="editVfEmir" value="${escapeHtml(entry.verbForms.emir || '')}" class="input-field ar-text w-full rounded-xl px-3 py-2 text-sm text-right" />
+                  </div>
+                </div>
+                <div class="flex gap-2 pt-1">
+                  <button type="submit" class="btn-primary flex-1 py-2 rounded-xl text-xs font-medium">Kalıpları Kaydet</button>
+                  <button type="button" id="cancelEditVerbFormsBtn" class="btn-ghost px-4 py-2 rounded-xl text-xs font-medium">İptal</button>
+                </div>
+              </form>
+            ` : `
+              <div class="divide-y hairline">
+                ${verbRows.map(row => `
+                  <div class="px-4 py-2.5 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <p class="text-sm font-medium leading-snug">${escapeHtml(row.tr || row.label)}</p>
+                      <p class="text-[11px]" style="color: var(--text-muted);">${row.label}</p>
+                    </div>
+                    <div class="ar-text ${arFontClass()} text-right shrink-0" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(row.ar))}</div>
+                  </div>
+                `).join('')}
+              </div>
+              ${entry.translit ? `<p class="px-4 pb-2.5 pt-0.5 text-xs" style="color: var(--text-muted);">/${escapeHtml(entry.translit)}/</p>` : ''}
+            `) : `
+              <div class="px-4 py-4 text-center space-y-1.5">
+                <div class="ar-text ${arFontClass()}" style="font-size: ${Math.min(sz.wordPx + 6, 36)}px;">
+                  ${escapeHtml(displayArabic(entry.arabic))}
+                </div>
+                ${entry.translit ? `<p class="text-xs font-medium" style="color: var(--text-muted);">/${escapeHtml(entry.translit)}/</p>` : ''}
+              </div>
+            `}
+
+            <div class="px-4 py-2.5 border-t hairline flex items-center justify-between text-xs" style="color: var(--text-muted);">
               <div class="flex items-center gap-3">
                 <span>${entry.meanings.length} anlam</span>
                 <span>${entry.examples.length} örnek</span>
@@ -1838,8 +1847,6 @@
               <span class="font-semibold" style="color: var(--text);">${votes} oy</span>
             </div>
           </section>
-
-          ${verbFormsHtml}
 
           <!-- Topluluk Anlamları -->
           <section class="space-y-2.5">
@@ -1931,6 +1938,14 @@
           state.editingVerbForms = false;
           saveEntries();
           showToast('Fiil kalıpları güncellendi');
+          renderDetailView();
+        });
+      }
+
+      const cancelEditVfBtn = document.getElementById('cancelEditVerbFormsBtn');
+      if (cancelEditVfBtn) {
+        cancelEditVfBtn.addEventListener('click', () => {
+          state.editingVerbForms = false;
           renderDetailView();
         });
       }

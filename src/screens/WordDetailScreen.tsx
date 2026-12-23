@@ -101,144 +101,120 @@ export function WordDetailScreen({
       style={{ flex: 1, backgroundColor: palette.bg }}
       contentContainerStyle={styles.content}
     >
-      {/* Ana Kelime Kartı */}
+      {/* Tek Birleşik Kelime & Fiil Kalıpları Kartı */}
       <View
-        style={[
-          styles.heroCard,
-          { backgroundColor: palette.card, borderColor: palette.border },
-        ]}
+        style={{
+          backgroundColor: palette.card,
+          borderColor: palette.border,
+          borderWidth: 1,
+          borderRadius: 20,
+          overflow: 'hidden',
+        }}
       >
-        <View style={styles.tagRow}>
-          <View style={[styles.badge, { backgroundColor: palette.badgeBg }]}>
-            <Text style={{ fontSize: 12, fontWeight: '600', color: palette.badgeText }}>
-              {entry.dialect}
-            </Text>
-          </View>
-          <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
-            <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
-          </View>
-          {entry.root !== '—' && (
-            <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
-              <Text style={{ fontSize: 12, color: palette.textSecondary }}>
-                Kök: {entry.root}
-              </Text>
-            </View>
-          )}
-          {hasVerified && (
-            <View style={[styles.badge, { backgroundColor: palette.invertedBg }]}>
-              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.invertedText }}>
-                ✓ Doğrulandı
-              </Text>
-            </View>
-          )}
-        </View>
-
-        <Text
-          style={{
-            fontSize: size.detailSize,
-            lineHeight: size.detailSize * arFont.lineHeightMultiplier,
-            fontFamily: arFont.fontFamily,
-            fontWeight: arFont.fontWeight,
-            color: palette.text,
-            textAlign: 'center',
-            writingDirection: 'rtl',
-            marginVertical: 8,
-          }}
-        >
-          {formatArabicDisplay(entry.arabic, settings.showHareke)}
-        </Text>
-
-        <Text style={{ fontSize: 15, color: palette.textSecondary, fontWeight: '500' }}>
-          /{entry.translit}/
-        </Text>
-
-        {/* Sadece ikonlu kompakt Kopyala ve Hareke butonları */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }}>
-          <TouchableOpacity
-            onPress={() =>
-              Alert.alert('Kopyalandı', formatArabicDisplay(entry.arabic, settings.showHareke))
-            }
-            accessibilityLabel="Kelimeyi kopyala"
-            style={[styles.iconCircleBtn, { borderColor: palette.border }]}
-          >
-            <Text style={{ fontSize: 15, color: palette.text }}>⧉</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={onToggleHareke}
-            accessibilityLabel={settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}
-            style={[
-              styles.iconCircleBtn,
-              {
-                backgroundColor: settings.showHareke ? palette.invertedBg : 'transparent',
-                borderColor: settings.showHareke ? palette.invertedBg : palette.border,
-              },
-            ]}
-          >
-            <Text
-              style={{
-                fontSize: 15,
-                fontWeight: '700',
-                color: settings.showHareke ? palette.invertedText : palette.text,
-              }}
-            >
-              {settings.showHareke ? 'حَ' : 'ح'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
         <View
           style={{
-            alignSelf: 'stretch',
-            marginTop: 16,
-            paddingTop: 12,
-            borderTopWidth: 1,
-            borderTopColor: palette.border,
+            paddingHorizontal: 14,
+            paddingVertical: 11,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: palette.border,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: 8,
           }}
         >
-          <Text style={{ fontSize: 12, color: palette.textMuted }}>
-            {entry.meanings.length} anlam · {entry.examples.length} örnek ·{' '}
-            {entry.comments.length} yorum
-          </Text>
-          <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
-            {totalVotesCount} oy
-          </Text>
-        </View>
-      </View>
-
-      {/* Fiil Kalıpları: Mazi / Muzari / Masdar / Emir */}
-      {verbRows.length > 0 && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>
-              Fiil Kalıpları
-            </Text>
-            <TouchableOpacity
-              onPress={() => {
-                if (!editingVerbForms) {
-                  setVfMazi(entry.arabic);
-                  setVfMuzari(entry.verbForms?.muzari ?? '');
-                  setVfMasdar(entry.verbForms?.masdar ?? '');
-                  setVfEmir(entry.verbForms?.emir ?? '');
-                }
-                setEditingVerbForms((v) => !v);
-              }}
-            >
-              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
-                {editingVerbForms ? 'Vazgeç' : '✎ Düzenle'}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1 }}>
+            <View style={[styles.badge, { backgroundColor: palette.badgeBg }]}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.badgeText }}>
+                {entry.dialect}
               </Text>
-            </TouchableOpacity>
+            </View>
+            <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
+              <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
+            </View>
+            {entry.root !== '—' && (
+              <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
+                <Text style={{ fontSize: 12, color: palette.textSecondary }}>
+                  Kök: {entry.root}
+                </Text>
+              </View>
+            )}
+            {hasVerified && (
+              <View style={[styles.badge, { backgroundColor: palette.invertedBg }]}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: palette.invertedText }}>
+                  ✓ Doğrulandı
+                </Text>
+              </View>
+            )}
           </View>
 
-          {editingVerbForms ? (
-            <View
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity
+              onPress={() =>
+                Alert.alert('Kopyalandı', formatArabicDisplay(entry.arabic, settings.showHareke))
+              }
+              accessibilityLabel="Kelimeyi kopyala"
+              style={[styles.iconCircleBtn, { borderColor: palette.border }]}
+            >
+              <Text style={{ fontSize: 14, color: palette.text }}>⧉</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={onToggleHareke}
+              accessibilityLabel={settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}
               style={[
-                styles.formBox,
-                { backgroundColor: palette.surface, borderColor: palette.border },
+                styles.iconCircleBtn,
+                {
+                  backgroundColor: settings.showHareke ? palette.invertedBg : 'transparent',
+                  borderColor: settings.showHareke ? palette.invertedBg : palette.border,
+                },
               ]}
             >
+              <Text
+                style={{
+                  fontSize: 14,
+                  fontWeight: '700',
+                  color: settings.showHareke ? palette.invertedText : palette.text,
+                }}
+              >
+                {settings.showHareke ? 'حَ' : 'ح'}
+              </Text>
+            </TouchableOpacity>
+            {verbRows.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  if (!editingVerbForms) {
+                    setVfMazi(entry.arabic);
+                    setVfMuzari(entry.verbForms?.muzari ?? '');
+                    setVfMasdar(entry.verbForms?.masdar ?? '');
+                    setVfEmir(entry.verbForms?.emir ?? '');
+                  }
+                  setEditingVerbForms((v) => !v);
+                }}
+                accessibilityLabel="Fiil kalıplarını düzenle"
+                style={[
+                  styles.iconCircleBtn,
+                  {
+                    backgroundColor: editingVerbForms ? palette.invertedBg : 'transparent',
+                    borderColor: editingVerbForms ? palette.invertedBg : palette.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: editingVerbForms ? palette.invertedText : palette.text,
+                  }}
+                >
+                  ✎
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {verbRows.length > 0 ? (
+          editingVerbForms ? (
+            <View style={{ padding: 14, gap: 8 }}>
               {[
                 ['Mazi', vfMazi, setVfMazi],
                 ['Muzari', vfMuzari, setVfMuzari],
@@ -262,34 +238,37 @@ export function WordDetailScreen({
                   />
                 </View>
               ))}
-              <TouchableOpacity
-                onPress={() => {
-                  onEditVerbForms(
-                    entry.id,
-                    vfMazi.trim(),
-                    vfMuzari.trim(),
-                    vfMasdar.trim(),
-                    vfEmir.trim(),
-                  );
-                  setEditingVerbForms(false);
-                }}
-                style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
-              >
-                <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
-                  Kalıpları Kaydet
-                </Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    onEditVerbForms(
+                      entry.id,
+                      vfMazi.trim(),
+                      vfMuzari.trim(),
+                      vfMasdar.trim(),
+                      vfEmir.trim(),
+                    );
+                    setEditingVerbForms(false);
+                  }}
+                  style={[styles.primaryBtn, { flex: 1, backgroundColor: palette.invertedBg }]}
+                >
+                  <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                    Kalıpları Kaydet
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setEditingVerbForms(false)}
+                  style={[
+                    styles.verifyPill,
+                    { justifyContent: 'center', paddingHorizontal: 14, borderColor: palette.border },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, color: palette.text }}>İptal</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : (
-            <View
-              style={{
-                backgroundColor: palette.card,
-                borderColor: palette.border,
-                borderWidth: 1,
-                borderRadius: 18,
-                overflow: 'hidden',
-              }}
-            >
+            <View>
               {verbRows.map((row, idx) => (
                 <View
                   key={row.label}
@@ -298,7 +277,7 @@ export function WordDetailScreen({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     paddingHorizontal: 14,
-                    paddingVertical: 11,
+                    paddingVertical: 10,
                     borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                     borderTopColor: palette.border,
                   }}
@@ -324,10 +303,63 @@ export function WordDetailScreen({
                   </Text>
                 </View>
               ))}
+              {!!entry.translit && (
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: palette.textMuted,
+                    paddingHorizontal: 14,
+                    paddingBottom: 10,
+                  }}
+                >
+                  /{entry.translit}/
+                </Text>
+              )}
             </View>
-          )}
+          )
+        ) : (
+          <View style={{ paddingHorizontal: 16, paddingVertical: 16, alignItems: 'center', gap: 4 }}>
+            <Text
+              style={{
+                fontSize: Math.min(size.wordSize + 6, 36),
+                lineHeight: Math.min(size.wordSize + 6, 36) * arFont.lineHeightMultiplier,
+                fontFamily: arFont.fontFamily,
+                fontWeight: arFont.fontWeight,
+                color: palette.text,
+                textAlign: 'center',
+                writingDirection: 'rtl',
+              }}
+            >
+              {formatArabicDisplay(entry.arabic, settings.showHareke)}
+            </Text>
+            {!!entry.translit && (
+              <Text style={{ fontSize: 12, color: palette.textMuted, fontWeight: '500' }}>
+                /{entry.translit}/
+              </Text>
+            )}
+          </View>
+        )}
+
+        <View
+          style={{
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: palette.border,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Text style={{ fontSize: 12, color: palette.textMuted }}>
+            {entry.meanings.length} anlam · {entry.examples.length} örnek ·{' '}
+            {entry.comments.length} yorum
+          </Text>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
+            {totalVotesCount} oy
+          </Text>
         </View>
-      )}
+      </View>
 
       {/* Topluluk Anlamları */}
       <View style={styles.section}>
@@ -766,8 +798,6 @@ export function WordDetailScreen({
 
 const styles = StyleSheet.create({
   content: { padding: 16, gap: 20, paddingBottom: 36 },
-  heroCard: { borderWidth: 1, borderRadius: 20, padding: 20, alignItems: 'center' },
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
   badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   outlineBadge: {
     borderWidth: 1,

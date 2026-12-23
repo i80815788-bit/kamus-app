@@ -317,7 +317,7 @@ export default function App() {
           >
             <Text style={{ fontSize: 18, fontWeight: '700', color: palette.text }}>
               {selectedEntry
-                ? selectedEntry.translit
+                ? ''
                 : tab === 'add'
                   ? 'Katkı Yap'
                   : tab === 'settings'
