@@ -107,8 +107,14 @@ export function SearchScreen({
     [entries],
   );
 
+  const hasQuery = useMemo(
+    () => Boolean(normalizeForSearch(debouncedQuery)),
+    [debouncedQuery],
+  );
+
   const filtered = useMemo(() => {
     const q = normalizeForSearch(debouncedQuery);
+    if (!q) return [];
     const list = indexedEntries
       .filter(({ entry, searchKey }) => {
         const available =
@@ -116,7 +122,6 @@ export function SearchScreen({
           settings.downloadedDialects.includes(entry.dialect);
         if (!available) return false;
         if (activeDialect !== 'Tümü' && entry.dialect !== activeDialect) return false;
-        if (!q) return true;
         return searchKey.includes(q);
       })
       .map(({ entry }) => entry);
@@ -214,49 +219,51 @@ export function SearchScreen({
               </TouchableOpacity>
             </ScrollView>
 
-            <View
-              style={[
-                styles.metaRow,
-                filtered.length > 0 && {
-                  borderBottomWidth: StyleSheet.hairlineWidth,
-                  borderBottomColor: palette.border,
-                  paddingBottom: 10,
-                },
-              ]}
-            >
-              <Text style={{ fontSize: 12, color: palette.textMuted }} numberOfLines={1}>
-                {filtered.length} kelime
-              </Text>
-              <View style={styles.sortGroup}>
-                {(
-                  [
-                    ['top', 'Öne Çıkan'],
-                    ['votes', 'En Çok Oy'],
-                    ['new', 'Yeni'],
-                  ] as [SortOption, string][]
-                ).map(([key, label]) => (
-                  <TouchableOpacity
-                    key={key}
-                    onPress={() => setSortBy(key)}
-                    style={[
-                      styles.sortBtn,
-                      sortBy === key && { backgroundColor: palette.surface },
-                    ]}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        fontSize: 12,
-                        fontWeight: sortBy === key ? '600' : '400',
-                        color: sortBy === key ? palette.text : palette.textMuted,
-                      }}
+            {hasQuery && (
+              <View
+                style={[
+                  styles.metaRow,
+                  filtered.length > 0 && {
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: palette.border,
+                    paddingBottom: 10,
+                  },
+                ]}
+              >
+                <Text style={{ fontSize: 12, color: palette.textMuted }} numberOfLines={1}>
+                  {filtered.length} kelime
+                </Text>
+                <View style={styles.sortGroup}>
+                  {(
+                    [
+                      ['top', 'Öne Çıkan'],
+                      ['votes', 'En Çok Oy'],
+                      ['new', 'Yeni'],
+                    ] as [SortOption, string][]
+                  ).map(([key, label]) => (
+                    <TouchableOpacity
+                      key={key}
+                      onPress={() => setSortBy(key)}
+                      style={[
+                        styles.sortBtn,
+                        sortBy === key && { backgroundColor: palette.surface },
+                      ]}
                     >
-                      {label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: sortBy === key ? '600' : '400',
+                          color: sortBy === key ? palette.text : palette.textMuted,
+                        }}
+                      >
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
-            </View>
+            )}
           </View>
         }
         ListFooterComponent={
@@ -289,38 +296,40 @@ export function SearchScreen({
           ) : null
         }
         ListEmptyComponent={
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: palette.card, borderColor: palette.border },
-            ]}
-          >
-            <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14 }}>
-              {undownloadedMatches.length > 0
-                ? 'Aktif sözlükte eşleşme yok'
-                : 'Sonuç bulunamadı'}
-            </Text>
-            <Text
-              style={{
-                color: palette.textMuted,
-                fontSize: 12,
-                textAlign: 'center',
-                marginTop: 6,
-              }}
+          hasQuery ? (
+            <View
+              style={[
+                styles.emptyCard,
+                { backgroundColor: palette.card, borderColor: palette.border },
+              ]}
             >
-              {undownloadedMatches.length > 0
-                ? 'Aşağıdan ilgili lehçe paketini indirebilirsiniz.'
-                : 'Bu kelimeyi topluluk sözlüğüne ilk siz ekleyebilirsiniz.'}
-            </Text>
-            <TouchableOpacity
-              onPress={onGoToAdd}
-              style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
-            >
-              <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
-                Yeni Kelime Ekle
+              <Text style={{ color: palette.text, fontWeight: '600', fontSize: 14 }}>
+                {undownloadedMatches.length > 0
+                  ? 'Aktif sözlükte eşleşme yok'
+                  : 'Sonuç bulunamadı'}
               </Text>
-            </TouchableOpacity>
-          </View>
+              <Text
+                style={{
+                  color: palette.textMuted,
+                  fontSize: 12,
+                  textAlign: 'center',
+                  marginTop: 6,
+                }}
+              >
+                {undownloadedMatches.length > 0
+                  ? 'Aşağıdan ilgili lehçe paketini indirebilirsiniz.'
+                  : 'Bu kelimeyi topluluk sözlüğüne ilk siz ekleyebilirsiniz.'}
+              </Text>
+              <TouchableOpacity
+                onPress={onGoToAdd}
+                style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
+              >
+                <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                  Yeni Kelime Ekle
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null
         }
         renderItem={({ item }) => {
           const topMeaning = [...item.meanings].sort(

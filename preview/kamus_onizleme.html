@@ -1276,7 +1276,8 @@
         </button>
       `;
 
-      const lockedMatches = getUndownloadedMatches();
+      const hasQuery = Boolean(normalizeSearch(state.searchQuery));
+      const lockedMatches = hasQuery ? getUndownloadedMatches() : [];
       const lockedHintHtml = lockedMatches.length > 0 ? `
         <div class="subtle-surface rounded-2xl p-3.5 space-y-2.5">
           <p class="text-xs font-medium" style="color: var(--text-secondary);">Diğer lehçe paketlerinde de eşleşme bulundu:</p>
@@ -1290,7 +1291,7 @@
         </div>
       ` : '';
 
-      const listHtml = filtered.length === 0 ? `
+      const listHtml = !hasQuery ? '' : (filtered.length === 0 ? `
         ${lockedHintHtml}
         <div class="card-surface rounded-2xl p-6 text-center space-y-3 mt-2">
           <p class="text-sm font-medium">${lockedMatches.length > 0 ? 'Aktif sözlükte eşleşme yok' : `“${escapeHtml(state.searchQuery)}” için sonuç bulunamadı`}</p>
@@ -1334,7 +1335,7 @@
             Daha fazla göster (${Math.min(state.visibleCount, filtered.length)} / ${filtered.length})
           </button>
         </div>
-      ` : '') + (filtered.length > 0 ? lockedHintHtml : '');
+      ` : '') + (filtered.length > 0 ? lockedHintHtml : ''));
 
       main.innerHTML = `
         <div class="space-y-2.5">
@@ -1344,20 +1345,22 @@
             ${addDialectBtn}
           </div>
 
-          <!-- Sonuç Bilgisi & Sıralama -->
-          <div class="flex items-center justify-between gap-2 text-xs pt-0.5" style="color: var(--text-muted);">
-            <span class="whitespace-nowrap shrink-0">${filtered.length} kelime</span>
-            <div class="flex items-center gap-0.5 shrink-0">
-              <button data-sort="top" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'top' ? 'font-semibold' : ''}" style="${state.sortBy === 'top' ? 'color: var(--text); background-color: var(--surface);' : ''}">Öne Çıkan</button>
-              <button data-sort="votes" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'votes' ? 'font-semibold' : ''}" style="${state.sortBy === 'votes' ? 'color: var(--text); background-color: var(--surface);' : ''}">En Çok Oy</button>
-              <button data-sort="new" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'new' ? 'font-semibold' : ''}" style="${state.sortBy === 'new' ? 'color: var(--text); background-color: var(--surface);' : ''}">Yeni</button>
+          ${hasQuery ? `
+            <!-- Sonuç Bilgisi & Sıralama -->
+            <div class="flex items-center justify-between gap-2 text-xs pt-0.5" style="color: var(--text-muted);">
+              <span class="whitespace-nowrap shrink-0">${filtered.length} kelime</span>
+              <div class="flex items-center gap-0.5 shrink-0">
+                <button data-sort="top" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'top' ? 'font-semibold' : ''}" style="${state.sortBy === 'top' ? 'color: var(--text); background-color: var(--surface);' : ''}">Öne Çıkan</button>
+                <button data-sort="votes" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'votes' ? 'font-semibold' : ''}" style="${state.sortBy === 'votes' ? 'color: var(--text); background-color: var(--surface);' : ''}">En Çok Oy</button>
+                <button data-sort="new" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'new' ? 'font-semibold' : ''}" style="${state.sortBy === 'new' ? 'color: var(--text); background-color: var(--surface);' : ''}">Yeni</button>
+              </div>
             </div>
-          </div>
 
-          <!-- Kelime Listesi (yalnızca ince yatay çizgi ayrımı) -->
-          <div class="${filtered.length > 0 ? 'border-t hairline divide-y hairline' : ''}">
-            ${listHtml}
-          </div>
+            <!-- Kelime Listesi (yalnızca ince yatay çizgi ayrımı) -->
+            <div class="${filtered.length > 0 ? 'border-t hairline divide-y hairline' : ''}">
+              ${listHtml}
+            </div>
+          ` : ''}
         </div>
       `;
 
