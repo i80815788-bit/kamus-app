@@ -235,48 +235,43 @@
 <body>
   <div id="app" data-theme="light">
     <div class="mx-auto w-full max-w-lg min-h-screen flex flex-col relative">
-      <!-- Sabit Üst Başlık -->
+      <!-- Sabit İnce Üst Başlık -->
       <div id="stickyTop" class="sticky top-0 z-20" style="background-color: var(--bg);">
-        <header id="topHeader" class="px-4 py-3 border-b hairline flex items-center justify-between gap-2" style="background-color: var(--bg);">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <button id="backBtn" class="hidden w-9 h-9 rounded-full btn-ghost items-center justify-center shrink-0" aria-label="Geri dön">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        <header id="topHeader" class="px-4 h-13 border-b hairline flex items-center justify-between gap-2" style="background-color: var(--bg); min-height: 52px;">
+          <div class="flex items-center gap-2 min-w-0">
+            <button id="backBtn" class="hidden w-8 h-8 rounded-full btn-ghost items-center justify-center shrink-0" aria-label="Geri dön">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
             </button>
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <h1 id="headerTitle" class="text-lg font-semibold tracking-tight truncate">Kâmûs</h1>
-                <span class="text-xs px-2 py-0.5 rounded-full" style="background-color: var(--badge-bg); color: var(--text-muted);" id="offlineBadge" title="Veriler cihazınızda çevrimdışı saklanıyor">Çevrimdışı</span>
-              </div>
-              <p id="headerSubtitle" class="text-xs truncate" style="color: var(--text-muted);">Topluluk Tabanlı Arapça Sözlük</p>
-            </div>
+            <button id="headerHomeBtn" class="min-w-0 text-left truncate">
+              <h1 id="headerTitle" class="text-lg font-semibold tracking-tight truncate">Kâmûs</h1>
+            </button>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button id="quickHarekeBtn" class="h-8 px-2.5 rounded-full text-xs font-medium btn-ghost" title="Harekeli / Harekesiz görünümü değiştir">
-              Hareke: Açık
+          <div class="flex items-center gap-2 shrink-0">
+            <button id="headerAddBtn" class="h-8 px-3 rounded-full text-xs font-medium btn-ghost flex items-center gap-1 whitespace-nowrap" aria-label="Katkı Yap" title="Yeni kelime ekle">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Katkı Yap</span>
             </button>
-            <button id="quickThemeBtn" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center" aria-label="Tema değiştir" title="Açık / Koyu tema">
-              <svg id="themeIconSun" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
-              <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            <button id="headerProfileBtn" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center" aria-label="Profil ve Ayarlar" title="Profil ve Ayarlar">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
             </button>
           </div>
         </header>
       </div>
 
       <!-- Ana İçerik -->
-      <main id="mainContent" class="flex-1 px-4 pt-3 pb-36">
+      <main id="mainContent" class="flex-1 px-4 pt-3 pb-24">
         <!-- JS tarafından doldurulur -->
       </main>
 
-      <!-- Altta Sabit Arama Kutusu ve Gezinme Çubuğu -->
-      <div id="bottomDock" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 bottom-dock">
-        <!-- Sohbet kutucuğu tarzında alta sabit arama çubuğu -->
-        <div id="stickySearchBar" class="hidden px-3 pt-2.5 pb-1.5" style="background-color: var(--bg);">
+      <!-- Altta Yalnızca Sabit Arama Kutucuğu -->
+      <div id="bottomDock" class="hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 bottom-dock">
+        <div id="stickySearchBar" class="px-3 py-2.5" style="background-color: var(--bg);">
           <div class="bottom-search-pill flex items-center rounded-full px-3.5 py-2 gap-2">
             <svg class="shrink-0 pointer-events-none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--text-muted);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <input
               id="searchInput"
               type="search"
-              placeholder="Arapça, okunuş veya Türkçe kelime yaz..."
+              placeholder="Arapça, okunuş veya Türkçe ara..."
               class="flex-1 min-w-0 bg-transparent outline-none text-sm py-0.5"
               style="color: var(--text);"
             />
@@ -285,22 +280,6 @@
             </button>
           </div>
         </div>
-
-        <!-- Alt Gezinme Çubuğu -->
-        <nav id="bottomNav" class="tab-bar px-2 py-2 grid grid-cols-3 gap-1">
-          <button data-tab="search" class="nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-xs font-medium transition-colors">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <span>Sözlük</span>
-          </button>
-          <button data-tab="add" class="nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-xs font-medium transition-colors">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-            <span>Katkı Yap</span>
-          </button>
-          <button data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-xs font-medium transition-colors">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-            <span>Ayarlar</span>
-          </button>
-        </nav>
       </div>
     </div>
 
@@ -858,57 +837,39 @@
       const app = document.getElementById('app');
       app.setAttribute('data-theme', state.settings.theme);
 
-      const sun = document.getElementById('themeIconSun');
-      const moon = document.getElementById('themeIconMoon');
-      if (state.settings.theme === 'dark') {
-        sun.classList.remove('hidden');
-        moon.classList.add('hidden');
-      } else {
-        sun.classList.add('hidden');
-        moon.classList.remove('hidden');
-      }
-
-      document.getElementById('quickHarekeBtn').textContent = state.settings.showHareke ? 'Hareke: Açık' : 'Hareke: Kapalı';
-
       const backBtn = document.getElementById('backBtn');
       const title = document.getElementById('headerTitle');
-      const subtitle = document.getElementById('headerSubtitle');
-      const offlineBadge = document.getElementById('offlineBadge');
+      const addBtn = document.getElementById('headerAddBtn');
+      const profileBtn = document.getElementById('headerProfileBtn');
+
+      const isHome = !state.selectedWordId && state.tab === 'search';
+      backBtn.classList.toggle('hidden', isHome);
+      backBtn.classList.toggle('flex', !isHome);
 
       if (state.selectedWordId) {
-        backBtn.classList.remove('hidden');
-        backBtn.classList.add('flex');
         const entry = state.entries.find(e => e.id === state.selectedWordId);
         title.textContent = entry ? entry.translit : 'Kelime Detayı';
-        subtitle.textContent = entry ? `${entry.dialect} · ${entry.pos}` : '';
-        offlineBadge.classList.add('hidden');
+      } else if (state.tab === 'add') {
+        title.textContent = 'Katkı Yap';
+      } else if (state.tab === 'settings') {
+        title.textContent = 'Profil';
       } else {
-        backBtn.classList.add('hidden');
-        backBtn.classList.remove('flex');
-        offlineBadge.classList.remove('hidden');
-        if (state.tab === 'search') {
-          const activeCount = getAvailableEntries().length;
-          const packCount = state.settings.downloadedDialects.length;
-          title.textContent = 'Kâmûs';
-          subtitle.textContent = packCount > 0
-            ? `${activeCount} kayıt · Fasih + ${packCount} lehçe`
-            : `${activeCount} kayıt · Fasih (Temel)`;
-        } else if (state.tab === 'add') {
-          title.textContent = 'Katkı Yap';
-          subtitle.textContent = 'Topluluk sözlüğüne yeni kelime ekle';
-        } else {
-          title.textContent = 'Ayarlar';
-          subtitle.textContent = 'Görünüm, yazı tipi ve çevrimdışı veri';
-        }
+        title.textContent = 'Kâmûs';
       }
 
+      const addActive = !state.selectedWordId && state.tab === 'add';
+      const profileActive = !state.selectedWordId && state.tab === 'settings';
+      addBtn.classList.toggle('pill-active', addActive);
+      addBtn.classList.toggle('btn-ghost', !addActive);
+      profileBtn.classList.toggle('pill-active', profileActive);
+      profileBtn.classList.toggle('btn-ghost', !profileActive);
+
+      const bottomDock = document.getElementById('bottomDock');
       const mainContent = document.getElementById('mainContent');
-      const stickySearchBar = document.getElementById('stickySearchBar');
-      const showSearchBar = !state.selectedWordId && state.tab === 'search';
-      if (showSearchBar) {
-        stickySearchBar.classList.remove('hidden');
-        mainContent.classList.add('pb-36');
-        mainContent.classList.remove('pb-24');
+      if (isHome) {
+        bottomDock.classList.remove('hidden');
+        mainContent.classList.add('pb-24');
+        mainContent.classList.remove('pb-10');
         const searchInput = document.getElementById('searchInput');
         if (searchInput && searchInput.value !== state.searchQuery) {
           searchInput.value = state.searchQuery;
@@ -919,16 +880,10 @@
           clearBtn.classList.toggle('flex', Boolean(state.searchQuery));
         }
       } else {
-        stickySearchBar.classList.add('hidden');
-        mainContent.classList.remove('pb-36');
-        mainContent.classList.add('pb-24');
+        bottomDock.classList.add('hidden');
+        mainContent.classList.remove('pb-24');
+        mainContent.classList.add('pb-10');
       }
-
-      document.querySelectorAll('.nav-btn').forEach(btn => {
-        const active = !state.selectedWordId && btn.dataset.tab === state.tab;
-        btn.style.color = active ? 'var(--text)' : 'var(--text-muted)';
-        btn.style.backgroundColor = active ? 'var(--surface)' : 'transparent';
-      });
     }
 
     function totalVotes(entry) {
@@ -1142,10 +1097,13 @@
         const hasVerified = entry.meanings.some(m => m.verified);
         const votes = totalVotes(entry);
 
+        const plainAr = stripHareke(entry.arabic).trim();
+        const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
+
         return `
           <article data-word-id="${entry.id}" class="word-card card-surface rounded-2xl p-4 cursor-pointer transition-all hover:opacity-95 active:scale-[0.99] fade-in">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0 flex-1 space-y-1">
+            ${isLongPhrase ? `
+              <div class="space-y-1.5">
                 <div class="flex items-center flex-wrap gap-1.5">
                   <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
                   <span class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.pos)}</span>
@@ -1153,16 +1111,34 @@
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
                   </span>` : ''}
                 </div>
-                <p class="text-sm font-medium leading-snug pt-0.5">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
-                <div class="flex items-center gap-2 text-xs pt-0.5" style="color: var(--text-muted);">
+                <div class="ar-text ${arFontClass()} text-right pt-0.5" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
+                <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
+                <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs" style="color: var(--text-muted);">
                   <span>${escapeHtml(entry.translit)}</span>
-                  ${entry.root && entry.root !== '—' ? `<span>·</span><span>Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
+                  ${entry.root && entry.root !== '—' ? `<span>·</span><span class="whitespace-nowrap">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
                 </div>
               </div>
-              <div class="text-right shrink-0 pl-2">
-                <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
+            ` : `
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center flex-wrap gap-1.5">
+                    <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
+                    <span class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.pos)}</span>
+                    ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs font-medium" style="color: var(--text);" title="Topluluk tarafından doğrulandı">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
+                    </span>` : ''}
+                  </div>
+                  <p class="text-sm font-medium leading-snug pt-0.5">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
+                  <div class="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs pt-0.5" style="color: var(--text-muted);">
+                    <span>${escapeHtml(entry.translit)}</span>
+                    ${entry.root && entry.root !== '—' ? `<span>·</span><span class="whitespace-nowrap">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
+                  </div>
+                </div>
+                <div class="text-right shrink-0 pl-2 max-w-[46%]">
+                  <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
+                </div>
               </div>
-            </div>
+            `}
             <div class="mt-3 pt-2.5 border-t hairline flex items-center justify-between text-xs" style="color: var(--text-muted);">
               <div class="flex items-center gap-3">
                 <span>${entry.meanings.length} anlam</span>
@@ -1663,26 +1639,32 @@
       const totalMeanings = availableEntries.reduce((s, e) => s + e.meanings.length, 0);
       const totalExamples = availableEntries.reduce((s, e) => s + e.examples.length, 0);
       const activePackNames = ['Fasih (Temel)', ...state.settings.downloadedDialects].join(', ');
+      const myWords = state.entries.filter(e => e.meanings.some(m => m.author === 'Siz (Topluluk)')).length;
+      const myComments = state.entries.reduce((s, e) => s + e.comments.filter(c => c.author === 'Siz (Topluluk)').length, 0);
 
       main.innerHTML = `
         <div class="space-y-4 fade-in">
-          <!-- Canlı Önizleme -->
-          <section class="card-surface rounded-2xl p-5 space-y-2 text-center">
-            <p class="text-xs font-medium" style="color: var(--text-muted);">Canlı Yazı Önizlemesi</p>
-            <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">
-              ${escapeHtml(displayArabic('اَلْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ'))}
+          <!-- Profil Kartı -->
+          <section class="card-surface rounded-2xl p-4 flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--inv-bg); color: var(--inv-text);">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
             </div>
-            <p class="text-xs" style="color: var(--text-secondary);">Güzel söz sadakadır.</p>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold">Topluluk Üyesi</p>
+              <p class="text-xs mt-0.5" style="color: var(--text-muted);">${myWords} kelime katkısı · ${myComments} yorum</p>
+            </div>
           </section>
 
-          <!-- Tema ve Hareke -->
+          <h2 class="text-xs font-semibold uppercase tracking-wider px-1 pt-1" style="color: var(--text-muted);">Ayarlar</h2>
+
+          <!-- Gündüz / Gece Modu ve Hareke -->
           <section class="card-surface rounded-2xl divide-y hairline">
             <div class="p-4 flex items-center justify-between gap-3">
               <div>
-                <p class="text-sm font-medium">Koyu Tema</p>
-                <p class="text-xs" style="color: var(--text-muted);">Minimalist siyah-beyaz gece görünümü</p>
+                <p class="text-sm font-medium">Gece Modu (Koyu Tema)</p>
+                <p class="text-xs" style="color: var(--text-muted);">${state.settings.theme === 'dark' ? 'Gece modu aktif' : 'Gündüz modu aktif'}</p>
               </div>
-              <button id="themeSwitch" class="switch-track shrink-0" data-on="${state.settings.theme === 'dark'}" aria-label="Koyu tema aç/kapat">
+              <button id="themeSwitch" class="switch-track shrink-0" data-on="${state.settings.theme === 'dark'}" aria-label="Gündüz ve gece modunu değiştir">
                 <span class="switch-thumb"></span>
               </button>
             </div>
@@ -1695,6 +1677,15 @@
                 <span class="switch-thumb"></span>
               </button>
             </div>
+          </section>
+
+          <!-- Canlı Önizleme -->
+          <section class="card-surface rounded-2xl p-5 space-y-2 text-center">
+            <p class="text-xs font-medium" style="color: var(--text-muted);">Canlı Yazı Önizlemesi</p>
+            <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">
+              ${escapeHtml(displayArabic('اَلْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ'))}
+            </div>
+            <p class="text-xs" style="color: var(--text-secondary);">Güzel söz sadakadır.</p>
           </section>
 
           <!-- Lehçe Paketleri -->
@@ -1837,32 +1828,37 @@
       }
     }
 
-    /* Üst çubuk ve alt menü olayları */
-    document.getElementById('backBtn').addEventListener('click', () => {
+    /* Üst satır gezinme olayları */
+    function goHome() {
       state.selectedWordId = null;
+      state.tab = 'search';
       render();
-    });
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
 
-    document.getElementById('quickHarekeBtn').addEventListener('click', () => {
-      state.settings.showHareke = !state.settings.showHareke;
-      saveSettings();
-      render();
-      showToast(state.settings.showHareke ? 'Harekeler gösteriliyor' : 'Harekeler gizlendi');
-    });
-
-    document.getElementById('quickThemeBtn').addEventListener('click', () => {
-      state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
-      saveSettings();
-      render();
-    });
-
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+    document.getElementById('backBtn').addEventListener('click', () => {
+      if (state.selectedWordId) {
         state.selectedWordId = null;
-        state.tab = btn.dataset.tab;
         render();
-        window.scrollTo({ top: 0, behavior: 'instant' });
-      });
+      } else {
+        goHome();
+      }
+    });
+
+    document.getElementById('headerHomeBtn').addEventListener('click', goHome);
+
+    document.getElementById('headerAddBtn').addEventListener('click', () => {
+      state.selectedWordId = null;
+      state.tab = state.tab === 'add' ? 'search' : 'add';
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    });
+
+    document.getElementById('headerProfileBtn').addEventListener('click', () => {
+      state.selectedWordId = null;
+      state.tab = state.tab === 'settings' ? 'search' : 'settings';
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
     });
 
     /* Kalıcı sabit arama kutusu olayları (yeniden çizimde odak kaybı olmaz) */

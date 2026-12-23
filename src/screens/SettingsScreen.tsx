@@ -52,12 +52,100 @@ export function SettingsScreen({
     'Fasih (Temel)',
     ...settings.downloadedDialects,
   ].join(', ');
+  const myWordsCount = entries.filter((e) =>
+    e.meanings.some((m) => m.author === 'Siz (Topluluk)'),
+  ).length;
+  const myCommentsCount = entries.reduce(
+    (sum, e) => sum + e.comments.filter((c) => c.author === 'Siz (Topluluk)').length,
+    0,
+  );
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: palette.bg }}
       contentContainerStyle={styles.content}
     >
+      {/* Profil Özet Kartı */}
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: palette.card,
+            borderColor: palette.border,
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+          },
+        ]}
+      >
+        <View
+          style={{
+            width: 44,
+            height: 44,
+            borderRadius: 999,
+            backgroundColor: palette.invertedBg,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Text style={{ color: palette.invertedText, fontWeight: '700', fontSize: 16 }}>
+            T
+          </Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.rowTitle, { color: palette.text }]}>Topluluk Üyesi</Text>
+          <Text style={{ fontSize: 12, color: palette.textMuted }}>
+            {myWordsCount} kelime katkısı · {myCommentsCount} yorum
+          </Text>
+        </View>
+      </View>
+
+      <Text
+        style={{
+          fontSize: 11,
+          fontWeight: '700',
+          color: palette.textMuted,
+          letterSpacing: 0.8,
+          textTransform: 'uppercase',
+          marginTop: 4,
+        }}
+      >
+        Ayarlar
+      </Text>
+
+      {/* Gündüz / Gece Modu & Hareke */}
+      <View
+        style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}
+      >
+        <View style={styles.switchRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.rowTitle, { color: palette.text }]}>
+              Gece Modu (Koyu Tema)
+            </Text>
+            <Text style={{ fontSize: 12, color: palette.textMuted }}>
+              {settings.theme === 'dark' ? 'Gece modu aktif' : 'Gündüz modu aktif'}
+            </Text>
+          </View>
+          <Switch
+            value={settings.theme === 'dark'}
+            onValueChange={(v) => onUpdateSettings({ theme: v ? 'dark' : 'light' })}
+          />
+        </View>
+        <View style={[styles.divider, { backgroundColor: palette.border }]} />
+        <View style={styles.switchRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.rowTitle, { color: palette.text }]}>Hareke Gösterimi</Text>
+            <Text style={{ fontSize: 12, color: palette.textMuted }}>
+              Kapalıyken tüm kelimeler harekesiz görünür
+            </Text>
+          </View>
+          <Switch
+            value={settings.showHareke}
+            onValueChange={(v) => onUpdateSettings({ showHareke: v })}
+          />
+        </View>
+      </View>
+
       {/* Canlı Önizleme */}
       <View
         style={[
@@ -83,37 +171,6 @@ export function SettingsScreen({
         <Text style={{ fontSize: 12, color: palette.textSecondary }}>
           Güzel söz sadakadır.
         </Text>
-      </View>
-
-      {/* Tema & Hareke */}
-      <View
-        style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}
-      >
-        <View style={styles.switchRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.rowTitle, { color: palette.text }]}>Koyu Tema</Text>
-            <Text style={{ fontSize: 12, color: palette.textMuted }}>
-              Minimalist siyah-beyaz gece görünümü
-            </Text>
-          </View>
-          <Switch
-            value={settings.theme === 'dark'}
-            onValueChange={(v) => onUpdateSettings({ theme: v ? 'dark' : 'light' })}
-          />
-        </View>
-        <View style={[styles.divider, { backgroundColor: palette.border }]} />
-        <View style={styles.switchRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.rowTitle, { color: palette.text }]}>Hareke Gösterimi</Text>
-            <Text style={{ fontSize: 12, color: palette.textMuted }}>
-              Kapalıyken tüm kelimeler harekesiz görünür
-            </Text>
-          </View>
-          <Switch
-            value={settings.showHareke}
-            onValueChange={(v) => onUpdateSettings({ showHareke: v })}
-          />
-        </View>
       </View>
 
       {/* Lehçe Paketleri */}

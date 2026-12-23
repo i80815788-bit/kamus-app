@@ -50,10 +50,6 @@ export default function App() {
 
   const palette = PALETTES[settings.theme];
   const selectedEntry = entries.find((e) => e.id === selectedWordId) ?? null;
-  const availableEntriesCount = entries.filter(
-    (e) =>
-      e.dialect === 'Fasih' || settings.downloadedDialects.includes(e.dialect),
-  ).length;
 
   const commitEntries = (next: WordEntry[]) => {
     setEntries(next);
@@ -236,7 +232,7 @@ export default function App() {
     <SafeAreaView style={[styles.root, { backgroundColor: palette.bg }]}>
       <StatusBar style={settings.theme === 'dark' ? 'light' : 'dark'} />
 
-      {/* Üst Başlık */}
+      {/* Sadeleştirilmiş Tek Satırlı Üst Başlık */}
       <View
         style={[
           styles.header,
@@ -244,55 +240,102 @@ export default function App() {
         ]}
       >
         <View style={styles.headerLeft}>
-          {selectedEntry && (
+          {(selectedEntry || tab !== 'search') && (
             <TouchableOpacity
-              onPress={() => setSelectedWordId(null)}
+              onPress={() => {
+                if (selectedEntry) {
+                  setSelectedWordId(null);
+                } else {
+                  setTab('search');
+                }
+              }}
               style={[styles.iconBtn, { borderColor: palette.border }]}
+              accessibilityLabel="Geri dön"
             >
               <Text style={{ color: palette.text, fontSize: 16 }}>‹</Text>
             </TouchableOpacity>
           )}
-          <View>
+          <TouchableOpacity
+            onPress={() => {
+              setSelectedWordId(null);
+              setTab('search');
+            }}
+          >
             <Text style={{ fontSize: 18, fontWeight: '700', color: palette.text }}>
               {selectedEntry
                 ? selectedEntry.translit
-                : tab === 'search'
-                  ? 'Kâmûs'
-                  : tab === 'add'
-                    ? 'Katkı Yap'
-                    : 'Ayarlar'}
+                : tab === 'add'
+                  ? 'Katkı Yap'
+                  : tab === 'settings'
+                    ? 'Profil'
+                    : 'Kâmûs'}
             </Text>
-            <Text style={{ fontSize: 11, color: palette.textMuted }}>
-              {selectedEntry
-                ? `${selectedEntry.dialect} · ${selectedEntry.pos}`
-                : tab === 'search'
-                  ? settings.downloadedDialects.length > 0
-                    ? `${availableEntriesCount} kayıt · Fasih + ${settings.downloadedDialects.length} lehçe`
-                    : `${availableEntriesCount} kayıt · Fasih (Temel)`
-                  : tab === 'add'
-                    ? 'Yeni kelime ekle'
-                    : 'Görünüm ve yazı tipi'}
-            </Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.headerRight}>
           <TouchableOpacity
-            onPress={() => updateSettings({ showHareke: !settings.showHareke })}
-            style={[styles.harekeBtn, { borderColor: palette.border }]}
+            onPress={() => {
+              setSelectedWordId(null);
+              setTab(tab === 'add' ? 'search' : 'add');
+            }}
+            style={[
+              styles.addBtn,
+              {
+                backgroundColor:
+                  !selectedEntry && tab === 'add'
+                    ? palette.invertedBg
+                    : 'transparent',
+                borderColor:
+                  !selectedEntry && tab === 'add'
+                    ? palette.invertedBg
+                    : palette.border,
+              },
+            ]}
           >
-            <Text style={{ fontSize: 11, fontWeight: '600', color: palette.text }}>
-              {settings.showHareke ? 'Hareke: Açık' : 'Hareke: Kapalı'}
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: '600',
+                color:
+                  !selectedEntry && tab === 'add'
+                    ? palette.invertedText
+                    : palette.text,
+              }}
+            >
+              + Katkı Yap
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() =>
-              updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
-            }
-            style={[styles.iconBtn, { borderColor: palette.border }]}
+            onPress={() => {
+              setSelectedWordId(null);
+              setTab(tab === 'settings' ? 'search' : 'settings');
+            }}
+            style={[
+              styles.iconBtn,
+              {
+                backgroundColor:
+                  !selectedEntry && tab === 'settings'
+                    ? palette.invertedBg
+                    : 'transparent',
+                borderColor:
+                  !selectedEntry && tab === 'settings'
+                    ? palette.invertedBg
+                    : palette.border,
+              },
+            ]}
+            accessibilityLabel="Profil ve Ayarlar"
           >
-            <Text style={{ color: palette.text, fontSize: 14 }}>
-              {settings.theme === 'dark' ? '☀' : '☾'}
+            <Text
+              style={{
+                color:
+                  !selectedEntry && tab === 'settings'
+                    ? palette.invertedText
+                    : palette.text,
+                fontSize: 14,
+              }}
+            >
+              ●
             </Text>
           </TouchableOpacity>
         </View>
@@ -345,47 +388,6 @@ export default function App() {
         onToggleOptionalDialect={handleToggleOptionalDialect}
         onToggleFasihPill={handleToggleFasihPill}
       />
-
-      {/* Alt Gezinme Çubuğu */}
-      <View
-        style={[
-          styles.tabBar,
-          { backgroundColor: palette.bg, borderTopColor: palette.border },
-        ]}
-      >
-        {(
-          [
-            ['search', 'Sözlük'],
-            ['add', 'Katkı Yap'],
-            ['settings', 'Ayarlar'],
-          ] as [Tab, string][]
-        ).map(([key, label]) => {
-          const active = !selectedEntry && tab === key;
-          return (
-            <TouchableOpacity
-              key={key}
-              onPress={() => {
-                setSelectedWordId(null);
-                setTab(key);
-              }}
-              style={[
-                styles.tabBtn,
-                active && { backgroundColor: palette.surface },
-              ]}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: active ? '700' : '500',
-                  color: active ? palette.text : palette.textMuted,
-                }}
-              >
-                {label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
     </SafeAreaView>
   );
 }
@@ -394,15 +396,15 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: {
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconBtn: {
     width: 34,
     height: 34,
@@ -411,24 +413,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  harekeBtn: {
+  addBtn: {
     height: 32,
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     justifyContent: 'center',
-  },
-  tabBar: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 6,
-  },
-  tabBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 12,
-    alignItems: 'center',
   },
 });

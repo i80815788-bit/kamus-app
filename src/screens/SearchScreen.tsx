@@ -285,6 +285,8 @@ export function SearchScreen({
             (a, b) => Number(b.verified) - Number(a.verified) || b.votes - a.votes,
           )[0];
           const verified = item.meanings.some((m) => m.verified);
+          const plainAr = formatArabicDisplay(item.arabic, false).trim();
+          const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
           return (
             <TouchableOpacity
               onPress={() => onSelectWord(item.id)}
@@ -294,8 +296,8 @@ export function SearchScreen({
                 { backgroundColor: palette.card, borderColor: palette.border },
               ]}
             >
-              <View style={styles.cardTop}>
-                <View style={styles.cardInfo}>
+              {isLongPhrase ? (
+                <View style={{ gap: 6 }}>
                   <View style={styles.tagRow}>
                     <View style={[styles.badge, { backgroundColor: palette.badgeBg }]}>
                       <Text style={{ fontSize: 11, fontWeight: '600', color: palette.badgeText }}>
@@ -313,35 +315,76 @@ export function SearchScreen({
                   </View>
                   <Text
                     style={{
-                      fontSize: 14,
-                      fontWeight: '600',
+                      fontSize: Math.max(22, size.wordSize - 2),
+                      lineHeight: Math.max(22, size.wordSize - 2) * arFont.lineHeightMultiplier,
+                      fontFamily: arFont.fontFamily,
+                      fontWeight: arFont.fontWeight,
                       color: palette.text,
-                      marginTop: 6,
+                      writingDirection: 'rtl',
+                      textAlign: 'right',
                     }}
                   >
+                    {formatArabicDisplay(item.arabic, settings.showHareke)}
+                  </Text>
+                  <Text style={{ fontSize: 14, fontWeight: '600', color: palette.text }}>
                     {topMeaning?.text ?? 'Anlam bekleniyor'}
                   </Text>
-                  <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 3 }}>
+                  <Text style={{ fontSize: 12, color: palette.textMuted }}>
                     {item.translit}
                     {item.root && item.root !== '—' ? ` · Kök: ${item.root}` : ''}
                   </Text>
                 </View>
+              ) : (
+                <View style={styles.cardTop}>
+                  <View style={styles.cardInfo}>
+                    <View style={styles.tagRow}>
+                      <View style={[styles.badge, { backgroundColor: palette.badgeBg }]}>
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: palette.badgeText }}>
+                          {item.dialect}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 11, color: palette.textMuted }}>
+                        {item.pos}
+                      </Text>
+                      {verified && (
+                        <Text style={{ fontSize: 11, fontWeight: '600', color: palette.text }}>
+                          ✓ Doğrulandı
+                        </Text>
+                      )}
+                    </View>
+                    <Text
+                      style={{
+                        fontSize: 14,
+                        fontWeight: '600',
+                        color: palette.text,
+                        marginTop: 6,
+                      }}
+                    >
+                      {topMeaning?.text ?? 'Anlam bekleniyor'}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 3 }}>
+                      {item.translit}
+                      {item.root && item.root !== '—' ? ` · Kök: ${item.root}` : ''}
+                    </Text>
+                  </View>
 
-                <Text
-                  style={{
-                    fontSize: size.wordSize,
-                    lineHeight: size.wordSize * arFont.lineHeightMultiplier,
-                    fontFamily: arFont.fontFamily,
-                    fontWeight: arFont.fontWeight,
-                    color: palette.text,
-                    writingDirection: 'rtl',
-                    textAlign: 'right',
-                    paddingLeft: 12,
-                  }}
-                >
-                  {formatArabicDisplay(item.arabic, settings.showHareke)}
-                </Text>
-              </View>
+                  <Text
+                    style={{
+                      fontSize: size.wordSize,
+                      lineHeight: size.wordSize * arFont.lineHeightMultiplier,
+                      fontFamily: arFont.fontFamily,
+                      fontWeight: arFont.fontWeight,
+                      color: palette.text,
+                      writingDirection: 'rtl',
+                      textAlign: 'right',
+                      paddingLeft: 12,
+                      maxWidth: '46%',
+                    }}
+                  >
+                    {formatArabicDisplay(item.arabic, settings.showHareke)}
+                  </Text>
+                </View>
+              )}
 
               <View style={[styles.cardFooter, { borderTopColor: palette.border }]}>
                 <Text style={{ fontSize: 11, color: palette.textMuted }}>
@@ -374,7 +417,7 @@ export function SearchScreen({
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Arapça, okunuş veya Türkçe kelime yaz..."
+            placeholder="Arapça, okunuş veya Türkçe ara..."
             placeholderTextColor={palette.textMuted}
             style={[styles.searchInput, { color: palette.text }]}
           />
