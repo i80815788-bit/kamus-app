@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS entries (
   arabic_plain TEXT NOT NULL,
   translit TEXT NOT NULL DEFAULT '',
   root TEXT NOT NULL DEFAULT '—',
-  pos TEXT NOT NULL CHECK (pos IN ('İsim', 'Fiil', 'Harf')),
+  pos TEXT NOT NULL CHECK (pos IN ('İsim', 'Fiil', 'Harf', 'Bilmiyorum')),
   dialect TEXT NOT NULL CHECK (dialect IN ('Fasih', 'Mısır', 'Şam', 'Körfez', 'Mağrip')),
   primary_meaning TEXT NOT NULL,
   votes INTEGER NOT NULL DEFAULT 0,

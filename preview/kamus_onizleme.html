@@ -396,6 +396,11 @@
           </div>
         </div>
       </div>
+
+      <!-- Katkı Yap Ekranında Alta Sabit Sözlüğe Ekle Butonu -->
+      <div id="addBottomDock" class="hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 border-t hairline px-4 pt-2.5 pb-5" style="background-color: var(--bg);">
+        <button id="addSubmitFixedBtn" type="button" class="btn-primary w-full py-3.5 rounded-2xl text-sm font-semibold">Sözlüğe Ekle</button>
+      </div>
     </div>
 
     <!-- Bildirim (Toast) -->
@@ -415,7 +420,7 @@
       { id: 'Körfez', desc: 'Körfez ülkeleri ve Irak', core: false },
       { id: 'Mağrip', desc: 'Fas, Cezayir ve Tunus', core: false }
     ];
-    const POS_LIST = ['İsim', 'Fiil', 'Harf'];
+    const POS_LIST = ['İsim', 'Fiil', 'Harf', 'Bilmiyorum'];
     const CONTEXTS = ['Günlük', 'Resmi', 'Sokak', 'Akademik', 'Ticari'];
 
     const FONT_OPTIONS = [
@@ -1283,9 +1288,11 @@
       profileBtn.classList.toggle('btn-ghost', !profileActive);
 
       const bottomDock = document.getElementById('bottomDock');
+      const addBottomDock = document.getElementById('addBottomDock');
       const mainContent = document.getElementById('mainContent');
       if (isHome) {
         bottomDock.classList.remove('hidden');
+        if (addBottomDock) addBottomDock.classList.add('hidden');
         mainContent.classList.add('pb-28');
         mainContent.classList.remove('pb-10');
         const searchInput = document.getElementById('searchInput');
@@ -1297,9 +1304,16 @@
           clearBtn.classList.toggle('hidden', !state.searchQuery);
           clearBtn.classList.toggle('flex', Boolean(state.searchQuery));
         }
+      } else if (addActive) {
+        if (typeof closeAttachMenu === 'function') closeAttachMenu();
+        bottomDock.classList.add('hidden');
+        if (addBottomDock) addBottomDock.classList.remove('hidden');
+        mainContent.classList.add('pb-28');
+        mainContent.classList.remove('pb-10');
       } else {
         if (typeof closeAttachMenu === 'function') closeAttachMenu();
         bottomDock.classList.add('hidden');
+        if (addBottomDock) addBottomDock.classList.add('hidden');
         mainContent.classList.remove('pb-28');
         mainContent.classList.add('pb-10');
       }
@@ -2089,26 +2103,90 @@
       });
     }
 
+    function submitNewWord() {
+      const fArabic = document.getElementById('fArabic');
+      if (!fArabic) return;
+      const arabic = fArabic.value.trim();
+      const translit = document.getElementById('fTranslit').value.trim();
+      const root = document.getElementById('fRoot').value.trim() || '—';
+      const dialect = document.getElementById('fDialect').value;
+      const pos = document.getElementById('fPos').value;
+      const meaning = document.getElementById('fMeaning').value.trim();
+      const note = document.getElementById('fNote').value.trim();
+      const exAr = document.getElementById('fExArabic').value.trim();
+      const exTr = document.getElementById('fExTurkish').value.trim();
+      const exCtx = document.getElementById('fExContext').value;
+
+      const newEntry = {
+        id: uid('w'),
+        arabic: arabic || '—',
+        translit,
+        root,
+        pos,
+        dialect,
+        createdAt: new Date().toISOString().slice(0, 10),
+        meanings: [
+          {
+            id: uid('m'),
+            text: meaning || '—',
+            note,
+            author: 'Siz (Topluluk)',
+            votes: 1,
+            userVote: 1,
+            verified: false,
+            createdAt: 'Bugün'
+          }
+        ],
+        examples: (exAr || exTr) ? [
+          {
+            id: uid('e'),
+            arabic: exAr || '—',
+            turkish: exTr || '—',
+            context: exCtx,
+            author: 'Siz (Topluluk)',
+            votes: 1,
+            userVote: 1
+          }
+        ] : [],
+        comments: []
+      };
+
+      state.entries.unshift(newEntry);
+      if (dialect !== 'Fasih' && !state.settings.downloadedDialects.includes(dialect)) {
+        state.settings.downloadedDialects.push(dialect);
+        saveSettings();
+      }
+      saveEntries();
+      state.selectedWordId = newEntry.id;
+      state.tab = 'search';
+      showToast('Kelime sözlüğe eklendi');
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
     function renderAddTab() {
       const main = document.getElementById('mainContent');
       main.innerHTML = `
-        <form id="newWordForm" class="space-y-4 fade-in">
-          <div class="subtle-surface rounded-2xl p-3.5 text-xs leading-relaxed" style="color: var(--text-secondary);">
-            Eklediğiniz kelimeler cihazınıza hemen kaydedilir ve çevrimdışı olarak aranabilir. Topluluk üyeleri anlamları oylayıp örnek cümle ekleyebilir.
-          </div>
-
+        <form id="newWordForm" novalidate class="space-y-4 fade-in">
           <div class="space-y-3 card-surface rounded-2xl p-4">
             <h2 class="text-sm font-semibold">Kelime Bilgileri</h2>
 
             <div class="space-y-1">
-              <label class="text-xs font-medium" style="color: var(--text-secondary);">Arapça Kelime (harekeli veya harekesiz) *</label>
-              <input id="fArabic" required placeholder="Örn: مَرْحَبًا" class="input-field ar-text ${arFontClass()} w-full rounded-xl px-3.5 py-2.5 text-right text-lg" />
+              <label class="text-xs font-medium" style="color: var(--text-secondary);">Kelime Türü</label>
+              <select id="fPos" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+                ${POS_LIST.map(p => `<option value="${p}">${p}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="space-y-1">
+              <label class="text-xs font-medium" style="color: var(--text-secondary);">Arapça Kelime (harekeli veya harekesiz)</label>
+              <input id="fArabic" placeholder="Örn: مَرْحَبًا" class="input-field ar-text ${arFontClass()} w-full rounded-xl px-3.5 py-2.5 text-right text-lg" />
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
               <div class="space-y-1">
-                <label class="text-xs font-medium" style="color: var(--text-secondary);">Okunuş (Latin) *</label>
-                <input id="fTranslit" required placeholder="Örn: merhaben" class="input-field w-full rounded-xl px-3 py-2 text-xs" />
+                <label class="text-xs font-medium" style="color: var(--text-secondary);">Okunuş (Latin)</label>
+                <input id="fTranslit" placeholder="Örn: merhaben" class="input-field w-full rounded-xl px-3 py-2 text-xs" />
               </div>
               <div class="space-y-1">
                 <label class="text-xs font-medium" style="color: var(--text-secondary);">Kök (Cezir)</label>
@@ -2116,105 +2194,45 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2.5">
-              <div class="space-y-1">
-                <label class="text-xs font-medium" style="color: var(--text-secondary);">Lehçe / Kapsam</label>
-                <select id="fDialect" class="input-field w-full rounded-xl px-3 py-2 text-xs">
-                  ${DIALECTS.filter(d => d !== 'Tümü').map(d => `<option value="${d}">${d}</option>`).join('')}
-                </select>
-              </div>
-              <div class="space-y-1">
-                <label class="text-xs font-medium" style="color: var(--text-secondary);">Kelime Türü</label>
-                <select id="fPos" class="input-field w-full rounded-xl px-3 py-2 text-xs">
-                  ${POS_LIST.map(p => `<option value="${p}">${p}</option>`).join('')}
-                </select>
-              </div>
+            <div class="space-y-1">
+              <label class="text-xs font-medium" style="color: var(--text-secondary);">Lehçe / Kapsam</label>
+              <select id="fDialect" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+                ${DIALECTS.filter(d => d !== 'Tümü').map(d => `<option value="${d}">${d}</option>`).join('')}
+              </select>
             </div>
 
             <div class="space-y-1">
-              <label class="text-xs font-medium" style="color: var(--text-secondary);">Türkçe Anlam *</label>
-              <input id="fMeaning" required placeholder="Örn: Merhaba, hoş geldiniz" class="input-field w-full rounded-xl px-3 py-2.5 text-xs" />
+              <label class="text-xs font-medium" style="color: var(--text-secondary);">Türkçe Anlam</label>
+              <input id="fMeaning" placeholder="Örn: Merhaba, hoş geldiniz" class="input-field w-full rounded-xl px-3 py-2.5 text-xs" />
             </div>
 
             <div class="space-y-1">
               <label class="text-xs font-medium" style="color: var(--text-secondary);">Kullanım Notu (isteğe bağlı)</label>
               <textarea id="fNote" rows="2" placeholder="Çoğul hali, bölge farkı veya nezaket düzeyi..." class="input-field w-full rounded-xl px-3 py-2 text-xs resize-none"></textarea>
             </div>
-          </div>
 
-          <div class="space-y-3 card-surface rounded-2xl p-4">
-            <h2 class="text-sm font-semibold">İlk Örnek Cümle (isteğe bağlı)</h2>
-            <input id="fExArabic" placeholder="Arapça örnek cümle..." class="input-field ar-text ${arFontClass()} w-full rounded-xl px-3.5 py-2.5 text-right text-base" />
-            <input id="fExTurkish" placeholder="Türkçe çevirisi..." class="input-field w-full rounded-xl px-3 py-2 text-xs" />
-            <select id="fExContext" class="input-field w-full rounded-xl px-3 py-2 text-xs">
-              ${CONTEXTS.map(c => `<option value="${c}">Bağlam: ${c}</option>`).join('')}
-            </select>
+            <div class="pt-3 mt-1 border-t hairline space-y-2.5">
+              <h3 class="text-xs font-semibold">İlk Örnek Cümle (isteğe bağlı)</h3>
+              <input id="fExArabic" placeholder="Arapça örnek cümle..." class="input-field ar-text ${arFontClass()} w-full rounded-xl px-3.5 py-2.5 text-right text-base" />
+              <input id="fExTurkish" placeholder="Türkçe çevirisi..." class="input-field w-full rounded-xl px-3 py-2 text-xs" />
+              <select id="fExContext" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+                ${CONTEXTS.map(c => `<option value="${c}">Bağlam: ${c}</option>`).join('')}
+              </select>
+            </div>
           </div>
-
-          <button type="submit" class="btn-primary w-full py-3.5 rounded-2xl text-sm font-semibold">Sözlüğe Ekle</button>
         </form>
       `;
 
       document.getElementById('newWordForm').addEventListener('submit', (e) => {
         e.preventDefault();
-        const arabic = document.getElementById('fArabic').value.trim();
-        const translit = document.getElementById('fTranslit').value.trim();
-        const root = document.getElementById('fRoot').value.trim() || '—';
-        const dialect = document.getElementById('fDialect').value;
-        const pos = document.getElementById('fPos').value;
-        const meaning = document.getElementById('fMeaning').value.trim();
-        const note = document.getElementById('fNote').value.trim();
-        const exAr = document.getElementById('fExArabic').value.trim();
-        const exTr = document.getElementById('fExTurkish').value.trim();
-        const exCtx = document.getElementById('fExContext').value;
+        submitNewWord();
+      });
+    }
 
-        if (!arabic || !translit || !meaning) return;
-
-        const newEntry = {
-          id: uid('w'),
-          arabic,
-          translit,
-          root,
-          pos,
-          dialect,
-          createdAt: new Date().toISOString().slice(0, 10),
-          meanings: [
-            {
-              id: uid('m'),
-              text: meaning,
-              note,
-              author: 'Siz (Topluluk)',
-              votes: 1,
-              userVote: 1,
-              verified: false,
-              createdAt: 'Bugün'
-            }
-          ],
-          examples: (exAr && exTr) ? [
-            {
-              id: uid('e'),
-              arabic: exAr,
-              turkish: exTr,
-              context: exCtx,
-              author: 'Siz (Topluluk)',
-              votes: 1,
-              userVote: 1
-            }
-          ] : [],
-          comments: []
-        };
-
-        state.entries.unshift(newEntry);
-        if (dialect !== 'Fasih' && !state.settings.downloadedDialects.includes(dialect)) {
-          state.settings.downloadedDialects.push(dialect);
-          saveSettings();
-        }
-        saveEntries();
-        state.selectedWordId = newEntry.id;
-        state.tab = 'search';
-        showToast('Kelime sözlüğe eklendi');
-        render();
-        window.scrollTo({ top: 0, behavior: 'instant' });
+    const addSubmitFixedBtn = document.getElementById('addSubmitFixedBtn');
+    if (addSubmitFixedBtn) {
+      addSubmitFixedBtn.addEventListener('click', () => {
+        submitNewWord();
       });
     }
 

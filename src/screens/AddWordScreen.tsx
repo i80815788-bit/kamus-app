@@ -35,16 +35,19 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
   const [exTurkish, setExTurkish] = useState('');
   const [exContext, setExContext] = useState<UsageContext>('Günlük');
 
-  const canSubmit = arabic.trim().length > 0 && translit.trim().length > 0 && meaning.trim().length > 0;
-
   const handleSubmit = () => {
-    if (!canSubmit) return;
     const now = new Date().toISOString().slice(0, 10);
     const id = `w_${Date.now()}`;
+    const trimmedArabic = arabic.trim();
+    const trimmedTranslit = translit.trim();
+    const trimmedMeaning = meaning.trim();
+    const trimmedExArabic = exArabic.trim();
+    const trimmedExTurkish = exTurkish.trim();
+
     onCreateWord({
       id,
-      arabic: arabic.trim(),
-      translit: translit.trim(),
+      arabic: trimmedArabic || '—',
+      translit: trimmedTranslit,
       root: root.trim() || '—',
       dialect,
       pos,
@@ -52,7 +55,7 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
       meanings: [
         {
           id: `m_${Date.now()}`,
-          text: meaning.trim(),
+          text: trimmedMeaning || '—',
           note: note.trim() || undefined,
           author: 'Siz (Topluluk)',
           votes: 1,
@@ -62,12 +65,12 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
         },
       ],
       examples:
-        exArabic.trim() && exTurkish.trim()
+        trimmedExArabic || trimmedExTurkish
           ? [
               {
                 id: `e_${Date.now()}`,
-                arabic: exArabic.trim(),
-                turkish: exTurkish.trim(),
+                arabic: trimmedExArabic || '—',
+                turkish: trimmedExTurkish || '—',
                 context: exContext,
                 author: 'Siz (Topluluk)',
                 votes: 1,
@@ -87,242 +90,241 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
   };
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={styles.content}
-    >
+    <View style={{ flex: 1, backgroundColor: palette.bg }}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: palette.bg }}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View
+          style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}
+        >
+          <Text style={[styles.cardTitle, { color: palette.text }]}>Kelime Bilgileri</Text>
+
+          <Text style={[styles.label, { color: palette.textSecondary }]}>Kelime Türü</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {POS_LIST.map((p) => (
+              <TouchableOpacity
+                key={p}
+                onPress={() => setPos(p)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: pos === p ? palette.invertedBg : 'transparent',
+                    borderColor: pos === p ? palette.invertedBg : palette.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: pos === p ? palette.invertedText : palette.textSecondary,
+                  }}
+                >
+                  {p}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <Text style={[styles.label, { color: palette.textSecondary }]}>
+            Arapça Kelime (harekeli veya harekesiz)
+          </Text>
+          <TextInput
+            value={arabic}
+            onChangeText={setArabic}
+            placeholder="Örn: مَرْحَبًا"
+            placeholderTextColor={palette.textMuted}
+            style={[
+              styles.input,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                color: palette.text,
+                textAlign: 'right',
+                fontSize: 18,
+              },
+            ]}
+          />
+
+          <Text style={[styles.label, { color: palette.textSecondary }]}>
+            Okunuş (Latin)
+          </Text>
+          <TextInput
+            value={translit}
+            onChangeText={setTranslit}
+            placeholder="Örn: merhaben"
+            placeholderTextColor={palette.textMuted}
+            style={[
+              styles.input,
+              { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
+            ]}
+          />
+
+          <Text style={[styles.label, { color: palette.textSecondary }]}>
+            Kök (Cezir)
+          </Text>
+          <TextInput
+            value={root}
+            onChangeText={setRoot}
+            placeholder="Örn: ر-ح-ب"
+            placeholderTextColor={palette.textMuted}
+            style={[
+              styles.input,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                color: palette.text,
+                textAlign: 'right',
+              },
+            ]}
+          />
+
+          <Text style={[styles.label, { color: palette.textSecondary }]}>Lehçe / Kapsam</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {DIALECTS.map((d) => (
+              <TouchableOpacity
+                key={d}
+                onPress={() => setDialect(d)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: dialect === d ? palette.invertedBg : 'transparent',
+                    borderColor: dialect === d ? palette.invertedBg : palette.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: dialect === d ? palette.invertedText : palette.textSecondary,
+                  }}
+                >
+                  {d}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <Text style={[styles.label, { color: palette.textSecondary }]}>Türkçe Anlam</Text>
+          <TextInput
+            value={meaning}
+            onChangeText={setMeaning}
+            placeholder="Örn: Merhaba, hoş geldiniz"
+            placeholderTextColor={palette.textMuted}
+            style={[
+              styles.input,
+              { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
+            ]}
+          />
+
+          <Text style={[styles.label, { color: palette.textSecondary }]}>
+            Kullanım Notu (isteğe bağlı)
+          </Text>
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            placeholder="Çoğul hali, bölge farkı vb."
+            placeholderTextColor={palette.textMuted}
+            multiline
+            style={[
+              styles.input,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                color: palette.text,
+                minHeight: 64,
+              },
+            ]}
+          />
+
+          <View style={[styles.dividerSection, { borderTopColor: palette.border }]}>
+            <Text style={[styles.subSectionTitle, { color: palette.text }]}>
+              İlk Örnek Cümle (isteğe bağlı)
+            </Text>
+            <TextInput
+              value={exArabic}
+              onChangeText={setExArabic}
+              placeholder="Arapça örnek cümle..."
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: palette.surface,
+                  borderColor: palette.border,
+                  color: palette.text,
+                  textAlign: 'right',
+                },
+              ]}
+            />
+            <TextInput
+              value={exTurkish}
+              onChangeText={setExTurkish}
+              placeholder="Türkçe çevirisi..."
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
+              ]}
+            />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {CONTEXT_LIST.map((c) => (
+                <TouchableOpacity
+                  key={c}
+                  onPress={() => setExContext(c)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: exContext === c ? palette.invertedBg : 'transparent',
+                      borderColor: exContext === c ? palette.invertedBg : palette.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: exContext === c ? palette.invertedText : palette.textSecondary,
+                    }}
+                  >
+                    {c}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </ScrollView>
+
       <View
         style={[
-          styles.infoBox,
-          { backgroundColor: palette.surface, borderColor: palette.border },
+          styles.fixedFooter,
+          { backgroundColor: palette.bg, borderTopColor: palette.border },
         ]}
       >
-        <Text style={{ fontSize: 12, color: palette.textSecondary, lineHeight: 18 }}>
-          Eklediğiniz kelimeler cihazınızda hemen çevrimdışı kaydedilir ve aranabilir hale gelir.
-        </Text>
+        <TouchableOpacity
+          onPress={handleSubmit}
+          style={[styles.submitBtn, { backgroundColor: palette.invertedBg }]}
+        >
+          <Text style={{ color: palette.invertedText, fontSize: 14, fontWeight: '700' }}>
+            Sözlüğe Ekle
+          </Text>
+        </TouchableOpacity>
       </View>
-
-      <View
-        style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}
-      >
-        <Text style={[styles.cardTitle, { color: palette.text }]}>Kelime Bilgileri</Text>
-
-        <Text style={[styles.label, { color: palette.textSecondary }]}>
-          Arapça Kelime (harekeli veya harekesiz) *
-        </Text>
-        <TextInput
-          value={arabic}
-          onChangeText={setArabic}
-          placeholder="Örn: مَرْحَبًا"
-          placeholderTextColor={palette.textMuted}
-          style={[
-            styles.input,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-              color: palette.text,
-              textAlign: 'right',
-              fontSize: 18,
-            },
-          ]}
-        />
-
-        <Text style={[styles.label, { color: palette.textSecondary }]}>
-          Okunuş (Latin) *
-        </Text>
-        <TextInput
-          value={translit}
-          onChangeText={setTranslit}
-          placeholder="Örn: merhaben"
-          placeholderTextColor={palette.textMuted}
-          style={[
-            styles.input,
-            { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
-          ]}
-        />
-
-        <Text style={[styles.label, { color: palette.textSecondary }]}>
-          Kök (Cezir)
-        </Text>
-        <TextInput
-          value={root}
-          onChangeText={setRoot}
-          placeholder="Örn: ر-ح-ب"
-          placeholderTextColor={palette.textMuted}
-          style={[
-            styles.input,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-              color: palette.text,
-              textAlign: 'right',
-            },
-          ]}
-        />
-
-        <Text style={[styles.label, { color: palette.textSecondary }]}>Lehçe</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {DIALECTS.map((d) => (
-            <TouchableOpacity
-              key={d}
-              onPress={() => setDialect(d)}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: dialect === d ? palette.invertedBg : 'transparent',
-                  borderColor: dialect === d ? palette.invertedBg : palette.border,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: dialect === d ? palette.invertedText : palette.textSecondary,
-                }}
-              >
-                {d}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <Text style={[styles.label, { color: palette.textSecondary }]}>Kelime Türü</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {POS_LIST.map((p) => (
-            <TouchableOpacity
-              key={p}
-              onPress={() => setPos(p)}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: pos === p ? palette.invertedBg : 'transparent',
-                  borderColor: pos === p ? palette.invertedBg : palette.border,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: pos === p ? palette.invertedText : palette.textSecondary,
-                }}
-              >
-                {p}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <Text style={[styles.label, { color: palette.textSecondary }]}>Türkçe Anlam *</Text>
-        <TextInput
-          value={meaning}
-          onChangeText={setMeaning}
-          placeholder="Örn: Merhaba, hoş geldiniz"
-          placeholderTextColor={palette.textMuted}
-          style={[
-            styles.input,
-            { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
-          ]}
-        />
-
-        <Text style={[styles.label, { color: palette.textSecondary }]}>
-          Kullanım Notu (isteğe bağlı)
-        </Text>
-        <TextInput
-          value={note}
-          onChangeText={setNote}
-          placeholder="Çoğul hali, bölge farkı vb."
-          placeholderTextColor={palette.textMuted}
-          multiline
-          style={[
-            styles.input,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-              color: palette.text,
-              minHeight: 64,
-            },
-          ]}
-        />
-      </View>
-
-      <View
-        style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}
-      >
-        <Text style={[styles.cardTitle, { color: palette.text }]}>
-          İlk Örnek Cümle (isteğe bağlı)
-        </Text>
-        <TextInput
-          value={exArabic}
-          onChangeText={setExArabic}
-          placeholder="Arapça örnek cümle..."
-          placeholderTextColor={palette.textMuted}
-          style={[
-            styles.input,
-            {
-              backgroundColor: palette.surface,
-              borderColor: palette.border,
-              color: palette.text,
-              textAlign: 'right',
-            },
-          ]}
-        />
-        <TextInput
-          value={exTurkish}
-          onChangeText={setExTurkish}
-          placeholder="Türkçe çevirisi..."
-          placeholderTextColor={palette.textMuted}
-          style={[
-            styles.input,
-            { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
-          ]}
-        />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {CONTEXT_LIST.map((c) => (
-            <TouchableOpacity
-              key={c}
-              onPress={() => setExContext(c)}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: exContext === c ? palette.invertedBg : 'transparent',
-                  borderColor: exContext === c ? palette.invertedBg : palette.border,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: exContext === c ? palette.invertedText : palette.textSecondary,
-                }}
-              >
-                {c}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-
-      <TouchableOpacity
-        disabled={!canSubmit}
-        onPress={handleSubmit}
-        style={[
-          styles.submitBtn,
-          { backgroundColor: palette.invertedBg, opacity: canSubmit ? 1 : 0.4 },
-        ]}
-      >
-        <Text style={{ color: palette.invertedText, fontSize: 14, fontWeight: '700' }}>
-          Sözlüğe Ekle
-        </Text>
-      </TouchableOpacity>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 14, paddingBottom: 36 },
-  infoBox: { borderWidth: 1, borderRadius: 16, padding: 12 },
+  content: { padding: 16, gap: 14, paddingBottom: 24 },
   card: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 8 },
   cardTitle: { fontSize: 14, fontWeight: '700', marginBottom: 4 },
+  subSectionTitle: { fontSize: 13, fontWeight: '700', marginBottom: 2 },
+  dividerSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    marginTop: 8,
+    paddingTop: 12,
+    gap: 8,
+  },
   label: { fontSize: 12, fontWeight: '500', marginTop: 4 },
   input: {
     borderWidth: 1,
@@ -332,5 +334,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  fixedFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 16,
+  },
   submitBtn: { borderRadius: 16, paddingVertical: 14, alignItems: 'center' },
 });
