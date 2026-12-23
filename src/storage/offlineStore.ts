@@ -7,6 +7,8 @@ const DELTA_KEY = '@kamus/delta_v2';
 const SETTINGS_KEY = '@kamus/settings_v1';
 
 interface EntryOverride {
+  arabic?: string;
+  verbForms?: WordEntry['verbForms'];
   meanings: WordEntry['meanings'];
   examples: WordEntry['examples'];
   comments: WordEntry['comments'];
@@ -21,6 +23,8 @@ const SEED_BY_ID = new Map(SEED_ENTRIES.map((e) => [e.id, e]));
 
 function sameEntryDynamic(a: WordEntry, b: WordEntry): boolean {
   return (
+    a.arabic === b.arabic &&
+    JSON.stringify(a.verbForms ?? null) === JSON.stringify(b.verbForms ?? null) &&
     JSON.stringify(a.meanings) === JSON.stringify(b.meanings) &&
     JSON.stringify(a.examples) === JSON.stringify(b.examples) &&
     JSON.stringify(a.comments) === JSON.stringify(b.comments)
@@ -41,6 +45,8 @@ function applyDelta(delta: OfflineDelta): WordEntry[] {
     if (!ov) return seed;
     return {
       ...seed,
+      arabic: ov.arabic ?? seed.arabic,
+      verbForms: ov.verbForms ?? seed.verbForms,
       meanings: ov.meanings ?? seed.meanings,
       examples: ov.examples ?? seed.examples,
       comments: ov.comments ?? seed.comments,
@@ -58,6 +64,8 @@ function buildDelta(entries: WordEntry[]): OfflineDelta {
       userEntries.push(normalizePos(entry));
     } else if (!sameEntryDynamic(entry, seed)) {
       overrides[entry.id] = {
+        arabic: entry.arabic,
+        verbForms: entry.verbForms,
         meanings: entry.meanings,
         examples: entry.examples,
         comments: entry.comments,

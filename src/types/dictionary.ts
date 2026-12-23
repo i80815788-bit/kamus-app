@@ -34,6 +34,12 @@ export interface DiscussionComment {
   createdAt: string;
 }
 
+export interface VerbForms {
+  muzari?: string;
+  masdar?: string;
+  emir?: string;
+}
+
 export interface WordEntry {
   id: string;
   arabic: string;
@@ -42,6 +48,7 @@ export interface WordEntry {
   pos: WordPos;
   dialect: Dialect;
   createdAt: string;
+  verbForms?: VerbForms;
   meanings: MeaningEntry[];
   examples: ExampleSentence[];
   comments: DiscussionComment[];

@@ -1,6 +1,7 @@
 import { Dialect, UsageContext, WordEntry, WordPos } from '../types/dictionary';
 import { FASIH_CORE_WORDS } from './fasihCoreWords';
 import { FASIH_BRIDGE_WORDS } from './fasihBridgeWords';
+import { VERB_FORMS_MAP } from './verbForms';
 
 type RawTuple = [
   id: string,
@@ -464,4 +465,15 @@ export const SEED_ENTRIES: WordEntry[] = [
   ...CURATED_ENTRIES,
   ...BULK_FASIH_ENTRIES,
   ...BRIDGE_FASIH_ENTRIES,
-];
+].map((entry) => {
+  const vf = VERB_FORMS_MAP[entry.id];
+  if (!vf) return entry;
+  return {
+    ...entry,
+    verbForms: {
+      muzari: vf[0] || undefined,
+      masdar: vf[1] || undefined,
+      emir: vf[2] || undefined,
+    },
+  };
+});

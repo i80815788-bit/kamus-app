@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +16,7 @@ import {
 } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
 import { formatArabicDisplay } from '../utils/arabic';
+import { conjugateTurkishVerb } from '../utils/verbConjugation';
 
 interface WordDetailScreenProps {
   entry: WordEntry;
@@ -24,6 +26,9 @@ interface WordDetailScreenProps {
   onVoteMeaning: (wordId: string, meaningId: string, dir: -1 | 1) => void;
   onToggleVerifyMeaning: (wordId: string, meaningId: string) => void;
   onAddMeaning: (wordId: string, text: string, note: string) => void;
+  onEditMeaning: (wordId: string, meaningId: string, text: string, note: string) => void;
+  onDeleteMeaning: (wordId: string, meaningId: string) => void;
+  onEditVerbForms: (wordId: string, mazi: string, muzari: string, masdar: string, emir: string) => void;
   onVoteExample: (wordId: string, exampleId: string) => void;
   onAddExample: (
     wordId: string,
@@ -42,6 +47,9 @@ export function WordDetailScreen({
   onVoteMeaning,
   onToggleVerifyMeaning,
   onAddMeaning,
+  onEditMeaning,
+  onDeleteMeaning,
+  onEditVerbForms,
   onVoteExample,
   onAddExample,
   onAddComment,
@@ -49,6 +57,16 @@ export function WordDetailScreen({
   const [showMeaningForm, setShowMeaningForm] = useState(false);
   const [meaningText, setMeaningText] = useState('');
   const [meaningNote, setMeaningNote] = useState('');
+
+  const [editingMeaningId, setEditingMeaningId] = useState<string | null>(null);
+  const [editMeaningText, setEditMeaningText] = useState('');
+  const [editMeaningNote, setEditMeaningNote] = useState('');
+
+  const [editingVerbForms, setEditingVerbForms] = useState(false);
+  const [vfMazi, setVfMazi] = useState('');
+  const [vfMuzari, setVfMuzari] = useState('');
+  const [vfMasdar, setVfMasdar] = useState('');
+  const [vfEmir, setVfEmir] = useState('');
 
   const [showExampleForm, setShowExampleForm] = useState(false);
   const [exArabic, setExArabic] = useState('');
@@ -65,6 +83,18 @@ export function WordDetailScreen({
   const sortedExamples = [...entry.examples].sort((a, b) => b.votes - a.votes);
   const hasVerified = entry.meanings.some((m) => m.verified);
   const totalVotesCount = entry.meanings.reduce((acc, m) => acc + m.votes, 0);
+
+  const isVerb = entry.pos === 'Fiil' && Boolean(entry.verbForms);
+  const trVerb = isVerb ? conjugateTurkishVerb(sortedMeanings[0]?.text ?? '') : null;
+
+  const verbRows = isVerb
+    ? [
+        { label: 'Mazi', ar: entry.arabic, tr: trVerb?.mazi ?? '' },
+        { label: 'Muzari', ar: entry.verbForms?.muzari ?? '', tr: trVerb?.muzari ?? '' },
+        { label: 'Masdar', ar: entry.verbForms?.masdar ?? '', tr: trVerb?.masdar ?? '' },
+        { label: 'Emir', ar: entry.verbForms?.emir ?? '', tr: trVerb?.emir ?? '' },
+      ].filter((r) => Boolean(r.ar))
+    : [];
 
   return (
     <ScrollView
@@ -122,14 +152,39 @@ export function WordDetailScreen({
           /{entry.translit}/
         </Text>
 
-        <TouchableOpacity
-          onPress={onToggleHareke}
-          style={[styles.ghostBtn, { borderColor: palette.border, marginTop: 14 }]}
-        >
-          <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
-            {settings.showHareke ? 'Harekeyi Gizle' : 'Harekeyi Göster'}
-          </Text>
-        </TouchableOpacity>
+        {/* Sadece ikonlu kompakt Kopyala ve Hareke butonları */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }}>
+          <TouchableOpacity
+            onPress={() =>
+              Alert.alert('Kopyalandı', formatArabicDisplay(entry.arabic, settings.showHareke))
+            }
+            accessibilityLabel="Kelimeyi kopyala"
+            style={[styles.iconCircleBtn, { borderColor: palette.border }]}
+          >
+            <Text style={{ fontSize: 15, color: palette.text }}>⧉</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={onToggleHareke}
+            accessibilityLabel={settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}
+            style={[
+              styles.iconCircleBtn,
+              {
+                backgroundColor: settings.showHareke ? palette.invertedBg : 'transparent',
+                borderColor: settings.showHareke ? palette.invertedBg : palette.border,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 15,
+                fontWeight: '700',
+                color: settings.showHareke ? palette.invertedText : palette.text,
+              }}
+            >
+              {settings.showHareke ? 'حَ' : 'ح'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         <View
           style={{
@@ -152,6 +207,127 @@ export function WordDetailScreen({
           </Text>
         </View>
       </View>
+
+      {/* Fiil Kalıpları: Mazi / Muzari / Masdar / Emir */}
+      {verbRows.length > 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>
+              Fiil Kalıpları
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                if (!editingVerbForms) {
+                  setVfMazi(entry.arabic);
+                  setVfMuzari(entry.verbForms?.muzari ?? '');
+                  setVfMasdar(entry.verbForms?.masdar ?? '');
+                  setVfEmir(entry.verbForms?.emir ?? '');
+                }
+                setEditingVerbForms((v) => !v);
+              }}
+            >
+              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+                {editingVerbForms ? 'Vazgeç' : '✎ Düzenle'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {editingVerbForms ? (
+            <View
+              style={[
+                styles.formBox,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}
+            >
+              {[
+                ['Mazi', vfMazi, setVfMazi],
+                ['Muzari', vfMuzari, setVfMuzari],
+                ['Masdar', vfMasdar, setVfMasdar],
+                ['Emir', vfEmir, setVfEmir],
+              ].map(([lbl, val, setter]) => (
+                <View key={lbl as string} style={{ gap: 4 }}>
+                  <Text style={{ fontSize: 11, color: palette.textMuted }}>{lbl as string}</Text>
+                  <TextInput
+                    value={val as string}
+                    onChangeText={setter as (v: string) => void}
+                    style={[
+                      styles.input,
+                      {
+                        borderColor: palette.border,
+                        backgroundColor: palette.bg,
+                        color: palette.text,
+                        textAlign: 'right',
+                      },
+                    ]}
+                  />
+                </View>
+              ))}
+              <TouchableOpacity
+                onPress={() => {
+                  onEditVerbForms(
+                    entry.id,
+                    vfMazi.trim(),
+                    vfMuzari.trim(),
+                    vfMasdar.trim(),
+                    vfEmir.trim(),
+                  );
+                  setEditingVerbForms(false);
+                }}
+                style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
+              >
+                <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                  Kalıpları Kaydet
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View
+              style={{
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                borderWidth: 1,
+                borderRadius: 18,
+                overflow: 'hidden',
+              }}
+            >
+              {verbRows.map((row, idx) => (
+                <View
+                  key={row.label}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 14,
+                    paddingVertical: 11,
+                    borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                    borderTopColor: palette.border,
+                  }}
+                >
+                  <View style={{ gap: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: palette.text }}>
+                      {row.tr || row.label}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: palette.textMuted }}>
+                      {row.label}
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      fontSize: Math.max(22, size.wordSize - 2),
+                      fontFamily: arFont.fontFamily,
+                      fontWeight: arFont.fontWeight,
+                      color: palette.text,
+                      writingDirection: 'rtl',
+                    }}
+                  >
+                    {formatArabicDisplay(row.ar, settings.showHareke)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
 
       {/* Topluluk Anlamları */}
       <View style={styles.section}>
@@ -210,95 +386,170 @@ export function WordDetailScreen({
           </View>
         )}
 
-        {sortedMeanings.map((m) => (
-          <View
-            key={m.id}
-            style={[
-              styles.meaningCard,
-              { backgroundColor: palette.card, borderColor: palette.border },
-            ]}
-          >
-            <View style={styles.voteColumn}>
-              <TouchableOpacity
-                onPress={() => onVoteMeaning(entry.id, m.id, 1)}
-                style={[
-                  styles.voteBtn,
-                  {
-                    backgroundColor: m.userVote === 1 ? palette.invertedBg : 'transparent',
-                    borderColor: m.userVote === 1 ? palette.invertedBg : palette.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: m.userVote === 1 ? palette.invertedText : palette.text,
-                    fontSize: 12,
-                  }}
-                >
-                  ▲
-                </Text>
-              </TouchableOpacity>
-              <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
-                {m.votes}
-              </Text>
-              <TouchableOpacity
-                onPress={() => onVoteMeaning(entry.id, m.id, -1)}
-                style={[
-                  styles.voteBtn,
-                  {
-                    backgroundColor: m.userVote === -1 ? palette.invertedBg : 'transparent',
-                    borderColor: m.userVote === -1 ? palette.invertedBg : palette.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: m.userVote === -1 ? palette.invertedText : palette.text,
-                    fontSize: 12,
-                  }}
-                >
-                  ▼
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={{ flex: 1, gap: 6 }}>
-              <View style={styles.meaningHead}>
-                <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: palette.text }}>
-                  {m.text}
-                </Text>
+        {sortedMeanings.map((m) => {
+          const isEditing = editingMeaningId === m.id;
+          return (
+            <View
+              key={m.id}
+              style={[
+                styles.meaningCard,
+                { backgroundColor: palette.card, borderColor: palette.border },
+              ]}
+            >
+              <View style={styles.voteColumn}>
                 <TouchableOpacity
-                  onPress={() => onToggleVerifyMeaning(entry.id, m.id)}
+                  onPress={() => onVoteMeaning(entry.id, m.id, 1)}
                   style={[
-                    styles.verifyPill,
+                    styles.voteBtn,
                     {
-                      backgroundColor: m.verified ? palette.invertedBg : 'transparent',
-                      borderColor: m.verified ? palette.invertedBg : palette.border,
+                      backgroundColor: m.userVote === 1 ? palette.invertedBg : 'transparent',
+                      borderColor: m.userVote === 1 ? palette.invertedBg : palette.border,
                     },
                   ]}
                 >
                   <Text
                     style={{
-                      fontSize: 11,
-                      fontWeight: '600',
-                      color: m.verified ? palette.invertedText : palette.textSecondary,
+                      color: m.userVote === 1 ? palette.invertedText : palette.text,
+                      fontSize: 12,
                     }}
                   >
-                    {m.verified ? '✓ Doğrulandı' : 'Doğrula'}
+                    ▲
+                  </Text>
+                </TouchableOpacity>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
+                  {m.votes}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => onVoteMeaning(entry.id, m.id, -1)}
+                  style={[
+                    styles.voteBtn,
+                    {
+                      backgroundColor: m.userVote === -1 ? palette.invertedBg : 'transparent',
+                      borderColor: m.userVote === -1 ? palette.invertedBg : palette.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: m.userVote === -1 ? palette.invertedText : palette.text,
+                      fontSize: 12,
+                    }}
+                  >
+                    ▼
                   </Text>
                 </TouchableOpacity>
               </View>
-              {!!m.note && (
-                <Text style={{ fontSize: 12, color: palette.textSecondary, lineHeight: 18 }}>
-                  {m.note}
-                </Text>
-              )}
-              <Text style={{ fontSize: 11, color: palette.textMuted }}>
-                {m.author} · {m.createdAt}
-              </Text>
+
+              <View style={{ flex: 1, gap: 6 }}>
+                {isEditing ? (
+                  <>
+                    <TextInput
+                      value={editMeaningText}
+                      onChangeText={setEditMeaningText}
+                      placeholder="Türkçe anlam..."
+                      placeholderTextColor={palette.textMuted}
+                      style={[
+                        styles.input,
+                        { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
+                      ]}
+                    />
+                    <TextInput
+                      value={editMeaningNote}
+                      onChangeText={setEditMeaningNote}
+                      placeholder="Not / açıklama (boş bırakılabilir)..."
+                      placeholderTextColor={palette.textMuted}
+                      multiline
+                      style={[
+                        styles.input,
+                        { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text, minHeight: 54 },
+                      ]}
+                    />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          if (!editMeaningText.trim()) return;
+                          onEditMeaning(entry.id, m.id, editMeaningText.trim(), editMeaningNote.trim());
+                          setEditingMeaningId(null);
+                        }}
+                        style={[styles.primaryBtn, { flex: 1, backgroundColor: palette.invertedBg }]}
+                      >
+                        <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                          Kaydet
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => setEditingMeaningId(null)}
+                        style={[styles.verifyPill, { justifyContent: 'center', paddingHorizontal: 14, borderColor: palette.border }]}
+                      >
+                        <Text style={{ fontSize: 12, color: palette.text }}>İptal</Text>
+                      </TouchableOpacity>
+                      {entry.meanings.length > 1 && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            onDeleteMeaning(entry.id, m.id);
+                            setEditingMeaningId(null);
+                          }}
+                          style={[styles.verifyPill, { justifyContent: 'center', paddingHorizontal: 12, borderColor: palette.border }]}
+                        >
+                          <Text style={{ fontSize: 12, color: palette.textMuted }}>Sil</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <View style={styles.meaningHead}>
+                      <Text style={{ flex: 1, fontSize: 14, fontWeight: '600', color: palette.text }}>
+                        {m.text}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setEditingMeaningId(m.id);
+                            setEditMeaningText(m.text);
+                            setEditMeaningNote(m.note ?? '');
+                          }}
+                          accessibilityLabel="Anlamı düzenle"
+                          style={[styles.verifyPill, { borderColor: palette.border, paddingHorizontal: 8 }]}
+                        >
+                          <Text style={{ fontSize: 11, color: palette.text }}>✎</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => onToggleVerifyMeaning(entry.id, m.id)}
+                          style={[
+                            styles.verifyPill,
+                            {
+                              backgroundColor: m.verified ? palette.invertedBg : 'transparent',
+                              borderColor: m.verified ? palette.invertedBg : palette.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: '600',
+                              color: m.verified ? palette.invertedText : palette.textSecondary,
+                            }}
+                          >
+                            {m.verified ? '✓ Doğrulandı' : 'Doğrula'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    {!!m.note && (
+                      <Text style={{ fontSize: 12, color: palette.textSecondary, lineHeight: 18 }}>
+                        {m.note}
+                      </Text>
+                    )}
+                    <Text style={{ fontSize: 11, color: palette.textMuted }}>
+                      {m.author} · {m.createdAt}
+                    </Text>
+                  </>
+                )}
+              </View>
             </View>
-          </View>
-        ))}
+          );
+        })}
       </View>
 
       {/* Örnek Cümleler */}
@@ -524,11 +775,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 999,
   },
-  ghostBtn: {
+  iconCircleBtn: {
+    width: 38,
+    height: 38,
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   section: { gap: 10 },
   sectionHeader: {

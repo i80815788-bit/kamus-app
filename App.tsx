@@ -132,6 +132,60 @@ export default function App() {
     );
   };
 
+  const handleEditMeaning = (
+    wordId: string,
+    meaningId: string,
+    text: string,
+    note: string,
+  ) => {
+    commitEntries(
+      entries.map((entry) => {
+        if (entry.id !== wordId) return entry;
+        return {
+          ...entry,
+          meanings: entry.meanings.map((m) =>
+            m.id === meaningId ? { ...m, text, note: note || undefined } : m,
+          ),
+        };
+      }),
+    );
+  };
+
+  const handleDeleteMeaning = (wordId: string, meaningId: string) => {
+    commitEntries(
+      entries.map((entry) => {
+        if (entry.id !== wordId || entry.meanings.length <= 1) return entry;
+        return {
+          ...entry,
+          meanings: entry.meanings.filter((m) => m.id !== meaningId),
+        };
+      }),
+    );
+  };
+
+  const handleEditVerbForms = (
+    wordId: string,
+    mazi: string,
+    muzari: string,
+    masdar: string,
+    emir: string,
+  ) => {
+    commitEntries(
+      entries.map((entry) => {
+        if (entry.id !== wordId) return entry;
+        return {
+          ...entry,
+          arabic: mazi || entry.arabic,
+          verbForms: {
+            muzari: muzari || undefined,
+            masdar: masdar || undefined,
+            emir: emir || undefined,
+          },
+        };
+      }),
+    );
+  };
+
   const handleVoteExample = (wordId: string, exampleId: string) => {
     commitEntries(
       entries.map((entry) => {
@@ -382,6 +436,9 @@ export default function App() {
             onVoteMeaning={handleVoteMeaning}
             onToggleVerifyMeaning={handleToggleVerify}
             onAddMeaning={handleAddMeaning}
+            onEditMeaning={handleEditMeaning}
+            onDeleteMeaning={handleDeleteMeaning}
+            onEditVerbForms={handleEditVerbForms}
             onVoteExample={handleVoteExample}
             onAddExample={handleAddExample}
             onAddComment={handleAddComment}
