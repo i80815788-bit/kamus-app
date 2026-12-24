@@ -22,40 +22,18 @@ import { getVerbBabLabel, resolveEntryBab } from '../utils/verbBab';
 import { conjugateTurkishVerb } from '../utils/verbConjugation';
 import { countAllComments } from './CommentsScreen';
 
-function VerifiedSealIcon({ size = 18 }: { size?: number }) {
-  const sq = Math.round(size * 0.72);
-  const r = Math.round(size * 0.16);
+function VerifiedSealIcon({ color, size = 17 }: { color: string; size?: number }) {
   return (
     <View
-      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+      style={{ width: size + 2, height: size + 2, alignItems: 'center', justifyContent: 'center' }}
       accessibilityLabel="Doğrulandı"
     >
-      <View
-        style={{
-          position: 'absolute',
-          width: sq,
-          height: sq,
-          borderRadius: r,
-          backgroundColor: '#1D9BF0',
-        }}
-      />
-      <View
-        style={{
-          position: 'absolute',
-          width: sq,
-          height: sq,
-          borderRadius: r,
-          backgroundColor: '#1D9BF0',
-          transform: [{ rotate: '45deg' }],
-        }}
-      />
       <Text
         style={{
-          color: '#FFFFFF',
-          fontSize: Math.round(size * 0.56),
-          fontWeight: '800',
-          lineHeight: Math.round(size * 0.68),
-          marginTop: -0.5,
+          color,
+          fontSize: size,
+          fontWeight: '700',
+          lineHeight: size + 2,
         }}
       >
         ✓
@@ -281,8 +259,8 @@ export function WordDetailScreen({
               </View>
             )}
             {hasVerified && (
-              <View style={{ justifyContent: 'center' }}>
-                <VerifiedSealIcon size={18} />
+              <View style={{ justifyContent: 'center', paddingHorizontal: 2 }}>
+                <VerifiedSealIcon color={palette.text} size={17} />
               </View>
             )}
           </View>
@@ -687,34 +665,33 @@ export function WordDetailScreen({
                           style={{
                             width: 28,
                             height: 28,
-                            borderRadius: 999,
                             alignItems: 'center',
                             justifyContent: 'center',
                           }}
                         >
-                          <VerifiedSealIcon size={18} />
+                          <VerifiedSealIcon color={palette.text} size={17} />
                         </TouchableOpacity>
                       ) : (
                         <TouchableOpacity
                           onPress={() => onToggleVerifyMeaning(entry.id, m.id)}
                           accessibilityRole="button"
                           accessibilityLabel="Doğrula"
-                          style={[
-                            styles.verifyPill,
-                            {
-                              backgroundColor: 'transparent',
-                              borderColor: palette.border,
-                            },
-                          ]}
+                          style={{
+                            width: 28,
+                            height: 28,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
                         >
                           <Text
                             style={{
-                              fontSize: 11,
-                              fontWeight: '600',
-                              color: palette.textSecondary,
+                              fontSize: 17,
+                              fontWeight: '700',
+                              color: palette.text,
+                              lineHeight: 19,
                             }}
                           >
-                            Doğrula
+                            ?
                           </Text>
                         </TouchableOpacity>
                       )}
