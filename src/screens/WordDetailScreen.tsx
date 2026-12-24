@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
+  Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +20,79 @@ import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
 import { findRootVerbEntry, formatArabicDisplay, formatRootDisplay } from '../utils/arabic';
 import { getVerbBabLabel, resolveEntryBab } from '../utils/verbBab';
 import { conjugateTurkishVerb } from '../utils/verbConjugation';
+
+function VerifiedSealIcon({ size = 18 }: { size?: number }) {
+  const sq = Math.round(size * 0.72);
+  const r = Math.round(size * 0.16);
+  return (
+    <View
+      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+      accessibilityLabel="Doğrulandı"
+    >
+      <View
+        style={{
+          position: 'absolute',
+          width: sq,
+          height: sq,
+          borderRadius: r,
+          backgroundColor: '#1D9BF0',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          width: sq,
+          height: sq,
+          borderRadius: r,
+          backgroundColor: '#1D9BF0',
+          transform: [{ rotate: '45deg' }],
+        }}
+      />
+      <Text
+        style={{
+          color: '#FFFFFF',
+          fontSize: Math.round(size * 0.56),
+          fontWeight: '800',
+          lineHeight: Math.round(size * 0.68),
+          marginTop: -0.5,
+        }}
+      >
+        ✓
+      </Text>
+    </View>
+  );
+}
+
+function CommentBubbleIcon({ color, size = 16 }: { color: string; size?: number }) {
+  const tail = Math.max(4, Math.round(size * 0.28));
+  return (
+    <View style={{ width: size, height: size, justifyContent: 'center', alignItems: 'center' }}>
+      <View
+        style={{
+          width: size - 1,
+          height: size - 2,
+          borderRadius: Math.round((size - 2) / 2),
+          borderWidth: 1.5,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          bottom: 1,
+          left: 1,
+          width: tail,
+          height: tail,
+          borderLeftWidth: 1.5,
+          borderBottomWidth: 1.5,
+          borderColor: color,
+          backgroundColor: 'transparent',
+          transform: [{ rotate: '-18deg' }],
+        }}
+      />
+    </View>
+  );
+}
 
 interface WordDetailScreenProps {
   entry: WordEntry;
@@ -100,6 +175,11 @@ export function WordDetailScreen({
   const [exContext, setExContext] = useState<UsageContext>('Günlük');
 
   const [commentText, setCommentText] = useState('');
+  const [showCommentsSheet, setShowCommentsSheet] = useState(false);
+
+  React.useEffect(() => {
+    setShowCommentsSheet(false);
+  }, [entry.id]);
 
   const size = getSizeSpec(settings.fontSize);
   const arFont = getArabicFontSpec(settings.fontFamily);
@@ -131,6 +211,7 @@ export function WordDetailScreen({
     : [];
 
   return (
+    <>
     <ScrollView
       style={{ flex: 1, backgroundColor: palette.bg }}
       contentContainerStyle={styles.content}
@@ -205,10 +286,8 @@ export function WordDetailScreen({
               </View>
             )}
             {hasVerified && (
-              <View style={[styles.badge, { backgroundColor: palette.invertedBg }]}>
-                <Text style={{ fontSize: 12, fontWeight: '600', color: palette.invertedText }}>
-                  ✓ Doğrulandı
-                </Text>
+              <View style={{ justifyContent: 'center' }}>
+                <VerifiedSealIcon size={18} />
               </View>
             )}
           </View>
@@ -417,10 +496,42 @@ export function WordDetailScreen({
             gap: 8,
           }}
         >
-          <Text style={{ fontSize: 12, color: palette.textMuted }}>
-            {entry.meanings.length} anlam · {entry.examples.length} örnek ·{' '}
-            {entry.comments.length} yorum
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Text style={{ fontSize: 12, color: palette.textMuted }}>
+              {entry.meanings.length} anlam
+            </Text>
+            <Text style={{ fontSize: 12, color: palette.textMuted }}>
+              {entry.examples.length} örnek
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowCommentsSheet(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Yorum ve tartışmayı aç"
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 999,
+                backgroundColor: showCommentsSheet ? palette.invertedBg : 'transparent',
+              }}
+            >
+              <CommentBubbleIcon
+                color={showCommentsSheet ? palette.invertedText : palette.textMuted}
+                size={15}
+              />
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '600',
+                  color: showCommentsSheet ? palette.invertedText : palette.textMuted,
+                }}
+              >
+                {entry.comments.length}
+              </Text>
+            </TouchableOpacity>
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <TouchableOpacity
               onPress={() =>
@@ -583,26 +694,45 @@ export function WordDetailScreen({
                       >
                         <Text style={{ fontSize: 11, color: palette.text }}>✎</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={() => onToggleVerifyMeaning(entry.id, m.id)}
-                        style={[
-                          styles.verifyPill,
-                          {
-                            backgroundColor: m.verified ? palette.invertedBg : 'transparent',
-                            borderColor: m.verified ? palette.invertedBg : palette.border,
-                          },
-                        ]}
-                      >
-                        <Text
+                      {m.verified ? (
+                        <TouchableOpacity
+                          onPress={() => onToggleVerifyMeaning(entry.id, m.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel="Doğrulandı"
                           style={{
-                            fontSize: 11,
-                            fontWeight: '600',
-                            color: m.verified ? palette.invertedText : palette.textSecondary,
+                            width: 28,
+                            height: 28,
+                            borderRadius: 999,
+                            alignItems: 'center',
+                            justifyContent: 'center',
                           }}
                         >
-                          {m.verified ? '✓ Doğrulandı' : 'Doğrula'}
-                        </Text>
-                      </TouchableOpacity>
+                          <VerifiedSealIcon size={18} />
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity
+                          onPress={() => onToggleVerifyMeaning(entry.id, m.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel="Doğrula"
+                          style={[
+                            styles.verifyPill,
+                            {
+                              backgroundColor: 'transparent',
+                              borderColor: palette.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: '600',
+                              color: palette.textSecondary,
+                            }}
+                          >
+                            Doğrula
+                          </Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   </View>
                   {!!cleanNote && (
@@ -760,77 +890,150 @@ export function WordDetailScreen({
         ))}
       </View>
 
-      {/* Yorum ve Tartışma */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: palette.text }]}>
-          Yorum ve Tartışma ({entry.comments.length})
-        </Text>
-        <View
-          style={[
-            styles.commentsCard,
-            { backgroundColor: palette.card, borderColor: palette.border },
-          ]}
+    </ScrollView>
+
+    <Modal
+      visible={showCommentsSheet}
+      transparent
+      animationType="slide"
+      onRequestClose={() => setShowCommentsSheet(false)}
+    >
+      <Pressable
+        onPress={() => setShowCommentsSheet(false)}
+        style={{
+          flex: 1,
+          backgroundColor: 'rgba(0,0,0,0.45)',
+          justifyContent: 'flex-end',
+        }}
+      >
+        <Pressable
+          onPress={(e) => e.stopPropagation()}
+          style={{
+            backgroundColor: palette.card,
+            borderTopLeftRadius: 24,
+            borderTopRightRadius: 24,
+            borderTopWidth: 1,
+            borderColor: palette.border,
+            maxHeight: '78%',
+            overflow: 'hidden',
+          }}
         >
-          {entry.comments.length === 0 ? (
-            <Text style={{ fontSize: 12, color: palette.textMuted, paddingVertical: 8 }}>
-              Henüz tartışma başlatılmamış.
-            </Text>
-          ) : (
-            entry.comments.map((c, idx) => (
-              <View
-                key={c.id}
-                style={[
-                  styles.commentRow,
-                  idx < entry.comments.length - 1 && {
-                    borderBottomWidth: 1,
-                    borderBottomColor: palette.border,
-                  },
-                ]}
-              >
-                <View style={styles.sectionHeader}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
-                    {c.author}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: palette.textMuted }}>{c.createdAt}</Text>
-                </View>
-                <Text style={{ fontSize: 12, color: palette.textSecondary, marginTop: 4 }}>
-                  {c.text}
-                </Text>
-              </View>
-            ))
-          )}
-        </View>
-        <View style={styles.commentComposer}>
-          <TextInput
-            value={commentText}
-            onChangeText={setCommentText}
-            placeholder="Köken veya kullanım notu yazın..."
-            placeholderTextColor={palette.textMuted}
+          <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 4 }}>
+            <View
+              style={{
+                width: 40,
+                height: 4,
+                borderRadius: 999,
+                backgroundColor: palette.border,
+              }}
+            />
+          </View>
+          <View
             style={[
-              styles.input,
+              styles.sectionHeader,
               {
-                flex: 1,
-                borderColor: palette.border,
-                backgroundColor: palette.surface,
-                color: palette.text,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: palette.border,
               },
             ]}
-          />
-          <TouchableOpacity
-            onPress={() => {
-              if (!commentText.trim()) return;
-              onAddComment(entry.id, commentText.trim());
-              setCommentText('');
-            }}
-            style={[styles.sendBtn, { backgroundColor: palette.invertedBg }]}
           >
-            <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
-              Gönder
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>
+              Yorum ve Tartışma ({entry.comments.length})
             </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </ScrollView>
+            <TouchableOpacity
+              onPress={() => setShowCommentsSheet(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Kapat"
+              style={[
+                styles.iconCircleBtn,
+                { width: 32, height: 32, borderColor: palette.border },
+              ]}
+            >
+              <Text style={{ fontSize: 16, color: palette.text, lineHeight: 18 }}>×</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView style={{ paddingHorizontal: 16, paddingVertical: 6 }}>
+            {entry.comments.length === 0 ? (
+              <Text
+                style={{
+                  fontSize: 12,
+                  color: palette.textMuted,
+                  textAlign: 'center',
+                  paddingVertical: 18,
+                }}
+              >
+                Henüz tartışma başlatılmamış.
+              </Text>
+            ) : (
+              entry.comments.map((c, idx) => (
+                <View
+                  key={c.id}
+                  style={[
+                    styles.commentRow,
+                    idx < entry.comments.length - 1 && {
+                      borderBottomWidth: 1,
+                      borderBottomColor: palette.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.sectionHeader}>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+                      {c.author}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: palette.textMuted }}>{c.createdAt}</Text>
+                  </View>
+                  <Text style={{ fontSize: 12, color: palette.textSecondary, marginTop: 4 }}>
+                    {c.text}
+                  </Text>
+                </View>
+              ))
+            )}
+          </ScrollView>
+          <View
+            style={[
+              styles.commentComposer,
+              {
+                padding: 14,
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: palette.border,
+                backgroundColor: palette.card,
+              },
+            ]}
+          >
+            <TextInput
+              value={commentText}
+              onChangeText={setCommentText}
+              placeholder="Köken veya kullanım notu yazın..."
+              placeholderTextColor={palette.textMuted}
+              style={[
+                styles.input,
+                {
+                  flex: 1,
+                  borderColor: palette.border,
+                  backgroundColor: palette.surface,
+                  color: palette.text,
+                },
+              ]}
+            />
+            <TouchableOpacity
+              onPress={() => {
+                if (!commentText.trim()) return;
+                onAddComment(entry.id, commentText.trim());
+                setCommentText('');
+              }}
+              style={[styles.sendBtn, { backgroundColor: palette.invertedBg }]}
+            >
+              <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                Gönder
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+    </>
   );
 }
 
