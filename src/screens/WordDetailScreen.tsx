@@ -15,7 +15,7 @@ import {
   WordEntry,
 } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
-import { findRootVerbEntry, formatArabicDisplay } from '../utils/arabic';
+import { findRootVerbEntry, formatArabicDisplay, formatRootDisplay } from '../utils/arabic';
 import { getVerbBabLabel, resolveEntryBab } from '../utils/verbBab';
 import { conjugateTurkishVerb } from '../utils/verbConjugation';
 
@@ -163,12 +163,14 @@ export function WordDetailScreen({
                 {entry.dialect}
               </Text>
             </View>
-            {entry.root !== '—' &&
-              (rootVerbEntry && onOpenEntry ? (
+            {(() => {
+              const formattedRoot = formatRootDisplay(entry.root);
+              if (!formattedRoot) return null;
+              return rootVerbEntry && onOpenEntry ? (
                 <TouchableOpacity
                   onPress={() => onOpenEntry(rootVerbEntry.id)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${entry.root} kök fiiline git`}
+                  accessibilityLabel={`${formattedRoot} kök fiiline git`}
                   style={[
                     styles.outlineBadge,
                     {
@@ -180,17 +182,18 @@ export function WordDetailScreen({
                   ]}
                 >
                   <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
-                    {entry.root}
+                    {formattedRoot}
                   </Text>
                   <Text style={{ fontSize: 12, color: palette.textSecondary }}>›</Text>
                 </TouchableOpacity>
               ) : (
                 <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
                   <Text style={{ fontSize: 12, color: palette.textSecondary }}>
-                    {entry.root}
+                    {formattedRoot}
                   </Text>
                 </View>
-              ))}
+              );
+            })()}
             <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
               <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
             </View>

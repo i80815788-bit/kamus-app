@@ -51,6 +51,17 @@ export function normalizeRootKey(input?: string): string {
 }
 
 /**
+ * Kök (cezir) harflerini tire veya bitişik yazım yerine tek boşlukla ayırarak biçimlendirir.
+ * Örn: "ع-ل-م" -> "ع ل م", "فرح" -> "ف ر ح", "فَرِحَ" -> "ف ر ح"
+ */
+export function formatRootDisplay(input?: string): string {
+  if (!input || input === '—') return '';
+  const compact = stripHareke(String(input)).replace(/[\s\-–—·,،.\/ـ]+/g, '');
+  if (!compact) return '';
+  return Array.from(compact).join(' ');
+}
+
+/**
  * Bir kelimenin köküne (cezir) karşılık gelen en temel (tercihen sülasi/mazi) fiil kaydını bulur.
  */
 export function findRootVerbEntry<

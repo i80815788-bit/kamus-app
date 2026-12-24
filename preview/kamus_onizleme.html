@@ -1384,6 +1384,13 @@
         .replace(/[\s\-–—·,،.\/ـ]+/g, '');
     }
 
+    function formatRootDisplay(input) {
+      if (!input || input === '—') return '';
+      const compact = stripHareke(String(input)).replace(/[\s\-–—·,،.\/ـ]+/g, '');
+      if (!compact) return '';
+      return Array.from(compact).join(' ');
+    }
+
     function findRootVerbEntry(entry) {
       const rootKey = normalizeRootKey(entry.root);
       if (!rootKey) return null;
@@ -2105,6 +2112,7 @@
       const hasVerified = entry.meanings.some(m => m.verified);
       const votes = totalVotes(entry);
       const rootVerbEntry = findRootVerbEntry(entry);
+      const formattedRoot = formatRootDisplay(entry.root);
       const babInfo = resolveEntryBab(entry);
       const isArabicBab = babInfo && /[\u0600-\u06FF]/.test(babInfo.bab);
 
@@ -2116,10 +2124,10 @@
             <div class="px-4 py-3 flex items-center justify-between gap-2 border-b hairline">
               <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                 <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
-                ${entry.root && entry.root !== '—' ? (
+                ${formattedRoot ? (
                   rootVerbEntry
-                    ? `<button id="rootJumpBtn" type="button" class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium border transition-colors hover:opacity-80" style="border-color: var(--text); color: var(--text);" title="${escapeHtml(displayArabic(rootVerbEntry.arabic))} fiilinin kartına git" aria-label="${escapeHtml(entry.root)} kök fiiline git"><span class="ar-text">${escapeHtml(entry.root)}</span><span aria-hidden="true" style="color: var(--text-muted);">›</span></button>`
-                    : `<span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);"><span class="ar-text">${escapeHtml(entry.root)}</span></span>`
+                    ? `<button id="rootJumpBtn" type="button" class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium border transition-colors hover:opacity-80" style="border-color: var(--text); color: var(--text);" title="${escapeHtml(displayArabic(rootVerbEntry.arabic))} fiilinin kartına git" aria-label="${escapeHtml(formattedRoot)} kök fiiline git"><span class="ar-text">${escapeHtml(formattedRoot)}</span><span aria-hidden="true" style="color: var(--text-muted);">›</span></button>`
+                    : `<span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);"><span class="ar-text">${escapeHtml(formattedRoot)}</span></span>`
                 ) : ''}
                 <span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">${escapeHtml(entry.pos)}</span>
                 ${babInfo ? `<span class="text-xs px-2 py-0.5 rounded-full border hairline font-medium ${isArabicBab ? 'ar-text' : ''}" style="color: var(--text);" title="${babInfo.sourceVerb ? escapeHtml(displayArabic(babInfo.sourceVerb.arabic)) + ' fiilinin masdarı' : 'Bab bilgisi'}">${escapeHtml(babInfo.bab)}</span>` : ''}
@@ -2489,7 +2497,7 @@
       if (!fArabic) return;
       const arabic = fArabic.value.trim();
       const translit = document.getElementById('fTranslit').value.trim();
-      const root = document.getElementById('fRoot').value.trim() || '—';
+      const root = formatRootDisplay(document.getElementById('fRoot').value) || '—';
       const dialect = document.getElementById('fDialect').value;
       const pos = document.getElementById('fPos').value;
       const meaning = document.getElementById('fMeaning').value.trim();
@@ -2631,7 +2639,7 @@
               </div>
               <div class="space-y-1">
                 <label class="text-xs font-medium" style="color: var(--text-secondary);">Kök (Cezir)</label>
-                <input id="fRoot" placeholder="Örn: ر-ح-ب" class="input-field ar-text w-full rounded-xl px-3 py-2 text-xs text-right" />
+                <input id="fRoot" placeholder="Örn: ر ح ب" dir="rtl" autocomplete="off" autocorrect="off" spellcheck="false" class="input-field ar-text w-full rounded-xl px-3 py-2 text-xs text-right" />
               </div>
             </div>
 
@@ -2667,11 +2675,28 @@
       addFormSelectedBab = '';
       const fPos = document.getElementById('fPos');
       const fArabic = document.getElementById('fArabic');
+      const fRoot = document.getElementById('fRoot');
       if (fPos) {
         fPos.addEventListener('change', updateAddBabSlot);
       }
       if (fArabic) {
         fArabic.addEventListener('input', updateAddBabSlot);
+      }
+      if (fRoot) {
+        const formatRootInput = (preserveCursor) => {
+          const raw = fRoot.value;
+          const formatted = formatRootDisplay(raw);
+          if (formatted === raw) return;
+          const sel = typeof fRoot.selectionStart === 'number' ? fRoot.selectionStart : raw.length;
+          const nonSepBeforeCursor = stripHareke(raw.slice(0, sel)).replace(/[\s\-–—·,،.\/ـ]+/g, '').length;
+          fRoot.value = formatted;
+          if (preserveCursor) {
+            const newPos = nonSepBeforeCursor === 0 ? 0 : Math.min(formatted.length, nonSepBeforeCursor * 2 - 1);
+            try { fRoot.setSelectionRange(newPos, newPos); } catch (_) {}
+          }
+        };
+        fRoot.addEventListener('input', () => formatRootInput(true));
+        fRoot.addEventListener('blur', () => formatRootInput(false));
       }
       updateAddBabSlot();
 

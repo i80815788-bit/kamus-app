@@ -17,6 +17,7 @@ import {
   WordPos,
 } from '../types/dictionary';
 import { ThemePalette } from '../theme/tokens';
+import { formatRootDisplay } from '../utils/arabic';
 import { SULASI_BABS, detectVerbBabFromArabic } from '../utils/verbBab';
 
 interface AddWordScreenProps {
@@ -53,12 +54,13 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
     const trimmedMeaning = meaning.trim();
     const trimmedExArabic = exArabic.trim();
     const trimmedExTurkish = exTurkish.trim();
+    const formattedRoot = formatRootDisplay(root);
 
     onCreateWord({
       id,
       arabic: trimmedArabic || '—',
       translit: trimmedTranslit,
-      root: root.trim() || '—',
+      root: formattedRoot || '—',
       dialect,
       pos,
       ...(effectiveBab ? { bab: effectiveBab } : {}),
@@ -244,8 +246,11 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
           </Text>
           <TextInput
             value={root}
-            onChangeText={setRoot}
-            placeholder="Örn: ر-ح-ب"
+            onChangeText={(val) => setRoot(formatRootDisplay(val))}
+            onBlur={() => setRoot((prev) => formatRootDisplay(prev))}
+            autoCorrect={false}
+            autoCapitalize="none"
+            placeholder="Örn: ر ح ب"
             placeholderTextColor={palette.textMuted}
             style={[
               styles.input,
