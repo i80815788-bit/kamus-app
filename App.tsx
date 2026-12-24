@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import {
   AppSettings,
   Dialect,
@@ -31,6 +32,14 @@ import { DialectPacksModal } from './src/components/DialectPacksModal';
 type Tab = 'search' | 'add' | 'settings';
 
 export default function App() {
+  useFonts({
+    Tajawal: require('./assets/fonts/Tajawal-Regular.ttf'),
+    'Tajawal-Bold': require('./assets/fonts/Tajawal-Bold.ttf'),
+    NotoSansArabic: require('./assets/fonts/NotoSansArabic-Regular.ttf'),
+    'NotoSansArabic-Bold': require('./assets/fonts/NotoSansArabic-Bold.ttf'),
+    NotoNaskhArabic: require('./assets/fonts/NotoNaskhArabic-Regular.ttf'),
+    'NotoNaskhArabic-Bold': require('./assets/fonts/NotoNaskhArabic-Bold.ttf'),
+  });
   const [entries, setEntries] = useState<WordEntry[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [tab, setTab] = useState<Tab>('search');

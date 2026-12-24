@@ -4,7 +4,14 @@ export type WordPos = 'İsim' | 'Fiil' | 'Harf' | 'Bilmiyorum';
 export type UsageContext = 'Günlük' | 'Resmi' | 'Sokak' | 'Akademik' | 'Ticari';
 export type ThemeMode = 'light' | 'dark';
 export type FontSizePreset = 'sm' | 'md' | 'lg' | 'xl';
-export type ArabicFontPreset = 'naskh' | 'sans' | 'serif' | 'bold';
+export type ArabicFontPreset =
+  | 'naskh'
+  | 'sans'
+  | 'serif'
+  | 'bold'
+  | 'tajawal'
+  | 'noto_sans'
+  | 'noto_naskh';
 
 export interface MeaningEntry {
   id: string;

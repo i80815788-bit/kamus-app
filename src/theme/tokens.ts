@@ -104,6 +104,30 @@ export const ARABIC_FONTS: ArabicFontSpec[] = [
     fontWeight: '700',
     lineHeightMultiplier: 1.6,
   },
+  {
+    id: 'tajawal',
+    label: 'Tajawal',
+    description: 'Yumuşak geometrik sans-serif',
+    fontFamily: 'Tajawal',
+    fontWeight: '400',
+    lineHeightMultiplier: 1.7,
+  },
+  {
+    id: 'noto_sans',
+    label: 'Noto Sans Arabic',
+    description: 'Modern sade Android arayüz stili',
+    fontFamily: 'NotoSansArabic',
+    fontWeight: '400',
+    lineHeightMultiplier: 1.7,
+  },
+  {
+    id: 'noto_naskh',
+    label: 'Noto Naskh Arabic',
+    description: 'Klasik sözlük (Nesh) stili',
+    fontFamily: 'NotoNaskhArabic',
+    fontWeight: '400',
+    lineHeightMultiplier: 1.75,
+  },
 ];
 
 export function getSizeSpec(preset: FontSizePreset): SizeSpec {
