@@ -1528,6 +1528,7 @@
       showAddExample: false,
       showCommentsPage: false,
       replyToCommentId: null,
+      expandedThreads: {},
       editingMeaningId: null,
       editingVerbForms: false
     };
@@ -1651,9 +1652,26 @@
       }
     }
 
+    function countNodeDescendants(node) {
+      if (!node || !Array.isArray(node.replies)) return 0;
+      return node.replies.reduce((sum, r) => sum + 1 + countNodeDescendants(r), 0);
+    }
+
     function countAllComments(entry) {
       if (!entry || !Array.isArray(entry.comments)) return 0;
-      return entry.comments.reduce((sum, c) => sum + 1 + (Array.isArray(c.replies) ? c.replies.length : 0), 0);
+      return entry.comments.reduce((sum, c) => sum + 1 + countNodeDescendants(c), 0);
+    }
+
+    function findCommentNodeById(nodes, targetId) {
+      if (!Array.isArray(nodes)) return null;
+      for (const n of nodes) {
+        if (n.id === targetId) return n;
+        if (Array.isArray(n.replies) && n.replies.length) {
+          const hit = findCommentNodeById(n.replies, targetId);
+          if (hit) return hit;
+        }
+      }
+      return null;
     }
 
     function totalVotes(entry) {
@@ -2787,12 +2805,20 @@
         return;
       }
 
+      const isAuthority = Boolean(state.settings && state.settings.isAuthority);
       const topMeaning = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))[0];
       const totalC = countAllComments(entry);
 
+      // İkonlar (yalnızca simge, renksiz monokrom, sıfır mavi!)
+      const hypeSvg = (filled) => filled
+        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
+
       const thumbSvg = (filled) => filled
-        ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14Z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>`
-        : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14Z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>`;
+        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14Z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14Z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>`;
+
+      const replySvg = () => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>`;
 
       const emptyStateHtml = `
         <div class="py-14 px-6 text-center space-y-2">
@@ -2804,60 +2830,94 @@
         </div>
       `;
 
-      const threadHtml = entry.comments.map(c => {
-        const likes = c.likes || 0;
-        const liked = Boolean(c.likedByMe);
-        const replies = Array.isArray(c.replies) ? c.replies : [];
-        const repliesHtml = replies.length ? `
-          <div class="mt-2 pl-2.5 border-l hairline space-y-2.5">
-            ${replies.map(r => {
-              const rLikes = r.likes || 0;
-              const rLiked = Boolean(r.likedByMe);
-              return `
-                <div class="flex items-start gap-2">
-                  <div class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0" style="background-color: var(--badge-bg); color: var(--text);">${escapeHtml(commentAvatarInitial(r.author))}</div>
-                  <div class="min-w-0 flex-1 space-y-1">
-                    <div class="subtle-surface rounded-2xl px-3 py-2 space-y-0.5">
-                      <div class="flex items-center justify-between gap-2 text-xs">
-                        <span class="font-semibold truncate">${escapeHtml(r.author)}</span>
-                        <span class="text-[11px] shrink-0" style="color: var(--text-muted);">${escapeHtml(r.createdAt || 'Az önce')}</span>
-                      </div>
-                      <p class="text-xs leading-relaxed" style="color: var(--text);">${escapeHtml(r.text)}</p>
-                    </div>
-                    <button type="button" data-like-comment="${c.id}" data-like-reply="${r.id}" class="inline-flex items-center gap-1 pl-2 py-0.5 text-xs ${rLiked ? 'font-bold' : 'font-medium'}" style="color: ${rLiked ? '#1D9BF0' : 'var(--text-muted)'};">
-                      ${thumbSvg(rLiked)}
-                      <span>Beğen${rLikes > 0 ? ` · ${rLikes}` : ''}</span>
-                    </button>
+      const renderNode = (node, depth) => {
+        const avSize = depth === 0 ? 32 : 24;
+        const childAvSize = 24;
+        const replies = Array.isArray(node.replies) ? node.replies : [];
+        const descCount = countNodeDescendants(node);
+        const explicitState = state.expandedThreads[node.id];
+        const isExpanded = explicitState !== undefined ? explicitState : replies.length <= 1;
+        const hypes = node.hypes || 0;
+        const hyped = Boolean(node.hypedByMe);
+        const likes = node.likes || 0;
+        const liked = Boolean(node.likedByMe);
+        const hasReplies = replies.length > 0;
+        const trunkX = Math.floor(avSize / 2);
+        const elbowHeight = Math.floor(childAvSize / 2) + 1;
+        const elbowWidth = depth === 0 ? 16 : 14;
+        const childRowPad = elbowWidth + 4;
+
+        const childrenHtml = hasReplies ? (
+          isExpanded ? `
+            <div class="relative" style="margin-left: ${trunkX}px;">
+              ${replies.map((child, idx) => {
+                const isLast = idx === replies.length - 1 && replies.length <= 1;
+                return `
+                  <div class="relative pt-2.5" style="padding-left: ${childRowPad}px;">
+                    ${!isLast ? `<div class="absolute left-0 top-0 bottom-0 w-px" style="background-color: var(--border);"></div>` : ''}
+                    <div class="absolute left-0 top-0" style="width: ${elbowWidth}px; height: ${elbowHeight + 10}px; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); border-bottom-left-radius: 10px;"></div>
+                    ${renderNode(child, depth + 1)}
                   </div>
+                `;
+              }).join('')}
+              ${replies.length > 1 ? `
+                <div class="relative pt-2.5" style="padding-left: ${childRowPad}px;">
+                  <div class="absolute left-0 top-0" style="width: ${elbowWidth}px; height: 18px; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); border-bottom-left-radius: 10px;"></div>
+                  <button type="button" data-toggle-thread="${node.id}" class="inline-flex items-center gap-1 py-0.5 text-xs font-semibold" style="color: var(--text);">
+                    <span>Yanıtları gizle</span>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m18 15-6-6-6 6"/></svg>
+                  </button>
                 </div>
-              `;
-            }).join('')}
-          </div>
-        ` : '';
+              ` : ''}
+            </div>
+          ` : `
+            <div class="relative pt-2" style="margin-left: ${trunkX}px; padding-left: ${childRowPad}px;">
+              <div class="absolute left-0 top-0" style="width: ${elbowWidth}px; height: 17px; border-left: 1px solid var(--border); border-bottom: 1px solid var(--border); border-bottom-left-radius: 10px;"></div>
+              <button type="button" data-toggle-thread="${node.id}" class="inline-flex items-center gap-1 py-0.5 text-xs font-semibold" style="color: var(--text);">
+                <span>${descCount} yanıtı gör</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+            </div>
+          `
+        ) : '';
 
         return `
-          <div class="flex items-start gap-2.5">
-            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0" style="background-color: var(--badge-bg); color: var(--text);">${escapeHtml(commentAvatarInitial(c.author))}</div>
-            <div class="min-w-0 flex-1 space-y-1">
-              <div class="subtle-surface rounded-2xl px-3.5 py-2.5 space-y-1">
-                <div class="flex items-center justify-between gap-2 text-xs">
-                  <span class="font-semibold truncate">${escapeHtml(c.author)}</span>
-                  <span class="text-[11px] shrink-0" style="color: var(--text-muted);">${escapeHtml(c.createdAt || 'Az önce')}</span>
+          <div class="yt-comment-node">
+            <div class="flex items-stretch gap-2.5">
+              <div class="flex flex-col items-center shrink-0" style="width: ${avSize}px;">
+                <div class="rounded-full flex items-center justify-center font-bold shrink-0" style="width: ${avSize}px; height: ${avSize}px; font-size: ${depth === 0 ? 12 : 10}px; background-color: var(--badge-bg); color: var(--text);">${escapeHtml(commentAvatarInitial(node.author))}</div>
+                ${hasReplies ? `<div class="w-px flex-1 mt-1" style="background-color: var(--border);"></div>` : ''}
+              </div>
+              <div class="min-w-0 flex-1 ${hasReplies ? 'pb-1' : ''}">
+                <div class="flex items-center gap-1.5 text-xs" style="color: var(--text-muted);">
+                  <span class="font-medium truncate">${escapeHtml(node.author)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span class="shrink-0">${escapeHtml(node.createdAt || 'Az önce')}</span>
                 </div>
-                <p class="text-xs leading-relaxed" style="color: var(--text);">${escapeHtml(c.text)}</p>
+                <p class="text-[13px] leading-relaxed mt-0.5 break-words" style="color: var(--text);">${escapeHtml(node.text)}</p>
+                <!-- Buton Sıralaması: Hype · Beğen (sadece yetkili) · Cevap ver (yalnızca ikon + uygunsa sayı) -->
+                <div class="flex items-center gap-5 mt-1.5 -ml-1">
+                  <button type="button" data-hype-id="${node.id}" class="inline-flex items-center gap-1 px-1 py-0.5 text-xs transition-opacity hover:opacity-75" style="color: ${hyped ? 'var(--text)' : 'var(--text-muted)'}; font-weight: ${hyped ? '700' : '500'};" aria-label="Hype" title="Hype">
+                    ${hypeSvg(hyped)}
+                    ${hypes > 0 ? `<span>${hypes}</span>` : ''}
+                  </button>
+                  <button type="button" data-like-id="${node.id}" class="inline-flex items-center gap-1 px-1 py-0.5 text-xs transition-opacity ${isAuthority ? 'hover:opacity-75' : 'opacity-60'}" style="color: ${liked ? 'var(--text)' : 'var(--text-muted)'}; font-weight: ${liked ? '700' : '500'};" aria-label="Beğen" aria-disabled="${!isAuthority}" title="${isAuthority ? 'Beğen' : 'Yalnızca yetkililer beğenebilir'}">
+                    ${thumbSvg(liked)}
+                    ${likes > 0 ? `<span>${likes}</span>` : ''}
+                  </button>
+                  <button type="button" data-reply-id="${node.id}" class="inline-flex items-center gap-1 px-1 py-0.5 text-xs transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Yanıtla" title="Yanıtla">
+                    ${replySvg()}
+                    ${descCount > 0 ? `<span>${descCount}</span>` : ''}
+                  </button>
+                </div>
               </div>
-              <div class="flex items-center gap-4 pl-2">
-                <button type="button" data-like-comment="${c.id}" class="inline-flex items-center gap-1 py-0.5 text-xs ${liked ? 'font-bold' : 'font-medium'}" style="color: ${liked ? '#1D9BF0' : 'var(--text-muted)'};">
-                  ${thumbSvg(liked)}
-                  <span>Beğen${likes > 0 ? ` · ${likes}` : ''}</span>
-                </button>
-                <button type="button" data-reply-comment="${c.id}" class="py-0.5 text-xs font-medium" style="color: var(--text-muted);">Yanıtla</button>
-              </div>
-              ${repliesHtml}
             </div>
+            ${childrenHtml}
           </div>
         `;
-      }).join('');
+      };
+
+      const threadHtml = entry.comments.map(c => renderNode(c, 0)).join('');
 
       main.innerHTML = `
         <div class="space-y-4 fade-in">
@@ -2870,8 +2930,8 @@
             <div class="ar-text ${arFontClass()} text-xl shrink-0">${escapeHtml(displayArabic(entry.arabic))}</div>
           </div>
 
-          <!-- Tartışma Akışı -->
-          <div class="space-y-3.5">
+          <!-- YouTube Tarzı Kutusuz Açık Yorum Ağacı -->
+          <div class="space-y-5 pt-1">
             ${entry.comments.length === 0 ? emptyStateHtml : threadHtml}
           </div>
         </div>
@@ -2881,7 +2941,7 @@
       const replyBanner = document.getElementById('replyBanner');
       const replyBannerText = document.getElementById('replyBannerText');
       const dockInput = document.getElementById('commentsDockInput');
-      const replyTarget = state.replyToCommentId ? entry.comments.find(x => x.id === state.replyToCommentId) : null;
+      const replyTarget = state.replyToCommentId ? findCommentNodeById(entry.comments, state.replyToCommentId) : null;
       if (replyBanner && replyBannerText && dockInput) {
         if (replyTarget) {
           replyBanner.classList.remove('hidden');
@@ -2893,34 +2953,53 @@
         }
       }
 
-      // Like buttons
-      main.querySelectorAll('[data-like-comment]').forEach(btn => {
+      // Hype buttons (herkes basabilir)
+      main.querySelectorAll('[data-hype-id]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const cid = btn.dataset.likeComment;
-          const rid = btn.dataset.likeReply;
-          const c = entry.comments.find(x => x.id === cid);
-          if (!c) return;
-          if (rid) {
-            const r = (c.replies || []).find(x => x.id === rid);
-            if (!r) return;
-            r.likedByMe = !r.likedByMe;
-            r.likes = Math.max(0, (r.likes || 0) + (r.likedByMe ? 1 : -1));
-          } else {
-            c.likedByMe = !c.likedByMe;
-            c.likes = Math.max(0, (c.likes || 0) + (c.likedByMe ? 1 : -1));
-          }
+          const node = findCommentNodeById(entry.comments, btn.dataset.hypeId);
+          if (!node) return;
+          node.hypedByMe = !node.hypedByMe;
+          node.hypes = Math.max(0, (node.hypes || 0) + (node.hypedByMe ? 1 : -1));
           saveEntries();
           renderCommentsView();
         });
       });
 
-      // Reply buttons
-      main.querySelectorAll('[data-reply-comment]').forEach(btn => {
+      // Like buttons (yalnızca yetkililer basabilir, renksiz)
+      main.querySelectorAll('[data-like-id]').forEach(btn => {
         btn.addEventListener('click', () => {
-          state.replyToCommentId = btn.dataset.replyComment;
+          if (!isAuthority) {
+            showToast('Beğeni butonuna yalnızca yetkililer basabilir');
+            return;
+          }
+          const node = findCommentNodeById(entry.comments, btn.dataset.likeId);
+          if (!node) return;
+          node.likedByMe = !node.likedByMe;
+          node.likes = Math.max(0, (node.likes || 0) + (node.likedByMe ? 1 : -1));
+          saveEntries();
+          renderCommentsView();
+        });
+      });
+
+      // Reply buttons (her derinlikte yanıt ağacı destekli)
+      main.querySelectorAll('[data-reply-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.replyToCommentId = btn.dataset.replyId;
           renderCommentsView();
           const inp = document.getElementById('commentsDockInput');
           if (inp) setTimeout(() => inp.focus(), 40);
+        });
+      });
+
+      // Expand/collapse thread toggles
+      main.querySelectorAll('[data-toggle-thread]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.toggleThread;
+          const node = findCommentNodeById(entry.comments, id);
+          const defaultExp = node && Array.isArray(node.replies) ? node.replies.length <= 1 : false;
+          const cur = state.expandedThreads[id] !== undefined ? state.expandedThreads[id] : defaultExp;
+          state.expandedThreads[id] = !cur;
+          renderCommentsView();
         });
       });
     }
@@ -2943,7 +3022,7 @@
         const text = inp.value.trim();
         if (!text) return;
         if (state.replyToCommentId) {
-          const parent = entry.comments.find(x => x.id === state.replyToCommentId);
+          const parent = findCommentNodeById(entry.comments, state.replyToCommentId);
           if (parent) {
             if (!Array.isArray(parent.replies)) parent.replies = [];
             parent.replies.push({
@@ -2951,9 +3030,13 @@
               author: 'Siz (Topluluk)',
               text,
               createdAt: 'Az önce',
+              hypes: 0,
+              hypedByMe: false,
               likes: 0,
-              likedByMe: false
+              likedByMe: false,
+              replies: []
             });
+            state.expandedThreads[parent.id] = true;
           }
           state.replyToCommentId = null;
         } else {
@@ -2962,6 +3045,8 @@
             author: 'Siz (Topluluk)',
             text,
             createdAt: 'Az önce',
+            hypes: 0,
+            hypedByMe: false,
             likes: 0,
             likedByMe: false,
             replies: []
@@ -2972,7 +3057,6 @@
         applyThemeAndHeader();
         renderCommentsView();
         showToast('Yorumunuz paylaşıldı');
-        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
       });
     }
 

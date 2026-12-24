@@ -36,8 +36,11 @@ export interface CommentReply {
   author: string;
   text: string;
   createdAt: string;
+  hypes?: number;
+  hypedByMe?: boolean;
   likes?: number;
   likedByMe?: boolean;
+  replies?: CommentReply[];
 }
 
 export interface DiscussionComment {
@@ -45,6 +48,8 @@ export interface DiscussionComment {
   author: string;
   text: string;
   createdAt: string;
+  hypes?: number;
+  hypedByMe?: boolean;
   likes?: number;
   likedByMe?: boolean;
   replies?: CommentReply[];

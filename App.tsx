@@ -263,6 +263,21 @@ export default function App() {
     );
   };
 
+  const isAuthority = false; // Yetkililer doğrulama sistemi eklendiğinde sunucudan gelecek.
+
+  const updateCommentNode = (
+    nodes: WordEntry['comments'],
+    targetId: string,
+    updater: (node: WordEntry['comments'][number]) => WordEntry['comments'][number],
+  ): WordEntry['comments'] =>
+    nodes.map((n) => {
+      if (n.id === targetId) return updater(n);
+      if (n.replies && n.replies.length > 0) {
+        return { ...n, replies: updateCommentNode(n.replies, targetId, updater) };
+      }
+      return n;
+    });
+
   const handleAddComment = (wordId: string, text: string, parentCommentId?: string) => {
     commitEntries(
       entries.map((entry) => {
@@ -270,24 +285,23 @@ export default function App() {
         if (parentCommentId) {
           return {
             ...entry,
-            comments: entry.comments.map((c) =>
-              c.id === parentCommentId
-                ? {
-                    ...c,
-                    replies: [
-                      ...(c.replies ?? []),
-                      {
-                        id: `r_${Date.now()}`,
-                        author: 'Siz (Topluluk)',
-                        text,
-                        createdAt: 'Az önce',
-                        likes: 0,
-                        likedByMe: false,
-                      },
-                    ],
-                  }
-                : c,
-            ),
+            comments: updateCommentNode(entry.comments, parentCommentId, (parent) => ({
+              ...parent,
+              replies: [
+                ...(parent.replies ?? []),
+                {
+                  id: `r_${Date.now()}`,
+                  author: 'Siz (Topluluk)',
+                  text,
+                  createdAt: 'Az önce',
+                  hypes: 0,
+                  hypedByMe: false,
+                  likes: 0,
+                  likedByMe: false,
+                  replies: [],
+                },
+              ],
+            })),
           };
         }
         return {
@@ -299,6 +313,8 @@ export default function App() {
               author: 'Siz (Topluluk)',
               text,
               createdAt: 'Az önce',
+              hypes: 0,
+              hypedByMe: false,
               likes: 0,
               likedByMe: false,
               replies: [],
@@ -309,33 +325,38 @@ export default function App() {
     );
   };
 
-  const handleToggleLikeComment = (wordId: string, commentId: string, replyId?: string) => {
+  const handleToggleHypeComment = (wordId: string, commentId: string) => {
     commitEntries(
       entries.map((entry) => {
         if (entry.id !== wordId) return entry;
         return {
           ...entry,
-          comments: entry.comments.map((c) => {
-            if (c.id !== commentId) return c;
-            if (replyId) {
-              return {
-                ...c,
-                replies: (c.replies ?? []).map((r) => {
-                  if (r.id !== replyId) return r;
-                  const nextLiked = !r.likedByMe;
-                  return {
-                    ...r,
-                    likedByMe: nextLiked,
-                    likes: Math.max(0, (r.likes ?? 0) + (nextLiked ? 1 : -1)),
-                  };
-                }),
-              };
-            }
-            const nextLiked = !c.likedByMe;
+          comments: updateCommentNode(entry.comments, commentId, (node) => {
+            const nextHyped = !node.hypedByMe;
             return {
-              ...c,
+              ...node,
+              hypedByMe: nextHyped,
+              hypes: Math.max(0, (node.hypes ?? 0) + (nextHyped ? 1 : -1)),
+            };
+          }),
+        };
+      }),
+    );
+  };
+
+  const handleToggleLikeComment = (wordId: string, commentId: string) => {
+    if (!isAuthority) return;
+    commitEntries(
+      entries.map((entry) => {
+        if (entry.id !== wordId) return entry;
+        return {
+          ...entry,
+          comments: updateCommentNode(entry.comments, commentId, (node) => {
+            const nextLiked = !node.likedByMe;
+            return {
+              ...node,
               likedByMe: nextLiked,
-              likes: Math.max(0, (c.likes ?? 0) + (nextLiked ? 1 : -1)),
+              likes: Math.max(0, (node.likes ?? 0) + (nextLiked ? 1 : -1)),
             };
           }),
         };
@@ -529,7 +550,9 @@ export default function App() {
             entry={selectedEntry}
             settings={settings}
             palette={palette}
+            isAuthority={isAuthority}
             onAddComment={handleAddComment}
+            onToggleHypeComment={handleToggleHypeComment}
             onToggleLikeComment={handleToggleLikeComment}
           />
         ) : selectedEntry ? (
