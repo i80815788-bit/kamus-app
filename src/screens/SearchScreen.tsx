@@ -583,10 +583,11 @@ export function SearchScreen({
           {query.length > 0 && (
             <TouchableOpacity
               onPress={() => setQuery('')}
+              hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
               style={[styles.clearBtn, { backgroundColor: palette.badgeBg }]}
               accessibilityLabel="Aramayı temizle"
             >
-              <Text style={{ fontSize: 13, color: palette.text, fontWeight: '600' }}>×</Text>
+              <Text style={{ fontSize: 15, lineHeight: 16, color: palette.text, fontWeight: '600' }}>×</Text>
             </TouchableOpacity>
           )}
 
@@ -679,8 +680,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   clearBtn: {
-    width: 24,
-    height: 24,
+    width: 28,
+    height: 28,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',

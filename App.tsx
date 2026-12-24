@@ -329,6 +329,7 @@ export default function App() {
                 }
               }}
               style={[styles.iconBtn, { borderColor: palette.border }]}
+              hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
               accessibilityLabel="Geri dön"
             >
               <Text style={{ color: palette.text, fontSize: 16 }}>‹</Text>
@@ -519,8 +520,8 @@ const styles = StyleSheet.create({
   headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconBtn: {
-    width: 34,
-    height: 34,
+    width: 38,
+    height: 38,
     borderWidth: 1,
     borderRadius: 999,
     alignItems: 'center',

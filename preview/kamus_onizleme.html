@@ -216,6 +216,28 @@
       color: var(--text-muted);
     }
 
+    .tap-btn {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: pointer;
+    }
+    #backBtn {
+      position: relative;
+      z-index: 10;
+    }
+    #backBtn::after {
+      content: '';
+      position: absolute;
+      inset: -12px;
+      border-radius: 9999px;
+    }
+    #clearSearchBtn {
+      position: relative;
+      z-index: 10;
+    }
+
     #app[data-theme="light"] .attach-menu {
       background-color: rgba(255, 255, 255, 0.98);
       border: 1px solid rgba(17, 17, 17, 0.1);
@@ -319,8 +341,8 @@
       <div id="stickyTop" class="sticky top-0 z-20" style="background-color: var(--bg);">
         <header id="topHeader" class="px-4 h-13 border-b hairline flex items-center justify-between gap-2" style="background-color: var(--bg); min-height: 52px;">
           <div class="flex items-center gap-2 min-w-0">
-            <button id="backBtn" class="hidden w-8 h-8 rounded-full btn-ghost items-center justify-center shrink-0" aria-label="Geri dön">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            <button id="backBtn" type="button" class="tap-btn hidden w-9 h-9 rounded-full btn-ghost items-center justify-center shrink-0" aria-label="Geri dön">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
             </button>
             <button id="headerHomeBtn" class="min-w-0 text-left truncate">
               <h1 id="headerTitle" class="text-lg font-semibold tracking-tight truncate">Kâmûs</h1>
@@ -387,8 +409,10 @@
               class="flex-1 min-w-0 bg-transparent outline-none text-sm leading-none px-1"
               style="color: var(--text);"
             />
-            <button id="clearSearchBtn" type="button" class="hidden w-6 h-6 rounded-full items-center justify-center shrink-0 transition-opacity hover:opacity-80" style="background-color: var(--badge-bg); color: var(--text);" aria-label="Aramayı temizle">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            <button id="clearSearchBtn" type="button" class="tap-btn hidden w-10 h-11 items-center justify-center shrink-0" aria-label="Aramayı temizle">
+              <span class="w-7 h-7 rounded-full flex items-center justify-center transition-opacity hover:opacity-80" style="background-color: var(--badge-bg); color: var(--text);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </span>
             </button>
             <button id="voiceSearchBtn" type="button" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors" style="color: var(--text);" aria-label="Konuşarak ara" title="Konuşarak yaz">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
@@ -2845,7 +2869,15 @@
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
 
-    document.getElementById('backBtn').addEventListener('click', () => {
+    const backBtnEl = document.getElementById('backBtn');
+    let lastBackAt = 0;
+    let backTouchStart = null;
+    function handleBackAction(e) {
+      if (e && e.cancelable) e.preventDefault();
+      if (e) e.stopPropagation();
+      const now = Date.now();
+      if (now - lastBackAt < 350) return;
+      lastBackAt = now;
       if (state.selectedWordId) {
         state.editingMeaningId = null;
         state.editingVerbForms = false;
@@ -2863,7 +2895,23 @@
       } else {
         goHome();
       }
-    });
+    }
+    backBtnEl.addEventListener('touchstart', (e) => {
+      const t = e.touches && e.touches[0];
+      backTouchStart = t ? { x: t.clientX, y: t.clientY } : null;
+    }, { passive: true });
+    backBtnEl.addEventListener('touchend', (e) => {
+      if (backTouchStart && e.changedTouches && e.changedTouches[0]) {
+        const t = e.changedTouches[0];
+        if (Math.hypot(t.clientX - backTouchStart.x, t.clientY - backTouchStart.y) > 14) {
+          backTouchStart = null;
+          return;
+        }
+      }
+      backTouchStart = null;
+      handleBackAction(e);
+    }, { passive: false });
+    backBtnEl.addEventListener('click', handleBackAction);
 
     document.getElementById('headerHomeBtn').addEventListener('click', goHome);
 
@@ -2913,7 +2961,13 @@
       }
     });
 
-    persistentClearBtn.addEventListener('click', () => {
+    let lastClearAt = 0;
+    function handleClearSearchAction(e) {
+      if (e && e.cancelable) e.preventDefault();
+      if (e) e.stopPropagation();
+      const now = Date.now();
+      if (now - lastClearAt < 350) return;
+      lastClearAt = now;
       clearTimeout(searchDebounceTimer);
       state.searchQuery = '';
       state.visibleCount = PAGE_SIZE;
@@ -2922,7 +2976,10 @@
       persistentClearBtn.classList.remove('flex');
       renderSearchTab();
       persistentSearchInput.focus();
-    });
+    }
+    persistentClearBtn.addEventListener('pointerdown', handleClearSearchAction);
+    persistentClearBtn.addEventListener('touchstart', handleClearSearchAction, { passive: false });
+    persistentClearBtn.addEventListener('click', handleClearSearchAction);
 
     /* '+' Ekleme Sekmesi (Kamera, Fotoğraflar, Dosyalar) */
     const attachMenu = document.getElementById('attachMenu');
