@@ -210,29 +210,8 @@ export function WordDetailScreen({
             )}
           </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <TouchableOpacity
-              onPress={onToggleHareke}
-              accessibilityLabel={settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}
-              style={[
-                styles.iconCircleBtn,
-                {
-                  backgroundColor: settings.showHareke ? palette.invertedBg : 'transparent',
-                  borderColor: settings.showHareke ? palette.invertedBg : palette.border,
-                },
-              ]}
-            >
-              <Text
-                style={{
-                  fontSize: 14,
-                  fontWeight: '700',
-                  color: settings.showHareke ? palette.invertedText : palette.text,
-                }}
-              >
-                {settings.showHareke ? 'حَ' : 'ح'}
-              </Text>
-            </TouchableOpacity>
-            {verbRows.length > 0 && (
+          {verbRows.length > 0 && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <TouchableOpacity
                 onPress={() => {
                   if (!editingVerbForms) {
@@ -265,8 +244,8 @@ export function WordDetailScreen({
                   ✎
                 </Text>
               </TouchableOpacity>
-            )}
-          </View>
+            </View>
+          )}
         </View>
 
         {verbRows.length > 0 ? (

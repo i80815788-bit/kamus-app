@@ -362,9 +362,8 @@ export default function App() {
         </View>
 
         <View style={styles.headerRight}>
-          {!selectedEntry && tab === 'search' && (
-            <TouchableOpacity
-              onPress={() => updateSettings({ showHareke: !settings.showHareke })}
+          <TouchableOpacity
+            onPress={() => updateSettings({ showHareke: !settings.showHareke })}
               style={[
                 styles.iconBtn,
                 {
@@ -391,7 +390,6 @@ export default function App() {
                 {settings.showHareke ? 'حَ' : 'ح'}
               </Text>
             </TouchableOpacity>
-          )}
           {!(!selectedEntry && tab === 'add') && (
             <TouchableOpacity
               onPress={() => {

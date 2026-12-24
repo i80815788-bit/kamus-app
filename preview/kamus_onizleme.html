@@ -373,7 +373,7 @@
             </button>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <button id="headerHarekeBtn" class="hidden w-8 h-8 rounded-full items-center justify-center shrink-0 transition-colors" aria-label="Hareke aç/kapat" title="Hareke">
+            <button id="headerHarekeBtn" class="tap-btn flex w-8 h-8 rounded-full items-center justify-center shrink-0 transition-colors" aria-label="Hareke aç/kapat" title="Hareke">
               <span id="headerHarekeGlyph" class="ar-text text-sm leading-none" style="font-family: 'Traditional Arabic', 'Geeza Pro', serif; font-weight: 700;">حَ</span>
             </button>
             <button id="headerAddBtn" class="h-8 px-3 rounded-full text-xs font-medium btn-ghost flex items-center gap-1 whitespace-nowrap" aria-label="Katkı Yap" title="Yeni kelime ekle">
@@ -1311,8 +1311,8 @@
       backBtn.classList.toggle('hidden', isHome);
       backBtn.classList.toggle('flex', !isHome);
 
-      harekeBtn.classList.toggle('hidden', !isHome);
-      harekeBtn.classList.toggle('flex', isHome);
+      harekeBtn.classList.remove('hidden');
+      harekeBtn.classList.add('flex');
       harekeBtn.classList.toggle('pill-active', state.settings.showHareke);
       harekeBtn.classList.toggle('btn-ghost', !state.settings.showHareke);
       harekeGlyph.textContent = state.settings.showHareke ? 'حَ' : 'ح';
@@ -2127,16 +2127,13 @@
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
                 </span>` : ''}
               </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button id="toggleDetailHarekeBtn" type="button" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors ${state.settings.showHareke ? 'pill-active' : 'btn-ghost'}" aria-label="${state.settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}" title="${state.settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}">
-                  <span class="ar-text text-sm font-bold leading-none">${state.settings.showHareke ? 'حَ' : 'ح'}</span>
-                </button>
-                ${isVerbWithForms ? `
+              ${isVerbWithForms ? `
+                <div class="flex items-center gap-1.5 shrink-0">
                   <button id="toggleEditVerbFormsBtn" type="button" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors ${state.editingVerbForms ? 'pill-active' : 'btn-ghost'}" aria-label="Fiil kalıplarını düzenle" title="Fiil kalıplarını düzenle">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                   </button>
-                ` : ''}
-              </div>
+                </div>
+              ` : ''}
             </div>
 
             ${isVerbWithForms ? (state.editingVerbForms ? `
@@ -2288,12 +2285,6 @@
         const text = displayArabic(entry.arabic);
         navigator.clipboard?.writeText(text).catch(() => {});
         showToast(`“${text}” panoya kopyalandı`);
-      });
-
-      document.getElementById('toggleDetailHarekeBtn').addEventListener('click', () => {
-        state.settings.showHareke = !state.settings.showHareke;
-        saveSettings();
-        render();
       });
 
       const toggleEditVfBtn = document.getElementById('toggleEditVerbFormsBtn');
