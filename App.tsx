@@ -37,8 +37,6 @@ export default function App() {
     'Tajawal-Bold': require('./assets/fonts/Tajawal-Bold.ttf'),
     NotoSansArabic: require('./assets/fonts/NotoSansArabic-Regular.ttf'),
     'NotoSansArabic-Bold': require('./assets/fonts/NotoSansArabic-Bold.ttf'),
-    NotoNaskhArabic: require('./assets/fonts/NotoNaskhArabic-Regular.ttf'),
-    'NotoNaskhArabic-Bold': require('./assets/fonts/NotoNaskhArabic-Bold.ttf'),
   });
   const [entries, setEntries] = useState<WordEntry[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);

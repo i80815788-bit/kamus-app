@@ -6,12 +6,9 @@ export type ThemeMode = 'light' | 'dark';
 export type FontSizePreset = 'sm' | 'md' | 'lg' | 'xl';
 export type ArabicFontPreset =
   | 'naskh'
-  | 'sans'
-  | 'serif'
   | 'bold'
   | 'tajawal'
-  | 'noto_sans'
-  | 'noto_naskh';
+  | 'noto_sans';
 
 export interface MeaningEntry {
   id: string;
