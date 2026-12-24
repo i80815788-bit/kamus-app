@@ -449,6 +449,21 @@
       <div id="addBottomDock" class="hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 border-t hairline px-4 pt-2.5 pb-5" style="background-color: var(--bg);">
         <button id="addSubmitFixedBtn" type="button" class="btn-primary w-full py-3.5 rounded-2xl text-sm font-semibold">Sözlüğe Ekle</button>
       </div>
+
+      <!-- Yorum ve Tartışma Sayfası Alt Yazma Çubuğu -->
+      <div id="commentsBottomDock" class="hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 border-t hairline" style="background-color: var(--bg);">
+        <div id="replyBanner" class="hidden px-4 py-1.5 border-b hairline flex items-center justify-between gap-2 text-xs" style="background-color: var(--surface-subtle); color: var(--text-secondary);">
+          <span id="replyBannerText" class="truncate"></span>
+          <button id="cancelReplyBtn" type="button" class="w-6 h-6 rounded-full btn-ghost flex items-center justify-center shrink-0" aria-label="Yanıtı iptal et">×</button>
+        </div>
+        <form id="commentsDockForm" class="px-3.5 pt-2.5 pb-4 flex items-center gap-2">
+          <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0" style="background-color: var(--inv-bg); color: var(--inv-text);" aria-hidden="true">S</div>
+          <input id="commentsDockInput" type="text" autocomplete="off" placeholder="Yorum yazın..." class="input-field flex-1 rounded-full px-4 py-2 text-xs" />
+          <button id="commentsDockSendBtn" type="submit" class="btn-primary w-9 h-9 rounded-full flex items-center justify-center shrink-0" aria-label="Gönder">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          </button>
+        </form>
+      </div>
     </div>
 
     <!-- Bildirim (Toast) -->
@@ -1511,7 +1526,8 @@
       visibleCount: PAGE_SIZE,
       showAddMeaning: false,
       showAddExample: false,
-      showCommentsSheet: false,
+      showCommentsPage: false,
+      replyToCommentId: null,
       editingMeaningId: null,
       editingVerbForms: false
     };
@@ -1566,7 +1582,11 @@
       harekeBtn.classList.toggle('btn-ghost', !state.settings.showHareke);
       harekeGlyph.textContent = state.settings.showHareke ? 'حَ' : 'ح';
 
-      if (state.selectedWordId) {
+      if (state.selectedWordId && state.showCommentsPage) {
+        const cur = state.entries.find(e => e.id === state.selectedWordId);
+        const totalC = cur ? countAllComments(cur) : 0;
+        title.textContent = `Yorumlar (${totalC})`;
+      } else if (state.selectedWordId) {
         title.textContent = '';
       } else if (state.tab === 'add') {
         title.textContent = 'Katkı Yap';
@@ -1578,10 +1598,11 @@
         title.textContent = 'Kâmûs';
       }
 
+      const commentsActive = Boolean(state.selectedWordId && state.showCommentsPage);
       const addActive = !state.selectedWordId && state.tab === 'add';
       const profileActive = !state.selectedWordId && state.tab === 'settings';
-      addBtn.classList.toggle('hidden', addActive);
-      addBtn.classList.toggle('flex', !addActive);
+      addBtn.classList.toggle('hidden', addActive || commentsActive);
+      addBtn.classList.toggle('flex', !addActive && !commentsActive);
       addBtn.classList.remove('pill-active');
       addBtn.classList.add('btn-ghost');
       profileBtn.classList.toggle('pill-active', profileActive);
@@ -1589,10 +1610,12 @@
 
       const bottomDock = document.getElementById('bottomDock');
       const addBottomDock = document.getElementById('addBottomDock');
+      const commentsBottomDock = document.getElementById('commentsBottomDock');
       const mainContent = document.getElementById('mainContent');
       if (isHome) {
         bottomDock.classList.remove('hidden');
         if (addBottomDock) addBottomDock.classList.add('hidden');
+        if (commentsBottomDock) commentsBottomDock.classList.add('hidden');
         mainContent.classList.add('pb-28');
         mainContent.classList.remove('pb-10');
         const searchInput = document.getElementById('searchInput');
@@ -1608,15 +1631,29 @@
         if (typeof closeAttachMenu === 'function') closeAttachMenu();
         bottomDock.classList.add('hidden');
         if (addBottomDock) addBottomDock.classList.remove('hidden');
+        if (commentsBottomDock) commentsBottomDock.classList.add('hidden');
+        mainContent.classList.add('pb-28');
+        mainContent.classList.remove('pb-10');
+      } else if (commentsActive) {
+        if (typeof closeAttachMenu === 'function') closeAttachMenu();
+        bottomDock.classList.add('hidden');
+        if (addBottomDock) addBottomDock.classList.add('hidden');
+        if (commentsBottomDock) commentsBottomDock.classList.remove('hidden');
         mainContent.classList.add('pb-28');
         mainContent.classList.remove('pb-10');
       } else {
         if (typeof closeAttachMenu === 'function') closeAttachMenu();
         bottomDock.classList.add('hidden');
         if (addBottomDock) addBottomDock.classList.add('hidden');
+        if (commentsBottomDock) commentsBottomDock.classList.add('hidden');
         mainContent.classList.remove('pb-28');
         mainContent.classList.add('pb-10');
       }
+    }
+
+    function countAllComments(entry) {
+      if (!entry || !Array.isArray(entry.comments)) return 0;
+      return entry.comments.reduce((sum, c) => sum + 1 + (Array.isArray(c.replies) ? c.replies.length : 0), 0);
     }
 
     function totalVotes(entry) {
@@ -2253,7 +2290,8 @@
           state.selectedWordId = card.dataset.wordId;
           state.showAddMeaning = false;
           state.showAddExample = false;
-          state.showCommentsSheet = false;
+          state.showCommentsPage = false;
+          state.replyToCommentId = null;
           state.editingMeaningId = null;
           state.editingVerbForms = false;
           render();
@@ -2464,9 +2502,9 @@
               <div class="flex items-center gap-3 min-w-0">
                 <span>${entry.meanings.length} anlam</span>
                 <span>${entry.examples.length} örnek</span>
-                <button id="openCommentsBtn" type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full transition-colors ${state.showCommentsSheet ? 'pill-active' : 'btn-ghost'}" aria-label="Yorum ve tartışmayı aç" aria-expanded="${state.showCommentsSheet}" title="Yorum ve Tartışma">
+                <button id="openCommentsBtn" type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full transition-colors btn-ghost" aria-label="Yorum ve tartışma sayfasını aç" title="Yorumlar">
                   ${commentBubbleSvg(15)}
-                  <span class="font-medium">${entry.comments.length}</span>
+                  <span class="font-medium">${countAllComments(entry)}</span>
                 </button>
               </div>
               <div class="flex items-center gap-2.5 shrink-0">
@@ -2520,29 +2558,6 @@
               ${examplesHtml}
             </div>
           </section>
-
-          ${state.showCommentsSheet ? `
-            <div id="commentsSheetOverlay" class="fixed inset-0 z-50 flex items-end justify-center" style="background-color: rgba(0, 0, 0, 0.45);">
-              <div id="commentsSheetCard" role="dialog" aria-modal="true" aria-label="Yorum ve Tartışma" class="card-surface w-full max-w-lg rounded-t-3xl flex flex-col overflow-hidden" style="max-height: 78vh; border-bottom: none; box-shadow: 0 -10px 30px rgba(0,0,0,0.18);">
-                <div class="flex justify-center pt-2.5 pb-1">
-                  <span class="w-10 h-1 rounded-full" style="background-color: var(--border);"></span>
-                </div>
-                <div class="px-4 py-2.5 flex items-center justify-between gap-2 border-b hairline">
-                  <h2 class="text-sm font-semibold">Yorum ve Tartışma (${entry.comments.length})</h2>
-                  <button id="closeCommentsBtn" type="button" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center transition-colors" aria-label="Kapat">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-                  </button>
-                </div>
-                <div class="px-4 py-1 overflow-y-auto flex-1">
-                  ${commentsHtml}
-                </div>
-                <form id="addCommentForm" class="p-3.5 border-t hairline flex gap-2" style="background-color: var(--card);">
-                  <input id="newCommentText" required placeholder="Köken, telaffuz veya kullanım notu yazın..." class="input-field flex-1 rounded-xl px-3 py-2.5 text-xs" />
-                  <button type="submit" class="btn-primary px-4 rounded-xl text-xs font-medium shrink-0">Gönder</button>
-                </form>
-              </div>
-            </div>
-          ` : ''}
         </div>
       `;
 
@@ -2554,7 +2569,8 @@
           state.editingVerbForms = false;
           state.showAddMeaning = false;
           state.showAddExample = false;
-          state.showCommentsSheet = false;
+          state.showCommentsPage = false;
+          state.replyToCommentId = null;
           state.selectedWordId = rootVerbEntry.id;
           render();
           window.scrollTo({ top: 0, behavior: 'instant' });
@@ -2749,50 +2765,216 @@
       const openCommentsBtn = document.getElementById('openCommentsBtn');
       if (openCommentsBtn) {
         openCommentsBtn.addEventListener('click', () => {
-          state.showCommentsSheet = !state.showCommentsSheet;
-          renderDetailView();
-          if (state.showCommentsSheet) {
-            const inp = document.getElementById('newCommentText');
-            if (inp) setTimeout(() => inp.focus(), 60);
+          state.showCommentsPage = true;
+          state.replyToCommentId = null;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      }
+    }
+
+    function commentAvatarInitial(author) {
+      const ch = String(author || '?').trim().charAt(0).toLocaleUpperCase('tr');
+      return ch || '?';
+    }
+
+    function renderCommentsView() {
+      const main = document.getElementById('mainContent');
+      const entry = state.entries.find(e => e.id === state.selectedWordId);
+      if (!entry) {
+        state.showCommentsPage = false;
+        state.selectedWordId = null;
+        render();
+        return;
+      }
+
+      const topMeaning = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))[0];
+      const totalC = countAllComments(entry);
+
+      const thumbSvg = (filled) => filled
+        ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14Z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>`
+        : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14Z"/><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>`;
+
+      const emptyStateHtml = `
+        <div class="py-14 px-6 text-center space-y-2">
+          <div class="w-12 h-12 rounded-full mx-auto flex items-center justify-center border hairline" style="color: var(--text-muted);">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>
+          </div>
+          <p class="text-sm font-semibold">Henüz yorum yok</p>
+          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">Köken, telaffuz veya kullanım hakkında ilk yorumu siz yazın.</p>
+        </div>
+      `;
+
+      const threadHtml = entry.comments.map(c => {
+        const likes = c.likes || 0;
+        const liked = Boolean(c.likedByMe);
+        const replies = Array.isArray(c.replies) ? c.replies : [];
+        const repliesHtml = replies.length ? `
+          <div class="mt-2 pl-2.5 border-l hairline space-y-2.5">
+            ${replies.map(r => {
+              const rLikes = r.likes || 0;
+              const rLiked = Boolean(r.likedByMe);
+              return `
+                <div class="flex items-start gap-2">
+                  <div class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0" style="background-color: var(--badge-bg); color: var(--text);">${escapeHtml(commentAvatarInitial(r.author))}</div>
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="subtle-surface rounded-2xl px-3 py-2 space-y-0.5">
+                      <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="font-semibold truncate">${escapeHtml(r.author)}</span>
+                        <span class="text-[11px] shrink-0" style="color: var(--text-muted);">${escapeHtml(r.createdAt || 'Az önce')}</span>
+                      </div>
+                      <p class="text-xs leading-relaxed" style="color: var(--text);">${escapeHtml(r.text)}</p>
+                    </div>
+                    <button type="button" data-like-comment="${c.id}" data-like-reply="${r.id}" class="inline-flex items-center gap-1 pl-2 py-0.5 text-xs ${rLiked ? 'font-bold' : 'font-medium'}" style="color: ${rLiked ? '#1D9BF0' : 'var(--text-muted)'};">
+                      ${thumbSvg(rLiked)}
+                      <span>Beğen${rLikes > 0 ? ` · ${rLikes}` : ''}</span>
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '';
+
+        return `
+          <div class="flex items-start gap-2.5">
+            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0" style="background-color: var(--badge-bg); color: var(--text);">${escapeHtml(commentAvatarInitial(c.author))}</div>
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="subtle-surface rounded-2xl px-3.5 py-2.5 space-y-1">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span class="font-semibold truncate">${escapeHtml(c.author)}</span>
+                  <span class="text-[11px] shrink-0" style="color: var(--text-muted);">${escapeHtml(c.createdAt || 'Az önce')}</span>
+                </div>
+                <p class="text-xs leading-relaxed" style="color: var(--text);">${escapeHtml(c.text)}</p>
+              </div>
+              <div class="flex items-center gap-4 pl-2">
+                <button type="button" data-like-comment="${c.id}" class="inline-flex items-center gap-1 py-0.5 text-xs ${liked ? 'font-bold' : 'font-medium'}" style="color: ${liked ? '#1D9BF0' : 'var(--text-muted)'};">
+                  ${thumbSvg(liked)}
+                  <span>Beğen${likes > 0 ? ` · ${likes}` : ''}</span>
+                </button>
+                <button type="button" data-reply-comment="${c.id}" class="py-0.5 text-xs font-medium" style="color: var(--text-muted);">Yanıtla</button>
+              </div>
+              ${repliesHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      main.innerHTML = `
+        <div class="space-y-4 fade-in">
+          <!-- Kelime Bağlam Kartı -->
+          <div class="card-surface rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="text-xs font-semibold truncate">${escapeHtml(topMeaning ? topMeaning.text : '—')}</p>
+              <p class="text-[11px]" style="color: var(--text-muted);">${totalC} yorum</p>
+            </div>
+            <div class="ar-text ${arFontClass()} text-xl shrink-0">${escapeHtml(displayArabic(entry.arabic))}</div>
+          </div>
+
+          <!-- Tartışma Akışı -->
+          <div class="space-y-3.5">
+            ${entry.comments.length === 0 ? emptyStateHtml : threadHtml}
+          </div>
+        </div>
+      `;
+
+      // Reply banner sync
+      const replyBanner = document.getElementById('replyBanner');
+      const replyBannerText = document.getElementById('replyBannerText');
+      const dockInput = document.getElementById('commentsDockInput');
+      const replyTarget = state.replyToCommentId ? entry.comments.find(x => x.id === state.replyToCommentId) : null;
+      if (replyBanner && replyBannerText && dockInput) {
+        if (replyTarget) {
+          replyBanner.classList.remove('hidden');
+          replyBannerText.textContent = `${replyTarget.author} kişisine yanıt veriliyor`;
+          dockInput.placeholder = 'Yanıt yazın...';
+        } else {
+          replyBanner.classList.add('hidden');
+          dockInput.placeholder = 'Yorum yazın...';
+        }
+      }
+
+      // Like buttons
+      main.querySelectorAll('[data-like-comment]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.likeComment;
+          const rid = btn.dataset.likeReply;
+          const c = entry.comments.find(x => x.id === cid);
+          if (!c) return;
+          if (rid) {
+            const r = (c.replies || []).find(x => x.id === rid);
+            if (!r) return;
+            r.likedByMe = !r.likedByMe;
+            r.likes = Math.max(0, (r.likes || 0) + (r.likedByMe ? 1 : -1));
+          } else {
+            c.likedByMe = !c.likedByMe;
+            c.likes = Math.max(0, (c.likes || 0) + (c.likedByMe ? 1 : -1));
           }
+          saveEntries();
+          renderCommentsView();
         });
-      }
+      });
 
-      const closeCommentsBtn = document.getElementById('closeCommentsBtn');
-      if (closeCommentsBtn) {
-        closeCommentsBtn.addEventListener('click', () => {
-          state.showCommentsSheet = false;
-          renderDetailView();
+      // Reply buttons
+      main.querySelectorAll('[data-reply-comment]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.replyToCommentId = btn.dataset.replyComment;
+          renderCommentsView();
+          const inp = document.getElementById('commentsDockInput');
+          if (inp) setTimeout(() => inp.focus(), 40);
         });
-      }
+      });
+    }
 
-      const commentsOverlay = document.getElementById('commentsSheetOverlay');
-      if (commentsOverlay) {
-        commentsOverlay.addEventListener('click', (e) => {
-          if (e.target === commentsOverlay) {
-            state.showCommentsSheet = false;
-            renderDetailView();
+    const cancelReplyBtn = document.getElementById('cancelReplyBtn');
+    if (cancelReplyBtn) {
+      cancelReplyBtn.addEventListener('click', () => {
+        state.replyToCommentId = null;
+        renderCommentsView();
+      });
+    }
+
+    const commentsDockForm = document.getElementById('commentsDockForm');
+    if (commentsDockForm) {
+      commentsDockForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const entry = state.entries.find(x => x.id === state.selectedWordId);
+        const inp = document.getElementById('commentsDockInput');
+        if (!entry || !inp) return;
+        const text = inp.value.trim();
+        if (!text) return;
+        if (state.replyToCommentId) {
+          const parent = entry.comments.find(x => x.id === state.replyToCommentId);
+          if (parent) {
+            if (!Array.isArray(parent.replies)) parent.replies = [];
+            parent.replies.push({
+              id: uid('r'),
+              author: 'Siz (Topluluk)',
+              text,
+              createdAt: 'Az önce',
+              likes: 0,
+              likedByMe: false
+            });
           }
-        });
-      }
-
-      const commentForm = document.getElementById('addCommentForm');
-      if (commentForm) {
-        commentForm.addEventListener('submit', (e) => {
-          e.preventDefault();
-          const text = document.getElementById('newCommentText').value.trim();
-          if (!text) return;
+          state.replyToCommentId = null;
+        } else {
           entry.comments.push({
             id: uid('c'),
             author: 'Siz (Topluluk)',
             text,
-            createdAt: 'Az önce'
+            createdAt: 'Az önce',
+            likes: 0,
+            likedByMe: false,
+            replies: []
           });
-          saveEntries();
-          showToast('Yorumunuz eklendi');
-          renderDetailView();
-        });
-      }
+        }
+        inp.value = '';
+        saveEntries();
+        applyThemeAndHeader();
+        renderCommentsView();
+        showToast('Yorumunuz paylaşıldı');
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      });
     }
 
     let addFormSelectedBab = '';
@@ -3195,7 +3377,9 @@
 
     function render() {
       applyThemeAndHeader();
-      if (state.selectedWordId) {
+      if (state.selectedWordId && state.showCommentsPage) {
+        renderCommentsView();
+      } else if (state.selectedWordId) {
         renderDetailView();
       } else if (state.tab === 'search') {
         renderSearchTab();
@@ -3211,6 +3395,8 @@
     /* Üst satır gezinme olayları */
     function goHome() {
       state.detailHistory = [];
+      state.showCommentsPage = false;
+      state.replyToCommentId = null;
       state.selectedWordId = null;
       state.tab = 'search';
       render();
@@ -3226,12 +3412,18 @@
       const now = Date.now();
       if (now - lastBackAt < 350) return;
       lastBackAt = now;
-      if (state.selectedWordId) {
+      if (state.selectedWordId && state.showCommentsPage) {
+        state.showCommentsPage = false;
+        state.replyToCommentId = null;
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      } else if (state.selectedWordId) {
         state.editingMeaningId = null;
         state.editingVerbForms = false;
         state.showAddMeaning = false;
         state.showAddExample = false;
-        state.showCommentsSheet = false;
+        state.showCommentsPage = false;
+        state.replyToCommentId = null;
         if (state.detailHistory.length > 0) {
           state.selectedWordId = state.detailHistory.pop();
         } else {

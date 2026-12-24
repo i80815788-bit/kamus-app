@@ -25,6 +25,7 @@ import {
 } from './src/storage/offlineStore';
 import { SearchScreen } from './src/screens/SearchScreen';
 import { WordDetailScreen } from './src/screens/WordDetailScreen';
+import { CommentsScreen, countAllComments } from './src/screens/CommentsScreen';
 import { AddWordScreen } from './src/screens/AddWordScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { DialectPacksModal } from './src/components/DialectPacksModal';
@@ -43,6 +44,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('search');
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
   const [detailHistory, setDetailHistory] = useState<string[]>([]);
+  const [commentsOpen, setCommentsOpen] = useState(false);
   const [dialectModalVisible, setDialectModalVisible] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -64,6 +66,7 @@ export default function App() {
     if (selectedWordId) {
       setDetailHistory((prev) => [...prev, selectedWordId]);
     }
+    setCommentsOpen(false);
     setSelectedWordId(targetId);
   };
 
@@ -260,10 +263,33 @@ export default function App() {
     );
   };
 
-  const handleAddComment = (wordId: string, text: string) => {
+  const handleAddComment = (wordId: string, text: string, parentCommentId?: string) => {
     commitEntries(
       entries.map((entry) => {
         if (entry.id !== wordId) return entry;
+        if (parentCommentId) {
+          return {
+            ...entry,
+            comments: entry.comments.map((c) =>
+              c.id === parentCommentId
+                ? {
+                    ...c,
+                    replies: [
+                      ...(c.replies ?? []),
+                      {
+                        id: `r_${Date.now()}`,
+                        author: 'Siz (Topluluk)',
+                        text,
+                        createdAt: 'Az önce',
+                        likes: 0,
+                        likedByMe: false,
+                      },
+                    ],
+                  }
+                : c,
+            ),
+          };
+        }
         return {
           ...entry,
           comments: [
@@ -273,8 +299,45 @@ export default function App() {
               author: 'Siz (Topluluk)',
               text,
               createdAt: 'Az önce',
+              likes: 0,
+              likedByMe: false,
+              replies: [],
             },
           ],
+        };
+      }),
+    );
+  };
+
+  const handleToggleLikeComment = (wordId: string, commentId: string, replyId?: string) => {
+    commitEntries(
+      entries.map((entry) => {
+        if (entry.id !== wordId) return entry;
+        return {
+          ...entry,
+          comments: entry.comments.map((c) => {
+            if (c.id !== commentId) return c;
+            if (replyId) {
+              return {
+                ...c,
+                replies: (c.replies ?? []).map((r) => {
+                  if (r.id !== replyId) return r;
+                  const nextLiked = !r.likedByMe;
+                  return {
+                    ...r,
+                    likedByMe: nextLiked,
+                    likes: Math.max(0, (r.likes ?? 0) + (nextLiked ? 1 : -1)),
+                  };
+                }),
+              };
+            }
+            const nextLiked = !c.likedByMe;
+            return {
+              ...c,
+              likedByMe: nextLiked,
+              likes: Math.max(0, (c.likes ?? 0) + (nextLiked ? 1 : -1)),
+            };
+          }),
         };
       }),
     );
@@ -323,7 +386,9 @@ export default function App() {
           {(selectedEntry || tab !== 'search') && (
             <TouchableOpacity
               onPress={() => {
-                if (selectedEntry) {
+                if (selectedEntry && commentsOpen) {
+                  setCommentsOpen(false);
+                } else if (selectedEntry) {
                   if (detailHistory.length > 0) {
                     const prevId = detailHistory[detailHistory.length - 1];
                     setDetailHistory((prev) => prev.slice(0, -1));
@@ -345,18 +410,21 @@ export default function App() {
           <TouchableOpacity
             onPress={() => {
               setDetailHistory([]);
+              setCommentsOpen(false);
               setSelectedWordId(null);
               setTab('search');
             }}
           >
             <Text style={{ fontSize: 18, fontWeight: '700', color: palette.text }}>
-              {selectedEntry
-                ? ''
-                : tab === 'add'
-                  ? 'Katkı Yap'
-                  : tab === 'settings'
-                    ? 'Profil'
-                    : 'Kâmûs'}
+              {selectedEntry && commentsOpen
+                ? `Yorumlar (${countAllComments(selectedEntry)})`
+                : selectedEntry
+                  ? ''
+                  : tab === 'add'
+                    ? 'Katkı Yap'
+                    : tab === 'settings'
+                      ? 'Profil'
+                      : 'Kâmûs'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -390,10 +458,11 @@ export default function App() {
                 {settings.showHareke ? 'حَ' : 'ح'}
               </Text>
             </TouchableOpacity>
-          {!(!selectedEntry && tab === 'add') && (
+          {!(!selectedEntry && tab === 'add') && !(selectedEntry && commentsOpen) && (
             <TouchableOpacity
               onPress={() => {
                 setDetailHistory([]);
+                setCommentsOpen(false);
                 setSelectedWordId(null);
                 setTab(tab === 'add' ? 'search' : 'add');
               }}
@@ -419,6 +488,7 @@ export default function App() {
           <TouchableOpacity
             onPress={() => {
               setDetailHistory([]);
+              setCommentsOpen(false);
               setSelectedWordId(null);
               setTab(tab === 'settings' ? 'search' : 'settings');
             }}
@@ -454,7 +524,15 @@ export default function App() {
 
       {/* Aktif Ekran */}
       <View style={{ flex: 1 }}>
-        {selectedEntry ? (
+        {selectedEntry && commentsOpen ? (
+          <CommentsScreen
+            entry={selectedEntry}
+            settings={settings}
+            palette={palette}
+            onAddComment={handleAddComment}
+            onToggleLikeComment={handleToggleLikeComment}
+          />
+        ) : selectedEntry ? (
           <WordDetailScreen
             entry={selectedEntry}
             allEntries={entries}
@@ -470,7 +548,7 @@ export default function App() {
             onEditVerbForms={handleEditVerbForms}
             onVoteExample={handleVoteExample}
             onAddExample={handleAddExample}
-            onAddComment={handleAddComment}
+            onOpenComments={() => setCommentsOpen(true)}
           />
         ) : tab === 'search' ? (
           <SearchScreen
@@ -479,6 +557,7 @@ export default function App() {
             palette={palette}
             onSelectWord={(id) => {
               setDetailHistory([]);
+              setCommentsOpen(false);
               setSelectedWordId(id);
             }}
             onGoToAdd={() => setTab('add')}

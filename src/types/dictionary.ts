@@ -31,11 +31,23 @@ export interface ExampleSentence {
   userVote: 0 | 1;
 }
 
+export interface CommentReply {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: string;
+  likes?: number;
+  likedByMe?: boolean;
+}
+
 export interface DiscussionComment {
   id: string;
   author: string;
   text: string;
   createdAt: string;
+  likes?: number;
+  likedByMe?: boolean;
+  replies?: CommentReply[];
 }
 
 export interface VerbForms {
