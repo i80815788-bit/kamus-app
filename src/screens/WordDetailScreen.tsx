@@ -16,7 +16,7 @@ import {
 } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
 import { findRootVerbEntry, formatArabicDisplay } from '../utils/arabic';
-import { resolveEntryBab } from '../utils/verbBab';
+import { getVerbBabLabel, resolveEntryBab } from '../utils/verbBab';
 import { conjugateTurkishVerb } from '../utils/verbConjugation';
 
 interface WordDetailScreenProps {
@@ -110,7 +110,7 @@ export function WordDetailScreen({
   const hasVerified = entry.meanings.some((m) => m.verified);
   const totalVotesCount = entry.meanings.reduce((acc, m) => acc + m.votes, 0);
   const rootVerbEntry = useMemo(
-    () => (allEntries ? findRootVerbEntry(entry, allEntries) : null),
+    () => (allEntries ? findRootVerbEntry(entry, allEntries, getVerbBabLabel) : null),
     [entry, allEntries],
   );
   const babInfo = useMemo(

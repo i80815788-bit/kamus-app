@@ -62,7 +62,7 @@ export function findRootVerbEntry<
     dialect: string;
     meanings: { votes: number }[];
   },
->(entry: T, allEntries: T[]): T | null {
+>(entry: T, allEntries: T[], getBab?: (cand: T) => string | null): T | null {
   const rootKey = normalizeRootKey(entry.root);
   if (!rootKey) return null;
 
@@ -74,8 +74,32 @@ export function findRootVerbEntry<
     return c0 && c1 && c2;
   };
 
+  const isBaseRootVerb = (cand: T): boolean => {
+    if (cand.pos !== 'Fiil') return false;
+    if (getBab) {
+      const bab = getBab(cand);
+      if (bab) {
+        return /^[1-6]\.Bab$/.test(bab) || (rootKey.length === 4 && bab === 'فعللة');
+      }
+      return false;
+    }
+    // Yedek kontrol: sadece şeddesiz/mücerred sülâsî ya da rubâî
+    const plainAr = normalizeRootKey(cand.arabic);
+    const hasShadda = /\u0651/.test(cand.arabic);
+    if (rootKey.length === 3 && !hasShadda && (plainAr === rootKey || isHollowOrDefectiveForm1(plainAr))) {
+      return true;
+    }
+    if (rootKey.length === 4 && !hasShadda && plainAr === rootKey) {
+      return true;
+    }
+    return false;
+  };
+
+  // Zaten temel kök fiilin kendisindeysek başka bir fiile yönlendirme
+  if (isBaseRootVerb(entry)) return null;
+
   const candidates = allEntries.filter((cand) => {
-    if (cand.id === entry.id || cand.pos !== 'Fiil') return false;
+    if (cand.id === entry.id || !isBaseRootVerb(cand)) return false;
     const candRoot = normalizeRootKey(cand.root);
     const candPlain = normalizeRootKey(cand.arabic);
     return candRoot === rootKey || candPlain === rootKey;
@@ -106,12 +130,6 @@ export function findRootVerbEntry<
   };
 
   candidates.sort((a, b) => compareTuple(rank(a), rank(b)));
-  const best = candidates[0];
-
-  if (entry.pos === 'Fiil' && compareTuple(coreRank(best), coreRank(entry)) >= 0) {
-    return null;
-  }
-
-  return best;
+  return candidates[0];
 }
 

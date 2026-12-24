@@ -1372,8 +1372,18 @@
         return c0 && c1 && c2;
       };
 
+      const isBaseRootVerb = (cand) => {
+        if (cand.pos !== 'Fiil') return false;
+        const bab = getVerbBabLabel(cand);
+        if (!bab) return false;
+        return /^[1-6]\.Bab$/.test(bab) || (rootKey.length === 4 && bab === 'فعللة');
+      };
+
+      // Zaten temel kök fiilin kendisindeysek başka bir fiile yönlendirme
+      if (isBaseRootVerb(entry)) return null;
+
       const candidates = state.entries.filter(cand => {
-        if (cand.id === entry.id || cand.pos !== 'Fiil') return false;
+        if (cand.id === entry.id || !isBaseRootVerb(cand)) return false;
         const candRoot = normalizeRootKey(cand.root);
         const candPlain = normalizeRootKey(cand.arabic);
         return candRoot === rootKey || candPlain === rootKey;
@@ -1403,13 +1413,7 @@
       };
 
       candidates.sort((a, b) => compareTuple(rank(a), rank(b)));
-      const best = candidates[0];
-
-      if (entry.pos === 'Fiil' && compareTuple(coreRank(best), coreRank(entry)) >= 0) {
-        return null;
-      }
-
-      return best;
+      return candidates[0];
     }
 
     function normalizeWithInternalHareke(input) {
