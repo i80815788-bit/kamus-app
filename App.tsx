@@ -35,6 +35,7 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [tab, setTab] = useState<Tab>('search');
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
+  const [detailHistory, setDetailHistory] = useState<string[]>([]);
   const [dialectModalVisible, setDialectModalVisible] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -50,6 +51,14 @@ export default function App() {
 
   const palette = PALETTES[settings.theme];
   const selectedEntry = entries.find((e) => e.id === selectedWordId) ?? null;
+
+  const handleOpenEntry = (targetId: string) => {
+    if (!targetId || targetId === selectedWordId) return;
+    if (selectedWordId) {
+      setDetailHistory((prev) => [...prev, selectedWordId]);
+    }
+    setSelectedWordId(targetId);
+  };
 
   const commitEntries = (next: WordEntry[]) => {
     setEntries(next);
@@ -308,7 +317,13 @@ export default function App() {
             <TouchableOpacity
               onPress={() => {
                 if (selectedEntry) {
-                  setSelectedWordId(null);
+                  if (detailHistory.length > 0) {
+                    const prevId = detailHistory[detailHistory.length - 1];
+                    setDetailHistory((prev) => prev.slice(0, -1));
+                    setSelectedWordId(prevId);
+                  } else {
+                    setSelectedWordId(null);
+                  }
                 } else {
                   setTab('search');
                 }
@@ -321,6 +336,7 @@ export default function App() {
           )}
           <TouchableOpacity
             onPress={() => {
+              setDetailHistory([]);
               setSelectedWordId(null);
               setTab('search');
             }}
@@ -370,6 +386,7 @@ export default function App() {
           )}
           <TouchableOpacity
             onPress={() => {
+              setDetailHistory([]);
               setSelectedWordId(null);
               setTab(tab === 'add' ? 'search' : 'add');
             }}
@@ -402,6 +419,7 @@ export default function App() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
+              setDetailHistory([]);
               setSelectedWordId(null);
               setTab(tab === 'settings' ? 'search' : 'settings');
             }}
@@ -440,8 +458,10 @@ export default function App() {
         {selectedEntry ? (
           <WordDetailScreen
             entry={selectedEntry}
+            allEntries={entries}
             settings={settings}
             palette={palette}
+            onOpenEntry={handleOpenEntry}
             onToggleHareke={() => updateSettings({ showHareke: !settings.showHareke })}
             onVoteMeaning={handleVoteMeaning}
             onToggleVerifyMeaning={handleToggleVerify}
@@ -458,7 +478,10 @@ export default function App() {
             entries={entries}
             settings={settings}
             palette={palette}
-            onSelectWord={setSelectedWordId}
+            onSelectWord={(id) => {
+              setDetailHistory([]);
+              setSelectedWordId(id);
+            }}
             onGoToAdd={() => setTab('add')}
             onOpenDialectPacks={() => setDialectModalVisible(true)}
           />

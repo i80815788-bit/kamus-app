@@ -1208,6 +1208,7 @@
       tab: 'search', // 'search' | 'add' | 'settings' | 'dialects'
       prevTab: 'search',
       selectedWordId: null,
+      detailHistory: [],
       searchQuery: '',
       dialectFilter: 'Tümü',
       sortBy: 'top', // 'top' | 'votes' | 'new'
@@ -1321,6 +1322,68 @@
 
     function totalVotes(entry) {
       return entry.meanings.reduce((sum, m) => sum + (m.votes || 0), 0);
+    }
+
+    function normalizeRootKey(input) {
+      if (!input || input === '—') return '';
+      return stripHareke(String(input))
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/[ىي]/g, 'ي')
+        .replace(/[ؤ]/g, 'و')
+        .replace(/[ئ]/g, 'ي')
+        .replace(/[\s\-–—·,،.\/ـ]+/g, '');
+    }
+
+    function findRootVerbEntry(entry) {
+      const rootKey = normalizeRootKey(entry.root);
+      if (!rootKey) return null;
+
+      const isHollowOrDefectiveForm1 = (plainAr) => {
+        if (plainAr.length !== 3 || rootKey.length !== 3) return false;
+        const c0 = plainAr[0] === rootKey[0];
+        const c1 = plainAr[1] === rootKey[1] || ((rootKey[1] === 'و' || rootKey[1] === 'ي') && plainAr[1] === 'ا');
+        const c2 = plainAr[2] === rootKey[2] || ((rootKey[2] === 'و' || rootKey[2] === 'ي') && (plainAr[2] === 'ا' || plainAr[2] === 'ي'));
+        return c0 && c1 && c2;
+      };
+
+      const candidates = state.entries.filter(cand => {
+        if (cand.id === entry.id || cand.pos !== 'Fiil') return false;
+        const candRoot = normalizeRootKey(cand.root);
+        const candPlain = normalizeRootKey(cand.arabic);
+        return candRoot === rootKey || candPlain === rootKey;
+      });
+
+      if (candidates.length === 0) return null;
+
+      const coreRank = (cand) => {
+        const plainAr = normalizeRootKey(cand.arabic);
+        const formRank = plainAr === rootKey ? 0 : (isHollowOrDefectiveForm1(plainAr) ? 1 : 2);
+        const shaddaRank = /\u0651/.test(cand.arabic) ? 1 : 0;
+        const imperfectPenalty = (plainAr.length > rootKey.length && /^[يتنأا]/.test(plainAr)) ? 1 : 0;
+        const lenDiff = Math.abs(plainAr.length - rootKey.length);
+        return [formRank, shaddaRank, imperfectPenalty, lenDiff];
+      };
+
+      const compareTuple = (a, b) => {
+        for (let i = 0; i < a.length; i++) {
+          if (a[i] !== b[i]) return a[i] - b[i];
+        }
+        return 0;
+      };
+
+      const rank = (cand) => {
+        const dialectRank = cand.dialect === entry.dialect ? 0 : (cand.dialect === 'Fasih' ? 1 : 2);
+        return [dialectRank, ...coreRank(cand), -totalVotes(cand)];
+      };
+
+      candidates.sort((a, b) => compareTuple(rank(a), rank(b)));
+      const best = candidates[0];
+
+      if (entry.pos === 'Fiil' && compareTuple(coreRank(best), coreRank(entry)) >= 0) {
+        return null;
+      }
+
+      return best;
     }
 
     function getEntryScore(entry, q, rawQ) {
@@ -1657,6 +1720,7 @@
 
       document.querySelectorAll('.word-card').forEach(card => {
         card.addEventListener('click', () => {
+          state.detailHistory = [];
           state.selectedWordId = card.dataset.wordId;
           state.showAddMeaning = false;
           state.showAddExample = false;
@@ -1767,6 +1831,7 @@
 
       const hasVerified = entry.meanings.some(m => m.verified);
       const votes = totalVotes(entry);
+      const rootVerbEntry = findRootVerbEntry(entry);
 
       main.innerHTML = `
         <div class="space-y-4 fade-in">
@@ -1777,7 +1842,11 @@
               <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                 <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
                 <span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">${escapeHtml(entry.pos)}</span>
-                ${entry.root && entry.root !== '—' ? `<span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>` : ''}
+                ${entry.root && entry.root !== '—' ? (
+                  rootVerbEntry
+                    ? `<button id="rootJumpBtn" type="button" class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium border transition-colors hover:opacity-80" style="border-color: var(--text); color: var(--text);" title="${escapeHtml(displayArabic(rootVerbEntry.arabic))} fiilinin kartına git" aria-label="${escapeHtml(entry.root)} kök fiiline git">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span><span aria-hidden="true" style="color: var(--text-muted);">›</span></button>`
+                    : `<span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>`
+                ) : ''}
                 ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium pill-active">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
                 </span>` : ''}
@@ -1922,6 +1991,20 @@
           </section>
         </div>
       `;
+
+      const rootJumpBtn = document.getElementById('rootJumpBtn');
+      if (rootJumpBtn && rootVerbEntry) {
+        rootJumpBtn.addEventListener('click', () => {
+          state.detailHistory.push(entry.id);
+          state.editingMeaningId = null;
+          state.editingVerbForms = false;
+          state.showAddMeaning = false;
+          state.showAddExample = false;
+          state.selectedWordId = rootVerbEntry.id;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      }
 
       document.getElementById('copyWordBtn').addEventListener('click', () => {
         const text = displayArabic(entry.arabic);
@@ -2184,6 +2267,7 @@
         saveSettings();
       }
       saveEntries();
+      state.detailHistory = [];
       state.selectedWordId = newEntry.id;
       state.tab = 'search';
       showToast('Kelime sözlüğe eklendi');
@@ -2456,6 +2540,7 @@
 
     /* Üst satır gezinme olayları */
     function goHome() {
+      state.detailHistory = [];
       state.selectedWordId = null;
       state.tab = 'search';
       render();
@@ -2464,8 +2549,17 @@
 
     document.getElementById('backBtn').addEventListener('click', () => {
       if (state.selectedWordId) {
-        state.selectedWordId = null;
+        state.editingMeaningId = null;
+        state.editingVerbForms = false;
+        state.showAddMeaning = false;
+        state.showAddExample = false;
+        if (state.detailHistory.length > 0) {
+          state.selectedWordId = state.detailHistory.pop();
+        } else {
+          state.selectedWordId = null;
+        }
         render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
       } else if (state.tab === 'dialects') {
         closeDialectModal();
       } else {
@@ -2482,6 +2576,7 @@
     });
 
     document.getElementById('headerAddBtn').addEventListener('click', () => {
+      state.detailHistory = [];
       state.selectedWordId = null;
       state.tab = state.tab === 'add' ? 'search' : 'add';
       render();
@@ -2489,6 +2584,7 @@
     });
 
     document.getElementById('headerProfileBtn').addEventListener('click', () => {
+      state.detailHistory = [];
       state.selectedWordId = null;
       state.tab = state.tab === 'settings' ? 'search' : 'settings';
       render();

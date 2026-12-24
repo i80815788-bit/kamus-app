@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -15,13 +15,15 @@ import {
   WordEntry,
 } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
-import { formatArabicDisplay } from '../utils/arabic';
+import { findRootVerbEntry, formatArabicDisplay } from '../utils/arabic';
 import { conjugateTurkishVerb } from '../utils/verbConjugation';
 
 interface WordDetailScreenProps {
   entry: WordEntry;
+  allEntries?: WordEntry[];
   settings: AppSettings;
   palette: ThemePalette;
+  onOpenEntry?: (wordId: string) => void;
   onToggleHareke: () => void;
   onVoteMeaning?: (wordId: string, meaningId: string, dir: -1 | 1) => void;
   onToggleVerifyMeaning: (wordId: string, meaningId: string) => void;
@@ -59,8 +61,10 @@ const isSourceAuthor = (author?: string) =>
 
 export function WordDetailScreen({
   entry,
+  allEntries,
   settings,
   palette,
+  onOpenEntry,
   onToggleHareke,
   onToggleVerifyMeaning,
   onAddMeaning,
@@ -104,6 +108,10 @@ export function WordDetailScreen({
   const sortedExamples = [...entry.examples].sort((a, b) => b.votes - a.votes);
   const hasVerified = entry.meanings.some((m) => m.verified);
   const totalVotesCount = entry.meanings.reduce((acc, m) => acc + m.votes, 0);
+  const rootVerbEntry = useMemo(
+    () => (allEntries ? findRootVerbEntry(entry, allEntries) : null),
+    [entry, allEntries],
+  );
 
   const isVerb = entry.pos === 'Fiil' && Boolean(entry.verbForms);
   const trVerb = isVerb ? conjugateTurkishVerb(sortedMeanings[0]?.text ?? '') : null;
@@ -153,13 +161,34 @@ export function WordDetailScreen({
             <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
               <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
             </View>
-            {entry.root !== '—' && (
-              <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
-                <Text style={{ fontSize: 12, color: palette.textSecondary }}>
-                  Kök: {entry.root}
-                </Text>
-              </View>
-            )}
+            {entry.root !== '—' &&
+              (rootVerbEntry && onOpenEntry ? (
+                <TouchableOpacity
+                  onPress={() => onOpenEntry(rootVerbEntry.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${entry.root} kök fiiline git`}
+                  style={[
+                    styles.outlineBadge,
+                    {
+                      borderColor: palette.text,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+                    Kök: {entry.root}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: palette.textSecondary }}>›</Text>
+                </TouchableOpacity>
+              ) : (
+                <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
+                  <Text style={{ fontSize: 12, color: palette.textSecondary }}>
+                    Kök: {entry.root}
+                  </Text>
+                </View>
+              ))}
             {hasVerified && (
               <View style={[styles.badge, { backgroundColor: palette.invertedBg }]}>
                 <Text style={{ fontSize: 12, fontWeight: '600', color: palette.invertedText }}>
