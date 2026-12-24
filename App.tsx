@@ -169,6 +169,12 @@ export default function App() {
     muzari: string,
     masdar: string,
     emir: string,
+    trOverrides?: {
+      maziTr?: string;
+      muzariTr?: string;
+      masdarTr?: string;
+      emirTr?: string;
+    },
   ) => {
     commitEntries(
       entries.map((entry) => {
@@ -180,6 +186,10 @@ export default function App() {
             muzari: muzari || undefined,
             masdar: masdar || undefined,
             emir: emir || undefined,
+            maziTr: trOverrides?.maziTr || undefined,
+            muzariTr: trOverrides?.muzariTr || undefined,
+            masdarTr: trOverrides?.masdarTr || undefined,
+            emirTr: trOverrides?.emirTr || undefined,
           },
         };
       }),

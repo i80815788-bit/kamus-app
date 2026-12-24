@@ -28,7 +28,19 @@ interface WordDetailScreenProps {
   onAddMeaning: (wordId: string, text: string, note: string) => void;
   onEditMeaning: (wordId: string, meaningId: string, text: string, note: string) => void;
   onDeleteMeaning: (wordId: string, meaningId: string) => void;
-  onEditVerbForms: (wordId: string, mazi: string, muzari: string, masdar: string, emir: string) => void;
+  onEditVerbForms: (
+    wordId: string,
+    mazi: string,
+    muzari: string,
+    masdar: string,
+    emir: string,
+    trOverrides?: {
+      maziTr?: string;
+      muzariTr?: string;
+      masdarTr?: string;
+      emirTr?: string;
+    },
+  ) => void;
   onVoteExample: (wordId: string, exampleId: string) => void;
   onAddExample: (
     wordId: string,
@@ -72,6 +84,10 @@ export function WordDetailScreen({
   const [vfMuzari, setVfMuzari] = useState('');
   const [vfMasdar, setVfMasdar] = useState('');
   const [vfEmir, setVfEmir] = useState('');
+  const [vfMaziTr, setVfMaziTr] = useState('');
+  const [vfMuzariTr, setVfMuzariTr] = useState('');
+  const [vfMasdarTr, setVfMasdarTr] = useState('');
+  const [vfEmirTr, setVfEmirTr] = useState('');
 
   const [showExampleForm, setShowExampleForm] = useState(false);
   const [exArabic, setExArabic] = useState('');
@@ -94,10 +110,10 @@ export function WordDetailScreen({
 
   const verbRows = isVerb
     ? [
-        { label: 'Mazi', ar: entry.arabic, tr: trVerb?.mazi ?? '' },
-        { label: 'Muzari', ar: entry.verbForms?.muzari ?? '', tr: trVerb?.muzari ?? '' },
-        { label: 'Masdar', ar: entry.verbForms?.masdar ?? '', tr: trVerb?.masdar ?? '' },
-        { label: 'Emir', ar: entry.verbForms?.emir ?? '', tr: trVerb?.emir ?? '' },
+        { label: 'Mazi', ar: entry.arabic, tr: entry.verbForms?.maziTr || trVerb?.mazi || '' },
+        { label: 'Muzari', ar: entry.verbForms?.muzari ?? '', tr: entry.verbForms?.muzariTr || trVerb?.muzari || '' },
+        { label: 'Masdar', ar: entry.verbForms?.masdar ?? '', tr: entry.verbForms?.masdarTr || trVerb?.masdar || '' },
+        { label: 'Emir', ar: entry.verbForms?.emir ?? '', tr: entry.verbForms?.emirTr || trVerb?.emir || '' },
       ].filter((r) => Boolean(r.ar))
     : [];
 
@@ -192,10 +208,14 @@ export function WordDetailScreen({
                     setVfMuzari(entry.verbForms?.muzari ?? '');
                     setVfMasdar(entry.verbForms?.masdar ?? '');
                     setVfEmir(entry.verbForms?.emir ?? '');
+                    setVfMaziTr(entry.verbForms?.maziTr || trVerb?.mazi || '');
+                    setVfMuzariTr(entry.verbForms?.muzariTr || trVerb?.muzari || '');
+                    setVfMasdarTr(entry.verbForms?.masdarTr || trVerb?.masdar || '');
+                    setVfEmirTr(entry.verbForms?.emirTr || trVerb?.emir || '');
                   }
                   setEditingVerbForms((v) => !v);
                 }}
-                accessibilityLabel="Fiil kalıplarını düzenle"
+                accessibilityLabel="Fiil kalıplarını ve anlamlarını düzenle"
                 style={[
                   styles.iconCircleBtn,
                   {
@@ -219,28 +239,48 @@ export function WordDetailScreen({
 
         {verbRows.length > 0 ? (
           editingVerbForms ? (
-            <View style={{ padding: 14, gap: 8 }}>
+            <View style={{ padding: 14, gap: 10 }}>
               {[
-                ['Mazi', vfMazi, setVfMazi],
-                ['Muzari', vfMuzari, setVfMuzari],
-                ['Masdar', vfMasdar, setVfMasdar],
-                ['Emir', vfEmir, setVfEmir],
-              ].map(([lbl, val, setter]) => (
+                ['Mazi', vfMaziTr, setVfMaziTr, vfMazi, setVfMazi],
+                ['Muzari', vfMuzariTr, setVfMuzariTr, vfMuzari, setVfMuzari],
+                ['Masdar', vfMasdarTr, setVfMasdarTr, vfMasdar, setVfMasdar],
+                ['Emir', vfEmirTr, setVfEmirTr, vfEmir, setVfEmir],
+              ].map(([lbl, trVal, trSetter, arVal, arSetter]) => (
                 <View key={lbl as string} style={{ gap: 4 }}>
                   <Text style={{ fontSize: 11, color: palette.textMuted }}>{lbl as string}</Text>
-                  <TextInput
-                    value={val as string}
-                    onChangeText={setter as (v: string) => void}
-                    style={[
-                      styles.input,
-                      {
-                        borderColor: palette.border,
-                        backgroundColor: palette.bg,
-                        color: palette.text,
-                        textAlign: 'right',
-                      },
-                    ]}
-                  />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TextInput
+                      value={trVal as string}
+                      onChangeText={trSetter as (v: string) => void}
+                      placeholder="Türkçe anlam"
+                      placeholderTextColor={palette.textMuted}
+                      style={[
+                        styles.input,
+                        {
+                          flex: 1,
+                          borderColor: palette.border,
+                          backgroundColor: palette.bg,
+                          color: palette.text,
+                        },
+                      ]}
+                    />
+                    <TextInput
+                      value={arVal as string}
+                      onChangeText={arSetter as (v: string) => void}
+                      placeholder="Arapça"
+                      placeholderTextColor={palette.textMuted}
+                      style={[
+                        styles.input,
+                        {
+                          flex: 1,
+                          borderColor: palette.border,
+                          backgroundColor: palette.bg,
+                          color: palette.text,
+                          textAlign: 'right',
+                        },
+                      ]}
+                    />
+                  </View>
                 </View>
               ))}
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
@@ -252,13 +292,19 @@ export function WordDetailScreen({
                       vfMuzari.trim(),
                       vfMasdar.trim(),
                       vfEmir.trim(),
+                      {
+                        maziTr: vfMaziTr.trim() || undefined,
+                        muzariTr: vfMuzariTr.trim() || undefined,
+                        masdarTr: vfMasdarTr.trim() || undefined,
+                        emirTr: vfEmirTr.trim() || undefined,
+                      },
                     );
                     setEditingVerbForms(false);
                   }}
                   style={[styles.primaryBtn, { flex: 1, backgroundColor: palette.invertedBg }]}
                 >
                   <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
-                    Kalıpları Kaydet
+                    Kaydet
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity

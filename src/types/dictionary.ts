@@ -38,6 +38,10 @@ export interface VerbForms {
   muzari?: string;
   masdar?: string;
   emir?: string;
+  maziTr?: string;
+  muzariTr?: string;
+  masdarTr?: string;
+  emirTr?: string;
 }
 
 export interface WordEntry {
