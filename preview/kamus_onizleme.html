@@ -2735,14 +2735,32 @@
             </div>
           </section>
 
-          <!-- Canlı Önizleme -->
-          <section class="card-surface rounded-2xl p-5 space-y-2 text-center">
-            <p class="text-xs font-medium" style="color: var(--text-muted);">Canlı Yazı Önizlemesi</p>
-            <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">
-              ${escapeHtml(displayArabic('اَلْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ'))}
-            </div>
-            <p class="text-xs" style="color: var(--text-secondary);">Güzel söz sadakadır.</p>
-          </section>
+          <!-- Tek Birleşik Yazı Önizleme, Boyut ve Karakter Kartı -->
+          ${(() => {
+            const sizeIdx = Math.max(0, SIZE_OPTIONS.findIndex(s => s.id === state.settings.fontSize));
+            const canShrink = sizeIdx > 0;
+            const canGrow = sizeIdx < SIZE_OPTIONS.length - 1;
+            return `
+              <section class="card-surface rounded-2xl overflow-hidden">
+                <div class="px-5 pt-6 pb-4 flex flex-col items-center gap-3.5 text-center">
+                  <div id="settingsPreviewText" class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">
+                    ${escapeHtml(displayArabic('كِتَابٌ وَقَلَمٌ'))}
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <button id="fontSizeMinusBtn" type="button" ${canShrink ? '' : 'disabled'} class="tap-btn w-9 h-9 rounded-full btn-ghost flex items-center justify-center text-lg font-medium leading-none transition-opacity" style="${canShrink ? '' : 'opacity: 0.3; cursor: default;'}" aria-label="Yazı boyutunu küçült">−</button>
+                    <button id="fontSizePlusBtn" type="button" ${canGrow ? '' : 'disabled'} class="tap-btn w-9 h-9 rounded-full btn-ghost flex items-center justify-center text-lg font-medium leading-none transition-opacity" style="${canGrow ? '' : 'opacity: 0.3; cursor: default;'}" aria-label="Yazı boyutunu büyüt">+</button>
+                  </div>
+                </div>
+                <div class="border-t hairline p-3 grid grid-cols-2 gap-2">
+                  ${FONT_OPTIONS.map(f => `
+                    <button data-font="${f.id}" type="button" class="font-btn tap-btn rounded-xl py-2.5 px-3 text-xs font-semibold text-center transition-colors truncate ${state.settings.fontFamily === f.id ? 'pill-active' : 'pill-inactive'}">
+                      ${f.label}
+                    </button>
+                  `).join('')}
+                </div>
+              </section>
+            `;
+          })()}
 
           <!-- Lehçe Paketleri -->
           <section class="card-surface rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -2751,40 +2769,6 @@
               <p class="text-xs truncate" style="color: var(--text-muted);">Aktif: ${escapeHtml(activePackNames)}</p>
             </div>
             <button id="settingsManageDialectsBtn" class="btn-ghost px-3.5 py-2 rounded-full text-xs font-medium shrink-0">Yönet</button>
-          </section>
-
-          <!-- Yazı Boyutu -->
-          <section class="card-surface rounded-2xl p-4 space-y-3">
-            <div>
-              <p class="text-sm font-medium">Arapça Yazı Boyutu</p>
-              <p class="text-xs" style="color: var(--text-muted);">Harekeleri rahat okumak için boyutu ayarlayın</p>
-            </div>
-            <div class="grid grid-cols-4 gap-2">
-              ${SIZE_OPTIONS.map(s => `
-                <button data-size="${s.id}" class="size-btn py-2 px-1 rounded-xl text-xs font-medium transition-colors ${state.settings.fontSize === s.id ? 'pill-active' : 'pill-inactive'}">
-                  ${s.label}
-                </button>
-              `).join('')}
-            </div>
-          </section>
-
-          <!-- Arapça Yazı Karakteri -->
-          <section class="card-surface rounded-2xl p-4 space-y-2.5">
-            <div>
-              <p class="text-sm font-medium">Arapça Yazı Karakteri</p>
-              <p class="text-xs" style="color: var(--text-muted);">Okuma alışkanlığınıza en uygun stili seçin</p>
-            </div>
-            <div class="space-y-2">
-              ${FONT_OPTIONS.map(f => `
-                <button data-font="${f.id}" class="font-btn w-full rounded-xl p-3 flex items-center justify-between gap-3 text-left transition-colors ${state.settings.fontFamily === f.id ? 'pill-active' : 'pill-inactive'}">
-                  <div class="min-w-0">
-                    <p class="text-xs font-semibold">${f.label}</p>
-                    <p class="text-xs opacity-75 truncate">${f.desc}</p>
-                  </div>
-                  <span class="ar-text ar-font-${f.id} text-lg shrink-0">${escapeHtml(displayArabic(f.sample))}</span>
-                </button>
-              `).join('')}
-            </div>
           </section>
 
           <!-- Çevrimdışı Paket -->
@@ -2829,13 +2813,28 @@
 
       document.getElementById('settingsManageDialectsBtn').addEventListener('click', openDialectModal);
 
-      document.querySelectorAll('.size-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.settings.fontSize = btn.dataset.size;
-          saveSettings();
-          renderSettingsTab();
+      const fontSizeMinusBtn = document.getElementById('fontSizeMinusBtn');
+      const fontSizePlusBtn = document.getElementById('fontSizePlusBtn');
+      if (fontSizeMinusBtn) {
+        fontSizeMinusBtn.addEventListener('click', () => {
+          const idx = Math.max(0, SIZE_OPTIONS.findIndex(s => s.id === state.settings.fontSize));
+          if (idx > 0) {
+            state.settings.fontSize = SIZE_OPTIONS[idx - 1].id;
+            saveSettings();
+            renderSettingsTab();
+          }
         });
-      });
+      }
+      if (fontSizePlusBtn) {
+        fontSizePlusBtn.addEventListener('click', () => {
+          const idx = Math.max(0, SIZE_OPTIONS.findIndex(s => s.id === state.settings.fontSize));
+          if (idx < SIZE_OPTIONS.length - 1) {
+            state.settings.fontSize = SIZE_OPTIONS[idx + 1].id;
+            saveSettings();
+            renderSettingsTab();
+          }
+        });
+      }
 
       document.querySelectorAll('.font-btn').forEach(btn => {
         btn.addEventListener('click', () => {

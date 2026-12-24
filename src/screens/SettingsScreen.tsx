@@ -133,32 +133,112 @@ export function SettingsScreen({
         </View>
       </View>
 
-      {/* Canlı Önizleme */}
-      <View
-        style={[
-          styles.previewCard,
-          { backgroundColor: palette.card, borderColor: palette.border },
-        ]}
-      >
-        <Text style={{ fontSize: 12, color: palette.textMuted }}>Canlı Yazı Önizlemesi</Text>
-        <Text
-          style={{
-            fontSize: size.wordSize,
-            lineHeight: size.wordSize * arFont.lineHeightMultiplier,
-            fontFamily: arFont.fontFamily,
-            fontWeight: arFont.fontWeight,
-            color: palette.text,
-            textAlign: 'center',
-            writingDirection: 'rtl',
-            marginVertical: 6,
-          }}
-        >
-          {formatArabicDisplay('اَلْكَلِمَةُ الطَّيِّبَةُ صَدَقَةٌ', settings.showHareke)}
-        </Text>
-        <Text style={{ fontSize: 12, color: palette.textSecondary }}>
-          Güzel söz sadakadır.
-        </Text>
-      </View>
+      {/* Tek Birleşik Yazı Önizleme, Boyut ve Karakter Kartı */}
+      {(() => {
+        const sizeIdx = Math.max(
+          0,
+          FONT_SIZES.findIndex((s) => s.id === settings.fontSize),
+        );
+        const canShrink = sizeIdx > 0;
+        const canGrow = sizeIdx < FONT_SIZES.length - 1;
+        return (
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                padding: 0,
+                overflow: 'hidden',
+              },
+            ]}
+          >
+            <View style={{ paddingHorizontal: 18, paddingTop: 22, paddingBottom: 16, alignItems: 'center', gap: 14 }}>
+              <Text
+                style={{
+                  fontSize: size.wordSize,
+                  lineHeight: size.wordSize * arFont.lineHeightMultiplier,
+                  fontFamily: arFont.fontFamily,
+                  fontWeight: arFont.fontWeight,
+                  color: palette.text,
+                  textAlign: 'center',
+                  writingDirection: 'rtl',
+                }}
+              >
+                {formatArabicDisplay('كِتَابٌ وَقَلَمٌ', settings.showHareke)}
+              </Text>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <TouchableOpacity
+                  disabled={!canShrink}
+                  onPress={() => onUpdateSettings({ fontSize: FONT_SIZES[sizeIdx - 1].id })}
+                  accessibilityLabel="Yazı boyutunu küçült"
+                  style={[
+                    styles.stepBtn,
+                    { borderColor: palette.border, opacity: canShrink ? 1 : 0.3 },
+                  ]}
+                >
+                  <Text style={{ fontSize: 18, fontWeight: '600', color: palette.text, lineHeight: 20 }}>
+                    −
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  disabled={!canGrow}
+                  onPress={() => onUpdateSettings({ fontSize: FONT_SIZES[sizeIdx + 1].id })}
+                  accessibilityLabel="Yazı boyutunu büyüt"
+                  style={[
+                    styles.stepBtn,
+                    { borderColor: palette.border, opacity: canGrow ? 1 : 0.3 },
+                  ]}
+                >
+                  <Text style={{ fontSize: 18, fontWeight: '600', color: palette.text, lineHeight: 20 }}>
+                    +
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View
+              style={{
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderTopColor: palette.border,
+                padding: 12,
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                gap: 8,
+              }}
+            >
+              {ARABIC_FONTS.map((f) => {
+                const active = settings.fontFamily === f.id;
+                return (
+                  <TouchableOpacity
+                    key={f.id}
+                    onPress={() => onUpdateSettings({ fontFamily: f.id })}
+                    style={[
+                      styles.fontNameBtn,
+                      {
+                        backgroundColor: active ? palette.invertedBg : 'transparent',
+                        borderColor: active ? palette.invertedBg : palette.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '600',
+                        color: active ? palette.invertedText : palette.text,
+                      }}
+                    >
+                      {f.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        );
+      })()}
 
       {/* Lehçe Paketleri */}
       <View
@@ -195,96 +275,6 @@ export function SettingsScreen({
             Yönet
           </Text>
         </TouchableOpacity>
-      </View>
-
-      {/* Yazı Boyutu */}
-      <View
-        style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border, gap: 10 }]}
-      >
-        <Text style={[styles.rowTitle, { color: palette.text }]}>Arapça Yazı Boyutu</Text>
-        <View style={styles.sizeGrid}>
-          {FONT_SIZES.map((s) => {
-            const active = settings.fontSize === s.id;
-            return (
-              <TouchableOpacity
-                key={s.id}
-                onPress={() => onUpdateSettings({ fontSize: s.id })}
-                style={[
-                  styles.sizeBtn,
-                  {
-                    backgroundColor: active ? palette.invertedBg : 'transparent',
-                    borderColor: active ? palette.invertedBg : palette.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: '600',
-                    color: active ? palette.invertedText : palette.textSecondary,
-                  }}
-                >
-                  {s.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Yazı Karakteri */}
-      <View
-        style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border, gap: 8 }]}
-      >
-        <Text style={[styles.rowTitle, { color: palette.text }]}>Arapça Yazı Karakteri</Text>
-        {ARABIC_FONTS.map((f) => {
-          const active = settings.fontFamily === f.id;
-          return (
-            <TouchableOpacity
-              key={f.id}
-              onPress={() => onUpdateSettings({ fontFamily: f.id })}
-              style={[
-                styles.fontOption,
-                {
-                  backgroundColor: active ? palette.invertedBg : 'transparent',
-                  borderColor: active ? palette.invertedBg : palette.border,
-                },
-              ]}
-            >
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: '600',
-                    color: active ? palette.invertedText : palette.text,
-                  }}
-                >
-                  {f.label}
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 11,
-                    color: active ? palette.invertedText : palette.textMuted,
-                    opacity: active ? 0.8 : 1,
-                  }}
-                >
-                  {f.description}
-                </Text>
-              </View>
-              <Text
-                style={{
-                  fontSize: 18,
-                  fontFamily: f.fontFamily,
-                  fontWeight: f.fontWeight,
-                  color: active ? palette.invertedText : palette.text,
-                  writingDirection: 'rtl',
-                }}
-              >
-                {formatArabicDisplay('كِتَابٌ', settings.showHareke)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
       </View>
 
       {/* Çevrimdışı Depo */}
@@ -332,26 +322,27 @@ export function SettingsScreen({
 
 const styles = StyleSheet.create({
   content: { padding: 16, gap: 14, paddingBottom: 36 },
-  previewCard: { borderWidth: 1, borderRadius: 18, padding: 20, alignItems: 'center' },
   card: { borderWidth: 1, borderRadius: 18, padding: 14 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   rowTitle: { fontSize: 14, fontWeight: '600' },
   divider: { height: 1, marginVertical: 8 },
-  sizeGrid: { flexDirection: 'row', gap: 8 },
-  sizeBtn: {
-    flex: 1,
+  stepBtn: {
+    width: 38,
+    height: 38,
+    borderWidth: 1,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fontNameBtn: {
+    width: '48%',
+    flexGrow: 1,
     borderWidth: 1,
     borderRadius: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
     alignItems: 'center',
-  },
-  fontOption: {
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+    justifyContent: 'center',
   },
   statsRow: { flexDirection: 'row', gap: 8 },
   statBox: {
