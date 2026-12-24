@@ -1386,6 +1386,154 @@
       return best;
     }
 
+    function normalizeWithInternalHareke(input) {
+      return String(input || '')
+        .replace(/[\u0640\s]/g, '')
+        .replace(/[\u064B-\u064D]/g, '')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/[ىي]/g, 'ي')
+        .replace(/[\u064E\u064F\u0650\u0652]$/, '');
+    }
+
+    function parseArabicLetters(str) {
+      const clean = String(str || '').replace(/[\u0640\s]/g, '').replace(/[\u064B-\u064D]/g, '');
+      const out = [];
+      for (let i = 0; i < clean.length; i++) {
+        const ch = clean[i];
+        if (/[\u064E-\u0652\u0670]/.test(ch)) {
+          if (out.length) out[out.length - 1].marks += ch;
+        } else {
+          out.push({ ch, marks: '' });
+        }
+      }
+      return out;
+    }
+
+    function getVerbBabLabel(entry) {
+      if (!entry || entry.pos !== 'Fiil') return null;
+      const maziRaw = String(entry.arabic || '').trim();
+      const muzariRaw = String((entry.verbForms && entry.verbForms.muzari) || '').trim();
+      const masdarRaw = String((entry.verbForms && entry.verbForms.masdar) || '').trim();
+      const mazi = parseArabicLetters(maziRaw);
+      const muzari = parseArabicLetters(muzariRaw);
+      const pMazi = normalizeRootKey(maziRaw);
+      const pMuz = normalizeRootKey(muzariRaw);
+      const pMasd = normalizeRootKey(masdarRaw);
+      const maziLen = mazi.length;
+      const hasShadda = (idx) => Boolean(mazi[idx] && mazi[idx].marks.includes('\u0651'));
+      const firstVowel = (arr, idx) => {
+        const m = (arr[idx] && arr[idx].marks) || '';
+        if (m.includes('\u064E')) return 'a';
+        if (m.includes('\u064F')) return 'u';
+        if (m.includes('\u0650')) return 'i';
+        if (m.includes('\u0652')) return '0';
+        return '';
+      };
+
+      // Mezîd & rubâî bablar
+      if ((maziLen === 6 || (maziLen === 5 && (hasShadda(4) || (mazi[3] && mazi[3].ch === 'ا')))) && /^[اأإ]ست/.test(pMazi)) return 'استفعال';
+      if (pMasd.startsWith('است') && pMasd.length >= 6 && (pMasd[pMasd.length - 2] === 'ا' || pMasd.endsWith('ة'))) return 'استفعال';
+      if (maziLen === 5 && /^[اأإ]/.test(pMazi) && (mazi[2].ch === 'ت' || (mazi[2].ch === 'ط' && /[صضطظ]/.test(mazi[1].ch)) || (mazi[2].ch === 'د' && /[دذز]/.test(mazi[1].ch)) || (hasShadda(1) && /[تطد]/.test(mazi[1].ch)))) return 'افتعال';
+      if (maziLen === 4 && /^[اأإ]/.test(pMazi) && hasShadda(1) && /[تطد]/.test(mazi[1].ch)) return 'افتعال';
+      if ((maziLen === 5 || (maziLen === 4 && hasShadda(3))) && /^[اأإ]ن/.test(pMazi)) return 'انفعال';
+      if (maziLen === 4 && /^[اأإ]/.test(pMazi) && hasShadda(3)) return 'افعلال';
+      if (maziLen === 5 && mazi[0].ch === 'ت' && mazi[2].ch === 'ا') return 'تفاعل';
+      if (maziLen === 4 && mazi[0].ch === 'ت' && hasShadda(2)) return 'تفعّل';
+      if (maziLen === 5 && mazi[0].ch === 'ت' && mazi[2].ch !== 'ا') return 'تفعلل';
+      if (maziLen === 4 && mazi[0].ch === 'ت' && firstVowel(muzari, 0) === 'u') return 'فعللة';
+      if (maziLen === 4 && mazi[1].ch === 'ا' && pMazi[0] !== 'ا') return 'مفاعلة';
+      if ((maziLen === 4 && mazi[0].ch === 'أ') || (maziLen === 3 && mazi[0].ch === 'أ' && hasShadda(2)) || (maziLen === 3 && mazi[0].ch === 'آ')) return 'إفعال';
+      if (maziLen === 3 && hasShadda(1)) return 'تفعيل';
+      if (maziLen === 4 && !/[اأإآت]/.test(mazi[0].ch) && mazi[1].ch !== 'ا' && !hasShadda(2) && !hasShadda(3)) return 'فعللة';
+
+      if (maziLen === 3 && firstVowel(muzari, 0) === 'u' && pMuz[0] === 'ي') {
+        if (pMasd.startsWith('ت') && pMasd.includes('ي')) return 'تفعيل';
+        if (pMasd.startsWith('ا')) return 'إفعال';
+      }
+      if (maziLen === 4 && pMazi.startsWith('ا') && firstVowel(muzari, 0) === 'u') return 'إفعال';
+      if (maziLen === 4 && pMazi.startsWith('ت') && firstVowel(muzari, 0) === 'a' && muzari.length >= 5) return 'تفعّل';
+
+      // Sülâsî mücerred (1.Bab - 6.Bab)
+      if (maziLen === 3 && muzari.length >= 3) {
+        const mV = firstVowel(mazi, 1);
+        const zV = muzari.length >= 4 ? firstVowel(muzari, 2) : firstVowel(muzari, 1);
+
+        if (mazi[1].ch === 'ا') {
+          if (muzari.length >= 4 && muzari[2].ch === 'و') return '1.Bab';
+          if (muzari.length >= 4 && muzari[2].ch === 'ي') return '2.Bab';
+          if (muzari.length >= 4 && muzari[2].ch === 'ا') return '4.Bab';
+        }
+        if (mazi[2].ch === 'ا') {
+          if (pMuz.endsWith('و')) return '1.Bab';
+          if (pMuz.endsWith('ي')) return '2.Bab';
+          if (pMuz.endsWith('ا')) return '3.Bab';
+        }
+        if (mazi[2].ch === 'ى') {
+          if (pMuz.endsWith('ي')) return '2.Bab';
+          if (pMuz.endsWith('ا')) return '3.Bab';
+        }
+
+        if (mV === 'a' && zV === 'u') return '1.Bab';
+        if (mV === 'a' && zV === 'i') return '2.Bab';
+        if (mV === 'a' && zV === 'a') return '3.Bab';
+        if (mV === 'i' && zV === 'a') return '4.Bab';
+        if (mV === 'u' && zV === 'u') return '5.Bab';
+        if (mV === 'i' && zV === 'i') return '6.Bab';
+
+        if ((mazi[0].ch === 'و' || mazi[0].ch === 'ي') && muzari.length === 3) {
+          const zMid = firstVowel(muzari, 1);
+          if ((mV === 'a' || !mV) && zMid === 'i') return '2.Bab';
+          if ((mV === 'a' || !mV) && zMid === 'a') return '3.Bab';
+          if (mV === 'i' && zMid === 'i') return '6.Bab';
+          if (mV === 'i' && zMid === 'a') return '4.Bab';
+          if ((mV === 'a' || !mV) && zMid === 'u') return '1.Bab';
+        }
+
+        if (mV === 'a' && muzari[muzari.length - 1].ch === 'و') return '1.Bab';
+        if (mV === 'a' && muzari[muzari.length - 1].ch === 'ي') return '2.Bab';
+        if (mV === 'i' && muzari[muzari.length - 1].ch === 'ي') return '4.Bab';
+      }
+
+      if (maziLen === 2 && hasShadda(1) && muzari.length >= 3) {
+        const zV = firstVowel(muzari, 1);
+        if (zV === 'u') return '1.Bab';
+        if (zV === 'i') return '2.Bab';
+        if (zV === 'a') return '4.Bab';
+      }
+
+      return null;
+    }
+
+    function resolveEntryBab(entry) {
+      if (!entry) return null;
+      if (entry.pos === 'Fiil') {
+        const bab = getVerbBabLabel(entry);
+        return bab ? { bab, sourceVerb: null } : null;
+      }
+      if (entry.pos !== 'İsim') return null;
+
+      const firstNote = (entry.meanings && entry.meanings[0] && entry.meanings[0].note) || '';
+      if (/zarfıdır|edatıdır/i.test(firstNote)) return null;
+
+      const targetKey = normalizeWithInternalHareke(entry.arabic);
+      if (stripHareke(targetKey).length < 3) return null;
+      const eRoot = normalizeRootKey(entry.root);
+
+      const candidates = [];
+      for (const cand of state.entries) {
+        if (cand.pos !== 'Fiil' || !cand.verbForms || !cand.verbForms.masdar) continue;
+        if (normalizeWithInternalHareke(cand.verbForms.masdar) !== targetKey) continue;
+        const vRoot = normalizeRootKey(cand.root);
+        if (eRoot && vRoot && eRoot !== vRoot) continue;
+        const bab = getVerbBabLabel(cand);
+        if (!bab) continue;
+        candidates.push({ verb: cand, bab, votes: totalVotes(cand) });
+      }
+      if (candidates.length === 0) return null;
+      candidates.sort((a, b) => b.votes - a.votes);
+      return { bab: candidates[0].bab, sourceVerb: candidates[0].verb };
+    }
+
     function getEntryScore(entry, q, rawQ) {
       if (!q) return 0;
       if (!entry._searchKey || typeof entry._searchKey !== 'object') ensureIndexed(entry);
@@ -1832,6 +1980,8 @@
       const hasVerified = entry.meanings.some(m => m.verified);
       const votes = totalVotes(entry);
       const rootVerbEntry = findRootVerbEntry(entry);
+      const babInfo = resolveEntryBab(entry);
+      const isArabicBab = babInfo && /[\u0600-\u06FF]/.test(babInfo.bab);
 
       main.innerHTML = `
         <div class="space-y-4 fade-in">
@@ -1841,20 +1991,18 @@
             <div class="px-4 py-3 flex items-center justify-between gap-2 border-b hairline">
               <div class="flex items-center gap-1.5 flex-wrap min-w-0">
                 <span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(entry.dialect)}</span>
-                <span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">${escapeHtml(entry.pos)}</span>
                 ${entry.root && entry.root !== '—' ? (
                   rootVerbEntry
-                    ? `<button id="rootJumpBtn" type="button" class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium border transition-colors hover:opacity-80" style="border-color: var(--text); color: var(--text);" title="${escapeHtml(displayArabic(rootVerbEntry.arabic))} fiilinin kartına git" aria-label="${escapeHtml(entry.root)} kök fiiline git">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span><span aria-hidden="true" style="color: var(--text-muted);">›</span></button>`
-                    : `<span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">Kök: <span class="ar-text">${escapeHtml(entry.root)}</span></span>`
+                    ? `<button id="rootJumpBtn" type="button" class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium border transition-colors hover:opacity-80" style="border-color: var(--text); color: var(--text);" title="${escapeHtml(displayArabic(rootVerbEntry.arabic))} fiilinin kartına git" aria-label="${escapeHtml(entry.root)} kök fiiline git"><span class="ar-text">${escapeHtml(entry.root)}</span><span aria-hidden="true" style="color: var(--text-muted);">›</span></button>`
+                    : `<span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);"><span class="ar-text">${escapeHtml(entry.root)}</span></span>`
                 ) : ''}
+                <span class="text-xs px-2 py-0.5 rounded-full border hairline" style="color: var(--text-secondary);">${escapeHtml(entry.pos)}</span>
+                ${babInfo ? `<span class="text-xs px-2 py-0.5 rounded-full border hairline font-medium ${isArabicBab ? 'ar-text' : ''}" style="color: var(--text);" title="${babInfo.sourceVerb ? escapeHtml(displayArabic(babInfo.sourceVerb.arabic)) + ' fiilinin masdarı' : 'Bab bilgisi'}">${escapeHtml(babInfo.bab)}</span>` : ''}
                 ${hasVerified ? `<span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium pill-active">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z"/></svg>Doğrulandı
                 </span>` : ''}
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
-                <button id="copyWordBtn" type="button" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center transition-colors" aria-label="Kelimeyi kopyala" title="Kelimeyi kopyala">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                </button>
                 <button id="toggleDetailHarekeBtn" type="button" class="w-8 h-8 rounded-full flex items-center justify-center transition-colors ${state.settings.showHareke ? 'pill-active' : 'btn-ghost'}" aria-label="${state.settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}" title="${state.settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}">
                   <span class="ar-text text-sm font-bold leading-none">${state.settings.showHareke ? 'حَ' : 'ح'}</span>
                 </button>
@@ -1925,13 +2073,18 @@
               </div>
             `}
 
-            <div class="px-4 py-2.5 border-t hairline flex items-center justify-between text-xs" style="color: var(--text-muted);">
-              <div class="flex items-center gap-3">
+            <div class="px-4 py-2 border-t hairline flex items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
+              <div class="flex items-center gap-3 min-w-0">
                 <span>${entry.meanings.length} anlam</span>
                 <span>${entry.examples.length} örnek</span>
                 <span>${entry.comments.length} yorum</span>
               </div>
-              <span class="font-semibold" style="color: var(--text);">${votes} oy</span>
+              <div class="flex items-center gap-2.5 shrink-0">
+                <button id="copyWordBtn" type="button" class="w-7 h-7 rounded-full btn-ghost flex items-center justify-center transition-colors" aria-label="Kelimeyi kopyala" title="Kelimeyi kopyala">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                </button>
+                <span class="font-semibold" style="color: var(--text);">${votes} oy</span>
+              </div>
             </div>
           </section>
 

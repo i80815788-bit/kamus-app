@@ -16,6 +16,7 @@ import {
 } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
 import { findRootVerbEntry, formatArabicDisplay } from '../utils/arabic';
+import { resolveEntryBab } from '../utils/verbBab';
 import { conjugateTurkishVerb } from '../utils/verbConjugation';
 
 interface WordDetailScreenProps {
@@ -112,6 +113,10 @@ export function WordDetailScreen({
     () => (allEntries ? findRootVerbEntry(entry, allEntries) : null),
     [entry, allEntries],
   );
+  const babInfo = useMemo(
+    () => resolveEntryBab(entry, allEntries ?? [entry]),
+    [entry, allEntries],
+  );
 
   const isVerb = entry.pos === 'Fiil' && Boolean(entry.verbForms);
   const trVerb = isVerb ? conjugateTurkishVerb(sortedMeanings[0]?.text ?? '') : null;
@@ -158,9 +163,6 @@ export function WordDetailScreen({
                 {entry.dialect}
               </Text>
             </View>
-            <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
-              <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
-            </View>
             {entry.root !== '—' &&
               (rootVerbEntry && onOpenEntry ? (
                 <TouchableOpacity
@@ -178,17 +180,27 @@ export function WordDetailScreen({
                   ]}
                 >
                   <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
-                    Kök: {entry.root}
+                    {entry.root}
                   </Text>
                   <Text style={{ fontSize: 12, color: palette.textSecondary }}>›</Text>
                 </TouchableOpacity>
               ) : (
                 <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
                   <Text style={{ fontSize: 12, color: palette.textSecondary }}>
-                    Kök: {entry.root}
+                    {entry.root}
                   </Text>
                 </View>
               ))}
+            <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
+              <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
+            </View>
+            {!!babInfo && (
+              <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
+                <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+                  {babInfo.bab}
+                </Text>
+              </View>
+            )}
             {hasVerified && (
               <View style={[styles.badge, { backgroundColor: palette.invertedBg }]}>
                 <Text style={{ fontSize: 12, fontWeight: '600', color: palette.invertedText }}>
@@ -199,15 +211,6 @@ export function WordDetailScreen({
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <TouchableOpacity
-              onPress={() =>
-                Alert.alert('Kopyalandı', formatArabicDisplay(entry.arabic, settings.showHareke))
-              }
-              accessibilityLabel="Kelimeyi kopyala"
-              style={[styles.iconCircleBtn, { borderColor: palette.border }]}
-            >
-              <Text style={{ fontSize: 14, color: palette.text }}>⧉</Text>
-            </TouchableOpacity>
             <TouchableOpacity
               onPress={onToggleHareke}
               accessibilityLabel={settings.showHareke ? 'Harekeyi gizle' : 'Harekeyi göster'}
@@ -423,21 +426,36 @@ export function WordDetailScreen({
         <View
           style={{
             paddingHorizontal: 14,
-            paddingVertical: 10,
+            paddingVertical: 8,
             borderTopWidth: StyleSheet.hairlineWidth,
             borderTopColor: palette.border,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
+            gap: 8,
           }}
         >
           <Text style={{ fontSize: 12, color: palette.textMuted }}>
             {entry.meanings.length} anlam · {entry.examples.length} örnek ·{' '}
             {entry.comments.length} yorum
           </Text>
-          <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
-            {totalVotesCount} oy
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <TouchableOpacity
+              onPress={() =>
+                Alert.alert('Kopyalandı', formatArabicDisplay(entry.arabic, settings.showHareke))
+              }
+              accessibilityLabel="Kelimeyi kopyala"
+              style={[
+                styles.iconCircleBtn,
+                { width: 30, height: 30, borderColor: palette.border },
+              ]}
+            >
+              <Text style={{ fontSize: 13, color: palette.text }}>⧉</Text>
+            </TouchableOpacity>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
+              {totalVotesCount} oy
+            </Text>
+          </View>
         </View>
       </View>
 
