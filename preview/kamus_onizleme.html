@@ -1283,8 +1283,10 @@
 
       const addActive = !state.selectedWordId && state.tab === 'add';
       const profileActive = !state.selectedWordId && state.tab === 'settings';
-      addBtn.classList.toggle('pill-active', addActive);
-      addBtn.classList.toggle('btn-ghost', !addActive);
+      addBtn.classList.toggle('hidden', addActive);
+      addBtn.classList.toggle('flex', !addActive);
+      addBtn.classList.remove('pill-active');
+      addBtn.classList.add('btn-ghost');
       profileBtn.classList.toggle('pill-active', profileActive);
       profileBtn.classList.toggle('btn-ghost', !profileActive);
 
@@ -1409,8 +1411,79 @@
       return out;
     }
 
+    const SULASI_BABS = [
+      { value: '1.Bab', label: '1.Bab (فَعَلَ - يَفْعُلُ)' },
+      { value: '2.Bab', label: '2.Bab (فَعَلَ - يَفْعِلُ)' },
+      { value: '3.Bab', label: '3.Bab (فَعَلَ - يَفْعَلُ)' },
+      { value: '4.Bab', label: '4.Bab (فَعِلَ - يَفْعَلُ)' },
+      { value: '5.Bab', label: '5.Bab (فَعُلَ - يَفْعُلُ)' },
+      { value: '6.Bab', label: '6.Bab (فَعِلَ - يَفْعِلُ)' }
+    ];
+
+    function detectVerbBabFromArabic(arabicRaw) {
+      const raw = String(arabicRaw || '').trim();
+      const letters = parseArabicLetters(raw);
+      const p = normalizeRootKey(raw);
+      const len = letters.length;
+      if (len < 2) return { mode: 'manual', bab: null, suggestedBab: null };
+
+      const hasShadda = (idx) => Boolean(letters[idx] && letters[idx].marks.includes('\u0651'));
+      const firstVowel = (idx) => {
+        const m = (letters[idx] && letters[idx].marks) || '';
+        if (m.includes('\u064E')) return 'a';
+        if (m.includes('\u064F')) return 'u';
+        if (m.includes('\u0650')) return 'i';
+        if (m.includes('\u0652')) return '0';
+        return '';
+      };
+
+      if ((len === 6 || (len === 5 && (hasShadda(4) || (letters[3] && letters[3].ch === 'ا')))) && /^[اأإ]ست/.test(p)) {
+        return { mode: 'auto', bab: 'استفعال', suggestedBab: null };
+      }
+      if (len === 5 && /^[اأإ]/.test(p) && (letters[2].ch === 'ت' || (letters[2].ch === 'ط' && /[صضطظ]/.test(letters[1].ch)) || (letters[2].ch === 'د' && /[دذز]/.test(letters[1].ch)) || (hasShadda(1) && /[تطد]/.test(letters[1].ch)))) {
+        return { mode: 'auto', bab: 'افتعال', suggestedBab: null };
+      }
+      if (len === 4 && /^[اأإ]/.test(p) && hasShadda(1) && /[تطد]/.test(letters[1].ch)) {
+        return { mode: 'auto', bab: 'افتعال', suggestedBab: null };
+      }
+      if ((len === 5 || (len === 4 && hasShadda(3))) && /^[اأإ]ن/.test(p)) {
+        return { mode: 'auto', bab: 'انفعال', suggestedBab: null };
+      }
+      if (len === 4 && /^[اأإ]/.test(p) && hasShadda(3)) {
+        return { mode: 'auto', bab: 'افعلال', suggestedBab: null };
+      }
+      if (len === 5 && letters[0].ch === 'ت' && letters[2].ch === 'ا') {
+        return { mode: 'auto', bab: 'تفاعل', suggestedBab: null };
+      }
+      if (len === 4 && letters[0].ch === 'ت' && hasShadda(2)) {
+        return { mode: 'auto', bab: 'تفعّل', suggestedBab: null };
+      }
+      if (len === 5 && letters[0].ch === 'ت' && letters[2].ch !== 'ا') {
+        return { mode: 'auto', bab: 'تفعلل', suggestedBab: null };
+      }
+      if (len === 4 && letters[0].ch === 'ت' && firstVowel(1) === '0') {
+        return { mode: 'auto', bab: 'فعللة', suggestedBab: null };
+      }
+      if (len === 4 && letters[1].ch === 'ا' && p[0] !== 'ا') {
+        return { mode: 'auto', bab: 'مفاعلة', suggestedBab: null };
+      }
+      if ((len === 4 && letters[0].ch === 'أ') || (len === 3 && letters[0].ch === 'أ' && hasShadda(2)) || (len === 3 && letters[0].ch === 'آ')) {
+        return { mode: 'auto', bab: 'إفعال', suggestedBab: null };
+      }
+      if (len === 3 && hasShadda(1)) {
+        return { mode: 'auto', bab: 'تفعيل', suggestedBab: null };
+      }
+      if (len === 4 && !/[اأإآت]/.test(letters[0].ch) && letters[1].ch !== 'ا' && !hasShadda(2) && !hasShadda(3)) {
+        return { mode: 'auto', bab: 'فعللة', suggestedBab: null };
+      }
+
+      const suggestedBab = (len === 3 && firstVowel(1) === 'u') ? '5.Bab' : null;
+      return { mode: 'manual', bab: null, suggestedBab };
+    }
+
     function getVerbBabLabel(entry) {
       if (!entry || entry.pos !== 'Fiil') return null;
+      if (entry.bab) return entry.bab;
       const maziRaw = String(entry.arabic || '').trim();
       const muzariRaw = String((entry.verbForms && entry.verbForms.muzari) || '').trim();
       const masdarRaw = String((entry.verbForms && entry.verbForms.masdar) || '').trim();
@@ -2366,6 +2439,8 @@
       });
     }
 
+    let addFormSelectedBab = '';
+
     function submitNewWord() {
       const fArabic = document.getElementById('fArabic');
       if (!fArabic) return;
@@ -2380,6 +2455,19 @@
       const exTr = document.getElementById('fExTurkish').value.trim();
       const exCtx = document.getElementById('fExContext').value;
 
+      let bab;
+      if (pos === 'Fiil') {
+        const det = detectVerbBabFromArabic(arabic);
+        if (det.mode === 'auto' && det.bab) {
+          bab = det.bab;
+        } else {
+          const fBab = document.getElementById('fBab');
+          const manualVal = fBab ? fBab.value : addFormSelectedBab;
+          if (manualVal) bab = manualVal;
+          else if (det.suggestedBab) bab = det.suggestedBab;
+        }
+      }
+
       const newEntry = {
         id: uid('w'),
         arabic: arabic || '—',
@@ -2387,6 +2475,7 @@
         root,
         pos,
         dialect,
+        ...(bab ? { bab } : {}),
         createdAt: new Date().toISOString().slice(0, 10),
         meanings: [
           {
@@ -2420,12 +2509,54 @@
         saveSettings();
       }
       saveEntries();
+      addFormSelectedBab = '';
       state.detailHistory = [];
       state.selectedWordId = newEntry.id;
       state.tab = 'search';
       showToast('Kelime sözlüğe eklendi');
       render();
       window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function updateAddBabSlot() {
+      const slot = document.getElementById('fBabSlot');
+      const fPos = document.getElementById('fPos');
+      const fArabic = document.getElementById('fArabic');
+      if (!slot || !fPos || !fArabic) return;
+
+      if (fPos.value !== 'Fiil') {
+        slot.innerHTML = '';
+        slot.classList.add('invisible');
+        return;
+      }
+
+      slot.classList.remove('invisible');
+      const det = detectVerbBabFromArabic(fArabic.value);
+
+      if (det.mode === 'auto' && det.bab) {
+        slot.innerHTML = `
+          <label class="text-xs font-medium" style="color: var(--text-secondary);">Bab (otomatik)</label>
+          <div class="input-field ar-text w-full rounded-xl px-3 py-2 text-xs font-semibold flex items-center justify-center" style="min-height: 34px; color: var(--text);">
+            ${escapeHtml(det.bab)}
+          </div>
+        `;
+      } else {
+        const currentVal = addFormSelectedBab || det.suggestedBab || '';
+        slot.innerHTML = `
+          <label for="fBab" class="text-xs font-medium" style="color: var(--text-secondary);">Bab</label>
+          <select id="fBab" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+            <option value="">Bab seç...</option>
+            ${SULASI_BABS.map(b => `<option value="${b.value}" ${currentVal === b.value ? 'selected' : ''}>${b.label}</option>`).join('')}
+          </select>
+        `;
+        const fBab = document.getElementById('fBab');
+        if (fBab) {
+          fBab.value = currentVal;
+          fBab.addEventListener('change', () => {
+            addFormSelectedBab = fBab.value;
+          });
+        }
+      }
     }
 
     function renderAddTab() {
@@ -2435,11 +2566,14 @@
           <div class="space-y-3 card-surface rounded-2xl p-4">
             <h2 class="text-sm font-semibold">Kelime Bilgileri</h2>
 
-            <div class="space-y-1">
-              <label class="text-xs font-medium" style="color: var(--text-secondary);">Kelime Türü</label>
-              <select id="fPos" class="input-field w-full rounded-xl px-3 py-2 text-xs">
-                ${POS_LIST.map(p => `<option value="${p}">${p}</option>`).join('')}
-              </select>
+            <div class="grid grid-cols-2 gap-2.5 items-start">
+              <div id="fBabSlot" class="space-y-1 invisible"></div>
+              <div class="space-y-1">
+                <label for="fPos" class="text-xs font-medium" style="color: var(--text-secondary);">Kelime Türü</label>
+                <select id="fPos" class="input-field w-full rounded-xl px-3 py-2 text-xs">
+                  ${POS_LIST.map(p => `<option value="${p}">${p}</option>`).join('')}
+                </select>
+              </div>
             </div>
 
             <div class="space-y-1">
@@ -2486,6 +2620,17 @@
           </div>
         </form>
       `;
+
+      addFormSelectedBab = '';
+      const fPos = document.getElementById('fPos');
+      const fArabic = document.getElementById('fArabic');
+      if (fPos) {
+        fPos.addEventListener('change', updateAddBabSlot);
+      }
+      if (fArabic) {
+        fArabic.addEventListener('input', updateAddBabSlot);
+      }
+      updateAddBabSlot();
 
       document.getElementById('newWordForm').addEventListener('submit', (e) => {
         e.preventDefault();

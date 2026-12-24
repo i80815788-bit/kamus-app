@@ -384,39 +384,32 @@ export default function App() {
               </Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity
-            onPress={() => {
-              setDetailHistory([]);
-              setSelectedWordId(null);
-              setTab(tab === 'add' ? 'search' : 'add');
-            }}
-            style={[
-              styles.addBtn,
-              {
-                backgroundColor:
-                  !selectedEntry && tab === 'add'
-                    ? palette.invertedBg
-                    : 'transparent',
-                borderColor:
-                  !selectedEntry && tab === 'add'
-                    ? palette.invertedBg
-                    : palette.border,
-              },
-            ]}
-          >
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: '600',
-                color:
-                  !selectedEntry && tab === 'add'
-                    ? palette.invertedText
-                    : palette.text,
+          {!(!selectedEntry && tab === 'add') && (
+            <TouchableOpacity
+              onPress={() => {
+                setDetailHistory([]);
+                setSelectedWordId(null);
+                setTab(tab === 'add' ? 'search' : 'add');
               }}
+              style={[
+                styles.addBtn,
+                {
+                  backgroundColor: 'transparent',
+                  borderColor: palette.border,
+                },
+              ]}
             >
-              + Katkı Yap
-            </Text>
-          </TouchableOpacity>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: '600',
+                  color: palette.text,
+                }}
+              >
+                + Katkı Yap
+              </Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             onPress={() => {
               setDetailHistory([]);

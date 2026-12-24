@@ -17,6 +17,7 @@ import {
   WordPos,
 } from '../types/dictionary';
 import { ThemePalette } from '../theme/tokens';
+import { SULASI_BABS, detectVerbBabFromArabic } from '../utils/verbBab';
 
 interface AddWordScreenProps {
   palette: ThemePalette;
@@ -29,11 +30,20 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
   const [root, setRoot] = useState('');
   const [dialect, setDialect] = useState<Dialect>('Fasih');
   const [pos, setPos] = useState<WordPos>('İsim');
+  const [selectedBab, setSelectedBab] = useState('');
   const [meaning, setMeaning] = useState('');
   const [note, setNote] = useState('');
   const [exArabic, setExArabic] = useState('');
   const [exTurkish, setExTurkish] = useState('');
   const [exContext, setExContext] = useState<UsageContext>('Günlük');
+
+  const detectedBab = pos === 'Fiil' ? detectVerbBabFromArabic(arabic) : null;
+  const effectiveBab =
+    pos === 'Fiil'
+      ? detectedBab?.mode === 'auto'
+        ? detectedBab.bab ?? undefined
+        : selectedBab || detectedBab?.suggestedBab || undefined
+      : undefined;
 
   const handleSubmit = () => {
     const now = new Date().toISOString().slice(0, 10);
@@ -51,6 +61,7 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
       root: root.trim() || '—',
       dialect,
       pos,
+      ...(effectiveBab ? { bab: effectiveBab } : {}),
       createdAt: now,
       meanings: [
         {
@@ -83,11 +94,14 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
     setArabic('');
     setTranslit('');
     setRoot('');
+    setSelectedBab('');
     setMeaning('');
     setNote('');
     setExArabic('');
     setExTurkish('');
   };
+
+  const activeManualBab = selectedBab || detectedBab?.suggestedBab || '';
 
   return (
     <View style={{ flex: 1, backgroundColor: palette.bg }}>
@@ -101,31 +115,95 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
         >
           <Text style={[styles.cardTitle, { color: palette.text }]}>Kelime Bilgileri</Text>
 
-          <Text style={[styles.label, { color: palette.textSecondary }]}>Kelime Türü</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {POS_LIST.map((p) => (
-              <TouchableOpacity
-                key={p}
-                onPress={() => setPos(p)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: pos === p ? palette.invertedBg : 'transparent',
-                    borderColor: pos === p ? palette.invertedBg : palette.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    fontSize: 12,
-                    color: pos === p ? palette.invertedText : palette.textSecondary,
-                  }}
-                >
-                  {p}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+            <View style={{ flex: 1 }}>
+              {pos === 'Fiil' && detectedBab && (
+                <View style={{ gap: 4 }}>
+                  <Text style={[styles.label, { color: palette.textSecondary }]}>
+                    {detectedBab.mode === 'auto' ? 'Bab (otomatik)' : 'Bab'}
+                  </Text>
+                  {detectedBab.mode === 'auto' ? (
+                    <View
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: palette.surface,
+                          borderColor: palette.border,
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: palette.text }}>
+                        {detectedBab.bab}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+                      {SULASI_BABS.map((b) => {
+                        const active = activeManualBab === b.value;
+                        return (
+                          <TouchableOpacity
+                            key={b.value}
+                            onPress={() => setSelectedBab(active && selectedBab ? '' : b.value)}
+                            style={[
+                              styles.chip,
+                              {
+                                paddingHorizontal: 8,
+                                paddingVertical: 5,
+                                backgroundColor: active ? palette.invertedBg : 'transparent',
+                                borderColor: active ? palette.invertedBg : palette.border,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontWeight: active ? '600' : '400',
+                                color: active ? palette.invertedText : palette.textSecondary,
+                              }}
+                            >
+                              {b.value}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              )}
+            </View>
+
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[styles.label, { color: palette.textSecondary }]}>Kelime Türü</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5 }}>
+                {POS_LIST.map((p) => (
+                  <TouchableOpacity
+                    key={p}
+                    onPress={() => setPos(p)}
+                    style={[
+                      styles.chip,
+                      {
+                        paddingHorizontal: 9,
+                        paddingVertical: 5,
+                        backgroundColor: pos === p ? palette.invertedBg : 'transparent',
+                        borderColor: pos === p ? palette.invertedBg : palette.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        color: pos === p ? palette.invertedText : palette.textSecondary,
+                      }}
+                    >
+                      {p}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </View>
 
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             Arapça Kelime (harekeli veya harekesiz)

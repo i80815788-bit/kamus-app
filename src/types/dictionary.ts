@@ -52,6 +52,7 @@ export interface WordEntry {
   pos: WordPos;
   dialect: Dialect;
   createdAt: string;
+  bab?: string;
   verbForms?: VerbForms;
   meanings: MeaningEntry[];
   examples: ExampleSentence[];

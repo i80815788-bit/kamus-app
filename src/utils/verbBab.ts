@@ -6,12 +6,117 @@ interface BabCandidate {
   root: string;
   pos: string;
   dialect: string;
+  bab?: string;
   verbForms?: {
     muzari?: string;
     masdar?: string;
     emir?: string;
   };
   meanings?: { note?: string; votes?: number }[];
+}
+
+export const SULASI_BABS: { value: string; label: string }[] = [
+  { value: '1.Bab', label: '1.Bab (فَعَلَ - يَفْعُلُ)' },
+  { value: '2.Bab', label: '2.Bab (فَعَلَ - يَفْعِلُ)' },
+  { value: '3.Bab', label: '3.Bab (فَعَلَ - يَفْعَلُ)' },
+  { value: '4.Bab', label: '4.Bab (فَعِلَ - يَفْعَلُ)' },
+  { value: '5.Bab', label: '5.Bab (فَعُلَ - يَفْعُلُ)' },
+  { value: '6.Bab', label: '6.Bab (فَعِلَ - يَفْعِلُ)' },
+];
+
+export interface DetectedAddBab {
+  mode: 'auto' | 'manual';
+  bab: string | null;
+  suggestedBab: string | null;
+}
+
+/**
+ * Katkı Yap formunda yazılan Arapça fiilin 3 harfli (sülâsî mücerred) mi
+ * yoksa mezîd/rubâî mi olduğunu anlık analiz eder.
+ * - Mezîd/rubâî ise mode: 'auto' ve bab adını döndürür.
+ * - 3 harfli ise mode: 'manual' döndürür (فَعُلَ için 5.Bab önerir).
+ */
+export function detectVerbBabFromArabic(arabicRaw: string): DetectedAddBab {
+  const raw = String(arabicRaw || '').trim();
+  const letters = parseArabicLetters(raw);
+  const p = normalizeRootKey(raw);
+  const len = letters.length;
+
+  if (len < 2) {
+    return { mode: 'manual', bab: null, suggestedBab: null };
+  }
+
+  const hasShadda = (idx: number) => Boolean(letters[idx]?.marks.includes('\u0651'));
+  const firstVowel = (idx: number) => {
+    const m = letters[idx]?.marks ?? '';
+    if (m.includes('\u064E')) return 'a';
+    if (m.includes('\u064F')) return 'u';
+    if (m.includes('\u0650')) return 'i';
+    if (m.includes('\u0652')) return '0';
+    return '';
+  };
+
+  // Mezîd & rubâî bablar (otomatik seçim)
+  if ((len === 6 || (len === 5 && (hasShadda(4) || letters[3]?.ch === 'ا'))) && /^[اأإ]ست/.test(p)) {
+    return { mode: 'auto', bab: 'استفعال', suggestedBab: null };
+  }
+  if (
+    len === 5 &&
+    /^[اأإ]/.test(p) &&
+    (letters[2]?.ch === 'ت' ||
+      (letters[2]?.ch === 'ط' && /[صضطظ]/.test(letters[1]?.ch ?? '')) ||
+      (letters[2]?.ch === 'د' && /[دذز]/.test(letters[1]?.ch ?? '')) ||
+      (hasShadda(1) && /[تطد]/.test(letters[1]?.ch ?? '')))
+  ) {
+    return { mode: 'auto', bab: 'افتعال', suggestedBab: null };
+  }
+  if (len === 4 && /^[اأإ]/.test(p) && hasShadda(1) && /[تطد]/.test(letters[1]?.ch ?? '')) {
+    return { mode: 'auto', bab: 'افتعال', suggestedBab: null };
+  }
+  if ((len === 5 || (len === 4 && hasShadda(3))) && /^[اأإ]ن/.test(p)) {
+    return { mode: 'auto', bab: 'انفعال', suggestedBab: null };
+  }
+  if (len === 4 && /^[اأإ]/.test(p) && hasShadda(3)) {
+    return { mode: 'auto', bab: 'افعلال', suggestedBab: null };
+  }
+  if (len === 5 && letters[0]?.ch === 'ت' && letters[2]?.ch === 'ا') {
+    return { mode: 'auto', bab: 'تفاعل', suggestedBab: null };
+  }
+  if (len === 4 && letters[0]?.ch === 'ت' && hasShadda(2)) {
+    return { mode: 'auto', bab: 'تفعّل', suggestedBab: null };
+  }
+  if (len === 5 && letters[0]?.ch === 'ت' && letters[2]?.ch !== 'ا') {
+    return { mode: 'auto', bab: 'تفعلل', suggestedBab: null };
+  }
+  if (len === 4 && letters[0]?.ch === 'ت' && firstVowel(1) === '0') {
+    return { mode: 'auto', bab: 'فعللة', suggestedBab: null };
+  }
+  if (len === 4 && letters[1]?.ch === 'ا' && p[0] !== 'ا') {
+    return { mode: 'auto', bab: 'مفاعلة', suggestedBab: null };
+  }
+  if (
+    (len === 4 && letters[0]?.ch === 'أ') ||
+    (len === 3 && letters[0]?.ch === 'أ' && hasShadda(2)) ||
+    (len === 3 && letters[0]?.ch === 'آ')
+  ) {
+    return { mode: 'auto', bab: 'إفعال', suggestedBab: null };
+  }
+  if (len === 3 && hasShadda(1)) {
+    return { mode: 'auto', bab: 'تفعيل', suggestedBab: null };
+  }
+  if (
+    len === 4 &&
+    !/[اأإآت]/.test(letters[0]?.ch ?? '') &&
+    letters[1]?.ch !== 'ا' &&
+    !hasShadda(2) &&
+    !hasShadda(3)
+  ) {
+    return { mode: 'auto', bab: 'فعللة', suggestedBab: null };
+  }
+
+  // 3 harfli sülâsî mücerred (6 bab kullanıcı tarafından seçilir)
+  const suggestedBab = len === 3 && firstVowel(1) === 'u' ? '5.Bab' : null;
+  return { mode: 'manual', bab: null, suggestedBab };
 }
 
 function normalizeWithInternalHareke(input?: string): string {
@@ -46,6 +151,7 @@ function parseArabicLetters(str: string): { ch: string; marks: string }[] {
  */
 export function getVerbBabLabel(entry: BabCandidate): string | null {
   if (!entry || entry.pos !== 'Fiil') return null;
+  if (entry.bab) return entry.bab;
 
   const maziRaw = String(entry.arabic || '').trim();
   const muzariRaw = String(entry.verbForms?.muzari || '').trim();
