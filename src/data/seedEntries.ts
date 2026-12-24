@@ -3,6 +3,7 @@ import { FASIH_CORE_WORDS } from './fasihCoreWords';
 import { FASIH_BRIDGE_WORDS } from './fasihBridgeWords';
 import { VERB_FORMS_MAP } from './verbForms';
 import { PDF_COMMON_VERBS } from './pdfCommonVerbs';
+import { YDS_WORDS } from './ydsWords';
 
 type RawTuple = [
   id: string,
@@ -611,4 +612,142 @@ function mergeWithPdfVerbs(baseEntries: WordEntry[]): WordEntry[] {
   return entries;
 }
 
-export const SEED_ENTRIES: WordEntry[] = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
+function parseConsonantVowels(input: string): { ch: string; shadda: boolean; vowel: string }[] {
+  const s = (input || '')
+    .replace(/\u064e\u0651/g, '\u0651\u064e')
+    .replace(/\u064f\u0651/g, '\u0651\u064f')
+    .replace(/\u0650\u0651/g, '\u0651\u0650')
+    .replace(/[\u064B\u064C\u064D\u064E\u064F\u0650\u0652]+$/g, '')
+    .replace(/^ا\u0650/, 'ا')
+    .trim();
+  const out: { ch: string; shadda: boolean; vowel: string }[] = [];
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/.test(ch)) {
+      if (out.length === 0) continue;
+      const prev = out[out.length - 1];
+      if (ch === '\u0651') prev.shadda = true;
+      else if (ch === '\u064e' || ch === '\u064f' || ch === '\u0650') prev.vowel = ch;
+    } else if (/\s/.test(ch)) {
+      if (out.length && out[out.length - 1].ch !== ' ') {
+        out.push({ ch: ' ', shadda: false, vowel: '' });
+      }
+    } else {
+      const normCh = ch
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ؤ/g, 'و')
+        .replace(/ئ/g, 'ي');
+      out.push({ ch: normCh, shadda: false, vowel: '' });
+    }
+  }
+  return out;
+}
+
+function isArabicWordCompatible(a: string, b: string): boolean {
+  const pa = parseConsonantVowels(a);
+  const pb = parseConsonantVowels(b);
+  if (pa.length !== pb.length || pa.length === 0) return false;
+  for (let i = 0; i < pa.length; i++) {
+    if (pa[i].ch !== pb[i].ch) return false;
+    if (pa[i].shadda !== pb[i].shadda) return false;
+    if (i < pa.length - 1 && pa[i].vowel && pb[i].vowel && pa[i].vowel !== pb[i].vowel) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function mergeWithYdsWords(baseEntries: WordEntry[]): WordEntry[] {
+  const entries = baseEntries.map((e) => ({
+    ...e,
+    meanings: e.meanings.map((m) => ({ ...m })),
+    ...(e.verbForms ? { verbForms: { ...e.verbForms } } : {}),
+  }));
+
+  const byShaddaPos = new Map<string, WordEntry[]>();
+  for (const e of entries) {
+    if (e.dialect !== 'Fasih') continue;
+    const key = `${normShaddaKey(e.arabic)}|${e.pos}`;
+    const arr = byShaddaPos.get(key);
+    if (arr) arr.push(e);
+    else byShaddaPos.set(key, [e]);
+  }
+
+  for (const [id, arabic, translit, pos, meaning] of YDS_WORDS) {
+    const key = `${normShaddaKey(arabic)}|${pos}`;
+    const candidates = byShaddaPos.get(key) || [];
+    const target = candidates.find((c) => isArabicWordCompatible(c.arabic, arabic));
+
+    if (target) {
+      const normNew = normTurkishMeaning(meaning);
+      const existingIdx = target.meanings.findIndex((m) => normTurkishMeaning(m.text) === normNew);
+      const maxVotes = target.meanings.reduce((acc, m) => Math.max(acc, m.votes), 0);
+      const anyVerified = target.meanings.some((m) => m.verified);
+
+      if (existingIdx === -1) {
+        // Hiçbir mevcut anlamı silme; yeni anlamı en başa ekle ve sıralamada önde kalmasını sağla.
+        target.meanings.unshift({
+          id: `${id}_m1`,
+          text: meaning,
+          author: 'YDS Kelime Listesi',
+          votes: maxVotes + 1,
+          userVote: 0,
+          verified: anyVerified,
+          createdAt: '2026-12-24',
+        });
+      } else if (
+        existingIdx > 0 ||
+        target.meanings[existingIdx].votes < maxVotes ||
+        (anyVerified && !target.meanings[existingIdx].verified)
+      ) {
+        const [found] = target.meanings.splice(existingIdx, 1);
+        target.meanings.unshift({
+          ...found,
+          votes: Math.max(found.votes, maxVotes + 1),
+          verified: anyVerified || found.verified,
+        });
+      }
+
+      if (!hasHareke(target.arabic) && hasHareke(arabic)) {
+        target.arabic = arabic;
+      }
+      if (!target.translit && translit) {
+        target.translit = translit;
+      }
+    } else {
+      const created: WordEntry = {
+        id,
+        arabic,
+        translit,
+        root: '—',
+        pos,
+        dialect: 'Fasih',
+        createdAt: '2026-12-24',
+        meanings: [
+          {
+            id: `${id}_m1`,
+            text: meaning,
+            author: 'YDS Kelime Listesi',
+            votes: 16,
+            userVote: 0,
+            verified: false,
+            createdAt: '2026-12-24',
+          },
+        ],
+        examples: [],
+        comments: [],
+      };
+      entries.push(created);
+      const arr = byShaddaPos.get(key);
+      if (arr) arr.push(created);
+      else byShaddaPos.set(key, [created]);
+    }
+  }
+
+  return entries;
+}
+
+const PDF_MERGED_ENTRIES: WordEntry[] = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
+export const SEED_ENTRIES: WordEntry[] = mergeWithYdsWords(PDF_MERGED_ENTRIES);
