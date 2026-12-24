@@ -2,6 +2,7 @@ import { Dialect, UsageContext, WordEntry, WordPos } from '../types/dictionary';
 import { FASIH_CORE_WORDS } from './fasihCoreWords';
 import { FASIH_BRIDGE_WORDS } from './fasihBridgeWords';
 import { VERB_FORMS_MAP } from './verbForms';
+import { PDF_COMMON_VERBS } from './pdfCommonVerbs';
 
 type RawTuple = [
   id: string,
@@ -461,7 +462,7 @@ const BRIDGE_FASIH_ENTRIES: WordEntry[] = FASIH_BRIDGE_WORDS.map(
   }),
 );
 
-export const SEED_ENTRIES: WordEntry[] = [
+const BASE_SEED_ENTRIES: WordEntry[] = [
   ...CURATED_ENTRIES,
   ...BULK_FASIH_ENTRIES,
   ...BRIDGE_FASIH_ENTRIES,
@@ -477,3 +478,137 @@ export const SEED_ENTRIES: WordEntry[] = [
     },
   };
 });
+
+const PDF_SKIP_MATCH_IDS = new Set<string>([
+  'wf_0e930654', // ركب ("Kurmak, monte etmek" = رَكَّبَ) != رَكِبَ ("Binmek")
+  'we_0810c3b1', // حَرَمَ ("Yoksun bırakmak") != حَرُمَ ("Haram olmak")
+]);
+
+function normShaddaKey(input: string): string {
+  return (input || '')
+    .replace(/[\u0610-\u061A\u064B-\u0650\u0652-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .trim();
+}
+
+function hasHareke(input: string): boolean {
+  return /[\u064B-\u065F\u0670]/.test(input || '');
+}
+
+function normTurkishMeaning(input: string): string {
+  return (input || '')
+    .toLocaleLowerCase('tr')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function mergeWithPdfVerbs(baseEntries: WordEntry[]): WordEntry[] {
+  const entries = baseEntries.map((e) => ({
+    ...e,
+    meanings: e.meanings.map((m) => ({ ...m })),
+    ...(e.verbForms ? { verbForms: { ...e.verbForms } } : {}),
+  }));
+
+  const byShadda = new Map<string, WordEntry[]>();
+  for (const e of entries) {
+    if (e.pos !== 'Fiil' || e.dialect !== 'Fasih' || PDF_SKIP_MATCH_IDS.has(e.id)) continue;
+    const key = normShaddaKey(e.arabic);
+    const arr = byShadda.get(key);
+    if (arr) arr.push(e);
+    else byShadda.set(key, [e]);
+  }
+
+  for (const [id, mazi, muzari, masdar, emir, root, translit, bab, meaning] of PDF_COMMON_VERBS) {
+    const key = normShaddaKey(mazi);
+    const hits = byShadda.get(key);
+
+    if (hits && hits.length > 0) {
+      const target = hits[0];
+      const normPdf = normTurkishMeaning(meaning);
+      const existingIdx = target.meanings.findIndex((m) => normTurkishMeaning(m.text) === normPdf);
+      const maxVotes = target.meanings.reduce((acc, m) => Math.max(acc, m.votes), 0);
+      const anyVerified = target.meanings.some((m) => m.verified);
+
+      if (existingIdx === -1) {
+        // Hiçbir mevcut anlamı silme; PDF anlamını en başa ekle ve sıralamada önde kalmasını sağla.
+        target.meanings.unshift({
+          id: `${id}_m1`,
+          text: meaning,
+          author: 'PDF Fiil Listesi',
+          votes: maxVotes + 1,
+          userVote: 0,
+          verified: anyVerified,
+          createdAt: '2026-12-24',
+        });
+      } else if (existingIdx > 0 || target.meanings[existingIdx].votes < maxVotes || (anyVerified && !target.meanings[existingIdx].verified)) {
+        const [found] = target.meanings.splice(existingIdx, 1);
+        target.meanings.unshift({
+          ...found,
+          votes: Math.max(found.votes, maxVotes + 1),
+          verified: anyVerified || found.verified,
+        });
+      }
+
+      if (!hasHareke(target.arabic) && hasHareke(mazi)) {
+        target.arabic = mazi;
+      }
+      if (!target.root || target.root === '—') {
+        target.root = root;
+      }
+      if (!target.translit && translit) {
+        target.translit = translit;
+      }
+      if (!target.bab && bab) {
+        target.bab = bab;
+      }
+      target.verbForms = {
+        muzari: target.verbForms?.muzari || muzari || undefined,
+        masdar: target.verbForms?.masdar || masdar || undefined,
+        emir: target.verbForms?.emir || emir || undefined,
+        ...(target.verbForms?.maziTr ? { maziTr: target.verbForms.maziTr } : {}),
+        ...(target.verbForms?.muzariTr ? { muzariTr: target.verbForms.muzariTr } : {}),
+        ...(target.verbForms?.masdarTr ? { masdarTr: target.verbForms.masdarTr } : {}),
+        ...(target.verbForms?.emirTr ? { emirTr: target.verbForms.emirTr } : {}),
+      };
+    } else {
+      const created: WordEntry = {
+        id,
+        arabic: mazi,
+        translit,
+        root,
+        pos: 'Fiil',
+        dialect: 'Fasih',
+        ...(bab ? { bab } : {}),
+        createdAt: '2026-12-24',
+        meanings: [
+          {
+            id: `${id}_m1`,
+            text: meaning,
+            author: 'PDF Fiil Listesi',
+            votes: 20,
+            userVote: 0,
+            verified: false,
+            createdAt: '2026-12-24',
+          },
+        ],
+        examples: [],
+        comments: [],
+        verbForms: {
+          muzari: muzari || undefined,
+          masdar: masdar || undefined,
+          emir: emir || undefined,
+        },
+      };
+      entries.push(created);
+      byShadda.set(key, [created]);
+    }
+  }
+
+  return entries;
+}
+
+export const SEED_ENTRIES: WordEntry[] = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
