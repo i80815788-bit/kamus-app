@@ -65,6 +65,12 @@ export interface VerbForms {
   emirTr?: string;
 }
 
+export interface VerbPreposition {
+  id: string;
+  prep: string;
+  meaning: string;
+}
+
 export interface WordEntry {
   id: string;
   arabic: string;
@@ -76,6 +82,7 @@ export interface WordEntry {
   bab?: string;
   verbForms?: VerbForms;
   plurals?: string[];
+  prepositions?: VerbPreposition[];
   meanings: MeaningEntry[];
   examples: ExampleSentence[];
   comments: DiscussionComment[];

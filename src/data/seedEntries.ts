@@ -750,4 +750,17 @@ function mergeWithYdsWords(baseEntries: WordEntry[]): WordEntry[] {
 }
 
 const PDF_MERGED_ENTRIES: WordEntry[] = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
-export const SEED_ENTRIES: WordEntry[] = mergeWithYdsWords(PDF_MERGED_ENTRIES);
+const YDS_MERGED_ENTRIES: WordEntry[] = mergeWithYdsWords(PDF_MERGED_ENTRIES);
+
+// Harf-i cer prototipi: yalnızca رَغِبَ (we_d1080b81)
+const PROTO_PREPOSITIONS: Record<string, NonNullable<WordEntry['prepositions']>> = {
+  we_d1080b81: [
+    { id: 'prep_ragiba_fi', prep: 'فِي', meaning: 'İstemek, arzulamak, rağbet etmek' },
+    { id: 'prep_ragiba_an', prep: 'عَنْ', meaning: 'Yüz çevirmek, istememek, kaçınmak' },
+  ],
+};
+
+export const SEED_ENTRIES: WordEntry[] = YDS_MERGED_ENTRIES.map((e) => {
+  const preps = PROTO_PREPOSITIONS[e.id];
+  return preps ? { ...e, prepositions: preps.map((p) => ({ ...p })) } : e;
+});

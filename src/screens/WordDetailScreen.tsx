@@ -98,6 +98,9 @@ interface WordDetailScreenProps {
       emirTr?: string;
     },
   ) => void;
+  onAddPreposition?: (wordId: string, prep: string, meaning: string) => void;
+  onEditPreposition?: (wordId: string, prepId: string, prep: string, meaning: string) => void;
+  onDeletePreposition?: (wordId: string, prepId: string) => void;
   onVoteExample: (wordId: string, exampleId: string) => void;
   onAddExample: (
     wordId: string,
@@ -127,6 +130,9 @@ export function WordDetailScreen({
   onEditMeaning,
   onDeleteMeaning,
   onEditVerbForms,
+  onAddPreposition,
+  onEditPreposition,
+  onDeletePreposition,
   onVoteExample,
   onAddExample,
   onOpenComments,
@@ -153,6 +159,13 @@ export function WordDetailScreen({
   const [exArabic, setExArabic] = useState('');
   const [exTurkish, setExTurkish] = useState('');
   const [exContext, setExContext] = useState<UsageContext>('Günlük');
+
+  const [showPrepForm, setShowPrepForm] = useState(false);
+  const [newPrepAr, setNewPrepAr] = useState('');
+  const [newPrepMeaning, setNewPrepMeaning] = useState('');
+  const [editingPrepId, setEditingPrepId] = useState<string | null>(null);
+  const [editPrepAr, setEditPrepAr] = useState('');
+  const [editPrepMeaning, setEditPrepMeaning] = useState('');
 
   const size = getSizeSpec(settings.fontSize);
   const arFont = getArabicFontSpec(settings.fontFamily);
@@ -713,6 +726,180 @@ export function WordDetailScreen({
           );
         })}
       </View>
+
+      {/* Harf-i Cer ile Kullanım (yalnızca fiillerde) */}
+      {entry.pos === 'Fiil' && (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>
+              {(entry.prepositions?.length ?? 0) > 0
+                ? `Harf-i Cer ile Kullanım (${entry.prepositions!.length})`
+                : 'Harf-i Cer'}
+            </Text>
+            <TouchableOpacity onPress={() => setShowPrepForm((v) => !v)}>
+              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+                {showPrepForm ? 'Vazgeç' : '+ Ekle'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {showPrepForm && (
+            <View
+              style={[
+                styles.formBox,
+                { backgroundColor: palette.surface, borderColor: palette.border },
+              ]}
+            >
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput
+                  value={newPrepMeaning}
+                  onChangeText={setNewPrepMeaning}
+                  placeholder="Türkçe anlam..."
+                  placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.input,
+                    { flex: 2, borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
+                  ]}
+                />
+                <TextInput
+                  value={newPrepAr}
+                  onChangeText={setNewPrepAr}
+                  placeholder="فِي / عَنْ"
+                  placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.input,
+                    { flex: 1, borderColor: palette.border, backgroundColor: palette.bg, color: palette.text, textAlign: 'right' },
+                  ]}
+                />
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  if (!newPrepAr.trim() || !newPrepMeaning.trim()) return;
+                  onAddPreposition?.(entry.id, newPrepAr.trim(), newPrepMeaning.trim());
+                  setNewPrepAr('');
+                  setNewPrepMeaning('');
+                  setShowPrepForm(false);
+                }}
+                style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
+              >
+                <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                  Kaydet
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {(entry.prepositions?.length ?? 0) > 0 && (
+            <View
+              style={{
+                borderTopWidth: StyleSheet.hairlineWidth,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderColor: palette.border,
+              }}
+            >
+              {entry.prepositions!.map((p, idx) => {
+                const isEditing = editingPrepId === p.id;
+                return (
+                  <View
+                    key={p.id}
+                    style={{
+                      paddingVertical: 11,
+                      borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
+                      borderTopColor: palette.border,
+                    }}
+                  >
+                    {isEditing ? (
+                      <View style={{ gap: 8 }}>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <TextInput
+                            value={editPrepMeaning}
+                            onChangeText={setEditPrepMeaning}
+                            placeholder="Türkçe anlam..."
+                            placeholderTextColor={palette.textMuted}
+                            style={[
+                              styles.input,
+                              { flex: 2, borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
+                            ]}
+                          />
+                          <TextInput
+                            value={editPrepAr}
+                            onChangeText={setEditPrepAr}
+                            placeholder="فِي / عَنْ"
+                            placeholderTextColor={palette.textMuted}
+                            style={[
+                              styles.input,
+                              { flex: 1, borderColor: palette.border, backgroundColor: palette.bg, color: palette.text, textAlign: 'right' },
+                            ]}
+                          />
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <TouchableOpacity
+                            onPress={() => {
+                              if (!editPrepAr.trim() || !editPrepMeaning.trim()) return;
+                              onEditPreposition?.(entry.id, p.id, editPrepAr.trim(), editPrepMeaning.trim());
+                              setEditingPrepId(null);
+                            }}
+                            style={[styles.primaryBtn, { flex: 1, backgroundColor: palette.invertedBg }]}
+                          >
+                            <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                              Kaydet
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setEditingPrepId(null)}
+                            style={[styles.verifyPill, { justifyContent: 'center', paddingHorizontal: 14, borderColor: palette.border }]}
+                          >
+                            <Text style={{ fontSize: 12, color: palette.text }}>İptal</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => {
+                              onDeletePreposition?.(entry.id, p.id);
+                              setEditingPrepId(null);
+                            }}
+                            style={[styles.verifyPill, { justifyContent: 'center', paddingHorizontal: 12, borderColor: palette.border }]}
+                          >
+                            <Text style={{ fontSize: 12, color: palette.textMuted }}>Sil</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                        <Text style={{ flex: 1, fontSize: 14, fontWeight: '500', color: palette.text, lineHeight: 20 }}>
+                          {p.meaning}
+                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <Text
+                            style={{
+                              fontSize: Math.max(20, size.wordSize - 4),
+                              fontFamily: arFont.fontFamily,
+                              fontWeight: arFont.fontWeight,
+                              color: palette.text,
+                              writingDirection: 'rtl',
+                            }}
+                          >
+                            {formatArabicDisplay(p.prep, settings.showHareke)}
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setEditPrepAr(p.prep);
+                              setEditPrepMeaning(p.meaning);
+                              setEditingPrepId(p.id);
+                            }}
+                            accessibilityLabel="Harf-i cer kullanımını düzenle"
+                            style={[styles.iconCircleBtn, { borderColor: palette.border }]}
+                          >
+                            <Text style={{ fontSize: 12, color: palette.textSecondary }}>✎</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      )}
 
       {/* Örnek Cümleler */}
       <View style={styles.section}>

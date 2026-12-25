@@ -215,6 +215,52 @@ export default function App() {
     );
   };
 
+  const handleAddPreposition = (wordId: string, prep: string, meaning: string) => {
+    commitEntries(
+      entries.map((entry) => {
+        if (entry.id !== wordId) return entry;
+        return {
+          ...entry,
+          prepositions: [
+            ...(entry.prepositions ?? []),
+            { id: `prep_${Date.now()}`, prep, meaning },
+          ],
+        };
+      }),
+    );
+  };
+
+  const handleEditPreposition = (
+    wordId: string,
+    prepId: string,
+    prep: string,
+    meaning: string,
+  ) => {
+    commitEntries(
+      entries.map((entry) => {
+        if (entry.id !== wordId) return entry;
+        return {
+          ...entry,
+          prepositions: (entry.prepositions ?? []).map((p) =>
+            p.id === prepId ? { ...p, prep, meaning } : p,
+          ),
+        };
+      }),
+    );
+  };
+
+  const handleDeletePreposition = (wordId: string, prepId: string) => {
+    commitEntries(
+      entries.map((entry) => {
+        if (entry.id !== wordId) return entry;
+        return {
+          ...entry,
+          prepositions: (entry.prepositions ?? []).filter((p) => p.id !== prepId),
+        };
+      }),
+    );
+  };
+
   const handleVoteExample = (wordId: string, exampleId: string) => {
     commitEntries(
       entries.map((entry) => {
@@ -569,6 +615,9 @@ export default function App() {
             onEditMeaning={handleEditMeaning}
             onDeleteMeaning={handleDeleteMeaning}
             onEditVerbForms={handleEditVerbForms}
+            onAddPreposition={handleAddPreposition}
+            onEditPreposition={handleEditPreposition}
+            onDeletePreposition={handleDeletePreposition}
             onVoteExample={handleVoteExample}
             onAddExample={handleAddExample}
             onOpenComments={() => setCommentsOpen(true)}

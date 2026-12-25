@@ -15,6 +15,7 @@ import {
 import {
   AppSettings,
   DialectFilter,
+  VerbPreposition,
   WordEntry,
 } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
@@ -55,6 +56,8 @@ interface SearchIndex {
   plurals: string[];
   pluralKeys: string[];
   pluralNoAlKeys: string[];
+  prepositions: VerbPreposition[];
+  prepKeys: string[];
 }
 
 function isPastTenseVerb(entry: WordEntry): boolean {
@@ -96,6 +99,8 @@ function buildSearchIndex(entry: WordEntry): SearchIndex {
   const pluralNoAlKeys = plurals
     .map((p, i) => stripDefiniteAl(p, pluralKeys[i]))
     .filter(Boolean);
+  const prepositions = Array.isArray(entry.prepositions) ? entry.prepositions : [];
+  const prepKeys = prepositions.map((p) => normalizeForSearch(p.prep).replace(/\s+/g, ''));
   return {
     arKey,
     arNoAl,
@@ -107,7 +112,26 @@ function buildSearchIndex(entry: WordEntry): SearchIndex {
     plurals,
     pluralKeys,
     pluralNoAlKeys,
+    prepositions,
+    prepKeys,
   };
+}
+
+function getMatchedPreposition(idx: SearchIndex, q: string): VerbPreposition | null {
+  if (!q || idx.prepositions.length === 0) return null;
+  if (!/[\u0621-\u064A]/.test(q)) return null;
+  const parts = q.split(' ').filter(Boolean);
+  if (parts.length < 2) return null;
+  const verbQ = parts[0];
+  const prepQ = parts.slice(1).join('');
+  if (idx.arKey !== verbQ && idx.arNoAl !== verbQ) return null;
+  for (let i = 0; i < idx.prepositions.length; i++) {
+    if (idx.prepKeys[i] === prepQ) return idx.prepositions[i];
+  }
+  for (let i = 0; i < idx.prepositions.length; i++) {
+    if (idx.prepKeys[i] && idx.prepKeys[i].startsWith(prepQ)) return idx.prepositions[i];
+  }
+  return null;
 }
 
 function scoreEntryMatch(idx: SearchIndex, q: string, rawQ: string): number {
@@ -123,6 +147,7 @@ function scoreEntryMatch(idx: SearchIndex, q: string, rawQ: string): number {
   }
 
   if (isArabic) {
+    if (getMatchedPreposition(idx, q)) return 100;
     const qNoAlStripped = stripDefiniteAl(rawQ, q);
     const qNoAl = qNoAlStripped !== q ? qNoAlStripped : '';
     if (idx.arKey === q || idx.arNoAl === q) return 100;
@@ -588,13 +613,18 @@ export function SearchScreen({
           const singularLabel = pluralLinks.singularLabelByPluralId.get(item.id) ?? '';
 
           const q = normalizeForSearch(debouncedQuery);
-          const matchedPluralRaw = idx ? getMatchedPluralForm(idx, q, debouncedQuery) : null;
-          const hasPluralCounterpart = pluralList.length > 0;
-          const hasSingularCounterpart = !hasPluralCounterpart && Boolean(singularLabel);
+          const matchedPrep = idx ? getMatchedPreposition(idx, q) : null;
+          const matchedPluralRaw = !matchedPrep && idx ? getMatchedPluralForm(idx, q, debouncedQuery) : null;
+          const hasPluralCounterpart = !matchedPrep && pluralList.length > 0;
+          const hasSingularCounterpart = !matchedPrep && !hasPluralCounterpart && Boolean(singularLabel);
           const hasCounterpart = hasPluralCounterpart || hasSingularCounterpart;
 
-          let rightArabicRaw = item.arabic;
-          let rightMeaning = hasCounterpart ? getFirstMeaning(rawTopText) || rawTopText : rawTopText;
+          let rightArabicRaw = matchedPrep ? `${item.arabic} ${matchedPrep.prep}` : item.arabic;
+          let rightMeaning = matchedPrep
+            ? matchedPrep.meaning
+            : hasCounterpart
+              ? getFirstMeaning(rawTopText) || rawTopText
+              : rawTopText;
           let leftMarker = '';
           let leftArabicRaw = '';
           let leftMeaning = '';
