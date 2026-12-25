@@ -156,6 +156,50 @@ function scoreEntryMatch(idx: SearchIndex, q: string, rawQ: string): number {
   return 0;
 }
 
+function getMatchedPluralForm(idx: SearchIndex, q: string, rawQ: string): string | null {
+  if (!q || !/[\u0621-\u064A]/.test(q) || rawQ.includes('-')) return null;
+  if (idx.plurals.length === 0) return null;
+
+  const qNoAlStripped = stripDefiniteAl(rawQ, q);
+  const qNoAl = qNoAlStripped !== q ? qNoAlStripped : '';
+
+  const directExact =
+    idx.arKey === q ||
+    idx.arNoAl === q ||
+    (qNoAl && (idx.arNoAl === qNoAl || idx.arKey === qNoAl));
+  if (directExact) return null;
+
+  for (let i = 0; i < idx.plurals.length; i++) {
+    const pk = idx.pluralKeys[i] || '';
+    const pNoAl = idx.pluralNoAlKeys[i] || '';
+    if (pk === q || pNoAl === q || (qNoAl && (pNoAl === qNoAl || pk === qNoAl))) {
+      return idx.plurals[i];
+    }
+  }
+
+  const directPrefix =
+    idx.arKey.startsWith(q) ||
+    (q.length >= 2 && idx.arNoAl.startsWith(q)) ||
+    (qNoAl && (idx.arNoAl.startsWith(qNoAl) || idx.arKey.startsWith(qNoAl)));
+  if (directPrefix) return null;
+
+  if (q.length >= 2) {
+    for (let i = 0; i < idx.plurals.length; i++) {
+      const pk = idx.pluralKeys[i] || '';
+      const pNoAl = idx.pluralNoAlKeys[i] || '';
+      if (
+        pk.startsWith(q) ||
+        pNoAl.startsWith(q) ||
+        (qNoAl && qNoAl.length >= 2 && pNoAl.startsWith(qNoAl))
+      ) {
+        return idx.plurals[i];
+      }
+    }
+  }
+
+  return null;
+}
+
 export function SearchScreen({
   entries,
   settings,
@@ -263,34 +307,47 @@ export function SearchScreen({
       }
     }
 
-    // Arapça aramada güçlü eşleşen tekil/çoğul isimlerin bağlı eşlerini de birlikte getir
+    // Arapça aramada tekil/çoğul ayna kopyalarını temizle (aranan kelime daima tek kartta sağda kalsın)
     if (isArabicQuery) {
-      const upsertLinked = (targetId: string, minScore: number) => {
-        const target = indexedById.get(targetId);
-        if (!target || !isEligible(target.entry)) return;
-        const existing = scoredMap.get(targetId);
-        if (existing) {
-          if (existing.score < minScore) existing.score = minScore;
-        } else {
-          scoredMap.set(targetId, {
-            entry: target.entry,
-            score: minScore,
-            isPastVerb: target.index.isPastVerb ? 1 : 0,
-            isExactAr: 0,
-            arLen: target.index.arKey.length,
-          });
-        }
-      };
+      const metaMap = new Map<string, { matchedByPlural: boolean; directHit: boolean }>();
+      for (const item of scoredMap.values()) {
+        const idx = indexedById.get(item.entry.id)?.index;
+        const matchedByPlural = Boolean(idx && getMatchedPluralForm(idx, q, debouncedQuery));
+        metaMap.set(item.entry.id, {
+          matchedByPlural,
+          directHit: !matchedByPlural && item.score >= 80,
+        });
+      }
 
       for (const item of Array.from(scoredMap.values())) {
-        if (item.score < 80) continue;
-        const linkedPlurals = pluralLinks.singularToPluralIds.get(item.entry.id);
-        if (linkedPlurals) {
-          linkedPlurals.forEach((pid) => upsertLinked(pid, 94));
-        }
+        const meta = metaMap.get(item.entry.id);
+        if (!meta?.directHit) continue;
+
         const linkedSingulars = pluralLinks.pluralToSingularIds.get(item.entry.id);
         if (linkedSingulars) {
-          linkedSingulars.forEach((sid) => upsertLinked(sid, 96));
+          linkedSingulars.forEach((sid) => {
+            const sMeta = metaMap.get(sid);
+            if (sMeta && sMeta.matchedByPlural && !sMeta.directHit) {
+              scoredMap.delete(sid);
+            }
+          });
+        }
+
+        const linkedPlurals = pluralLinks.singularToPluralIds.get(item.entry.id);
+        if (linkedPlurals) {
+          linkedPlurals.forEach((pid) => {
+            const pItem = scoredMap.get(pid);
+            const pMeta = metaMap.get(pid);
+            if (pItem && pMeta && !pMeta.directHit) {
+              scoredMap.delete(pid);
+            } else if (pItem) {
+              const pIdx = indexedById.get(pid)?.index;
+              const pExact = Boolean(pIdx && (pIdx.arKey === q || pIdx.arNoAl === q));
+              if (!pExact) {
+                scoredMap.delete(pid);
+              }
+            }
+          });
         }
       }
     }
@@ -530,20 +587,20 @@ export function SearchScreen({
           const linkedSingularIds = pluralLinks.pluralToSingularIds.get(item.id) ?? [];
           const singularLabel = pluralLinks.singularLabelByPluralId.get(item.id) ?? '';
 
+          const q = normalizeForSearch(debouncedQuery);
+          const matchedPluralRaw = idx ? getMatchedPluralForm(idx, q, debouncedQuery) : null;
           const hasPluralCounterpart = pluralList.length > 0;
           const hasSingularCounterpart = !hasPluralCounterpart && Boolean(singularLabel);
           const hasCounterpart = hasPluralCounterpart || hasSingularCounterpart;
 
-          const rightArabic = formatArabicDisplay(item.arabic, settings.showHareke);
-          const rightMeaning = hasCounterpart ? getFirstMeaning(rawTopText) || rawTopText : rawTopText;
-
+          let rightArabicRaw = item.arabic;
+          let rightMeaning = hasCounterpart ? getFirstMeaning(rawTopText) || rawTopText : rawTopText;
           let leftMarker = '';
           let leftArabicRaw = '';
           let leftMeaning = '';
+          let leftTargetId = '';
 
           if (hasPluralCounterpart) {
-            leftMarker = '[ج]';
-            leftArabicRaw = pluralList.join(' / ');
             const firstLinkedPlural = linkedPluralIds
               .map((pid) => indexedById.get(pid)?.entry)
               .find(Boolean);
@@ -553,15 +610,28 @@ export function SearchScreen({
                 )[0]?.text
               : '';
             const candidate = getFirstMeaning(linkedTop);
-            if (
+            const pluralMeaning =
               candidate &&
               candidate.length <= 20 &&
               !candidate.toLocaleLowerCase('tr').includes('ya da') &&
               /(lar|ler)$/i.test(candidate)
-            ) {
-              leftMeaning = candidate;
+                ? candidate
+                : toTurkishPlural(getFirstMeaning(rawTopText));
+
+            if (matchedPluralRaw) {
+              // Çoğul arandı: çoğul sağda (işaretsiz), tekil solda [م] işaretiyle
+              rightArabicRaw = matchedPluralRaw;
+              rightMeaning = pluralMeaning;
+              leftMarker = '[م]';
+              leftArabicRaw = item.arabic;
+              leftMeaning = getFirstMeaning(rawTopText) || rawTopText;
+              leftTargetId = item.id;
             } else {
-              leftMeaning = toTurkishPlural(getFirstMeaning(rawTopText));
+              // Tekil arandı: tekil sağda (işaretsiz), çoğul solda [ج] işaretiyle
+              leftMarker = '[ج]';
+              leftArabicRaw = pluralList.join(' / ');
+              leftMeaning = pluralMeaning;
+              leftTargetId = firstLinkedPlural?.id ?? '';
             }
           } else if (hasSingularCounterpart) {
             leftMarker = '[م]';
@@ -575,8 +645,10 @@ export function SearchScreen({
                 )[0]?.text
               : '';
             leftMeaning = getFirstMeaning(singTop);
+            leftTargetId = firstLinkedSingular?.id ?? '';
           }
 
+          const rightArabic = formatArabicDisplay(rightArabicRaw, settings.showHareke);
           const leftArabic = leftArabicRaw
             ? formatArabicDisplay(leftArabicRaw, settings.showHareke)
             : '';
@@ -584,9 +656,9 @@ export function SearchScreen({
             leftArabicRaw.length > 12
               ? Math.max(18, size.wordSize - 6)
               : Math.max(20, size.wordSize - 3);
-          const plainAr = formatArabicDisplay(item.arabic, false).trim();
+          const plainRight = formatArabicDisplay(rightArabicRaw, false).trim();
           const rightFontSize =
-            plainAr.includes(' ') || plainAr.length >= 9
+            plainRight.includes(' ') || plainRight.length >= 9
               ? Math.max(22, size.wordSize - 2)
               : size.wordSize;
 
@@ -601,7 +673,11 @@ export function SearchScreen({
             >
               {hasCounterpart ? (
                 <View style={styles.cardTop}>
-                  <View style={{ alignItems: 'flex-start', justifyContent: 'space-between', alignSelf: 'stretch', maxWidth: '52%', flexShrink: 1 }}>
+                  <TouchableOpacity
+                    activeOpacity={0.65}
+                    onPress={() => onSelectWord(leftTargetId || item.id)}
+                    style={{ alignItems: 'flex-start', justifyContent: 'space-between', alignSelf: 'stretch', maxWidth: '52%', flexShrink: 1 }}
+                  >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                       <Text
                         style={{
@@ -642,7 +718,7 @@ export function SearchScreen({
                         {leftMeaning}
                       </Text>
                     ) : null}
-                  </View>
+                  </TouchableOpacity>
 
                   <View style={{ alignItems: 'flex-end', justifyContent: 'space-between', alignSelf: 'stretch', maxWidth: '46%', flexShrink: 1 }}>
                     <Text

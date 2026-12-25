@@ -1570,6 +1570,56 @@
       return 0;
     }
 
+    function getMatchedPluralForm(idx, q, rawQ) {
+      if (!idx || !q || !/[\u0621-\u064A]/.test(q) || (rawQ || '').includes('-')) return null;
+      const plurals = idx.plurals || [];
+      if (plurals.length === 0) return null;
+
+      const qNoAlStripped = stripDefiniteAl(rawQ || q, q);
+      const qNoAl = qNoAlStripped !== q ? qNoAlStripped : '';
+
+      // Doğrudan ana/tekil Arapça eşleşme varsa çoğul sağa alınmaz
+      const directExact =
+        idx.arKey === q ||
+        idx.arNoAl === q ||
+        (qNoAl && (idx.arNoAl === qNoAl || idx.arKey === qNoAl));
+      if (directExact) return null;
+
+      // Birebir çoğul eşleşmesi (ör. "رجال", "مفاتيح", "كتب", "بحور")
+      const pKeys = idx.pluralKeys || [];
+      const pNoAlKeys = idx.pluralNoAlKeys || [];
+      for (let i = 0; i < plurals.length; i++) {
+        const pk = pKeys[i] || '';
+        const pNoAl = pNoAlKeys[i] || '';
+        if (pk === q || pNoAl === q || (qNoAl && (pNoAl === qNoAl || pk === qNoAl))) {
+          return plurals[i];
+        }
+      }
+
+      // Ana Arapça zaten önek olarak eşleşiyorsa tekili sağda tut (ör. "رج" -> رَجُلٌ)
+      const directPrefix =
+        idx.arKey.startsWith(q) ||
+        (q.length >= 2 && idx.arNoAl.startsWith(q)) ||
+        (qNoAl && (idx.arNoAl.startsWith(qNoAl) || idx.arKey.startsWith(qNoAl)));
+      if (directPrefix) return null;
+
+      // Yalnızca çoğul önek olarak eşleşiyorsa (ör. "رجا" -> رِجَالٌ) o çoğulu sağa al
+      if (q.length >= 2) {
+        for (let i = 0; i < plurals.length; i++) {
+          const pk = pKeys[i] || '';
+          const pNoAl = pNoAlKeys[i] || '';
+          if (
+            pk.startsWith(q) ||
+            pNoAl.startsWith(q) ||
+            (qNoAl && qNoAl.length >= 2 && pNoAl.startsWith(qNoAl))
+          ) {
+            return plurals[i];
+          }
+        }
+      }
+      return null;
+    }
+
     function ensureIndexed(entry) {
       entry._searchKey = buildSearchIndex(entry);
       pluralLinksDirty = true;
@@ -2224,33 +2274,42 @@
 
       if (isArabicQuery) {
         const links = getPluralLinks();
-        const upsertLinked = (targetId, minScore) => {
-          const target = links.byId.get(targetId);
-          if (!target || !isEligible(target)) return;
-          if (!target._searchKey || typeof target._searchKey !== 'object') ensureIndexed(target);
-          const existing = scoredMap.get(targetId);
-          if (existing) {
-            if (existing.score < minScore) existing.score = minScore;
-          } else {
-            scoredMap.set(targetId, {
-              entry: target,
-              score: minScore,
-              isPastVerb: target._searchKey.isPastVerb ? 1 : 0,
-              isExactAr: 0,
-              arLen: target._searchKey.arKey.length
-            });
-          }
-        };
+        // Bir eşleşmenin doğrudan ana kelimeyle mi yoksa çoğul/bağlantı üzerinden mi geldiğini işaretle
+        for (const item of scoredMap.values()) {
+          const matchedPl = getMatchedPluralForm(item.entry._searchKey, q, rawQ);
+          item.matchedByPlural = Boolean(matchedPl);
+          item.directHit = !item.matchedByPlural && item.score >= 80;
+        }
 
+        // Eğer bir bağımsız çoğul doğrudan eşleştiyse ve bağlı tekili yalnızca çoğul üzerinden geldiyse ayna kopyayı sil
         for (const item of Array.from(scoredMap.values())) {
-          if (item.score < 80) continue;
-          const linkedPlurals = links.singularToPluralIds.get(item.entry.id);
-          if (linkedPlurals) {
-            linkedPlurals.forEach(pid => upsertLinked(pid, 94));
-          }
+          if (!item.directHit) continue;
           const linkedSingulars = links.pluralToSingularIds.get(item.entry.id);
           if (linkedSingulars) {
-            linkedSingulars.forEach(sid => upsertLinked(sid, 96));
+            linkedSingulars.forEach(sid => {
+              const sItem = scoredMap.get(sid);
+              if (sItem && sItem.matchedByPlural && !sItem.directHit) {
+                scoredMap.delete(sid);
+              }
+            });
+          }
+          // Eğer bir tekil doğrudan eşleştiyse, bağlı çoğul zaten kartın solunda gösterildiği için ayna kopyayı sil
+          const linkedPlurals = links.singularToPluralIds.get(item.entry.id);
+          if (linkedPlurals) {
+            linkedPlurals.forEach(pid => {
+              const pItem = scoredMap.get(pid);
+              if (pItem && !pItem.directHit) {
+                scoredMap.delete(pid);
+              }
+              // Eğer q doğrudan çoğulla eşleşmiyorsa (ör. "مكتب" veya "أخ"), aynı çiftin ikinci ayna kartını da kaldır
+              if (pItem) {
+                const pIdx = pItem.entry._searchKey;
+                const pExact = pIdx.arKey === q || pIdx.arNoAl === q;
+                if (!pExact) {
+                  scoredMap.delete(pid);
+                }
+              }
+            });
           }
         }
       }
@@ -2437,6 +2496,8 @@
         </div>
       ` : (() => {
         const links = getPluralLinks();
+        const rawQ = state.searchQuery;
+        const q = normalizeSearch(rawQ);
         const getTopText = (entryObj) => {
           if (!entryObj || !Array.isArray(entryObj.meanings) || entryObj.meanings.length === 0) return '';
           const sorted = [...entryObj.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
@@ -2450,50 +2511,63 @@
           const linkedSingularIds = links.pluralToSingularIds.get(entry.id) || [];
           const singularLabel = links.singularLabelByPluralId.get(entry.id) || '';
 
+          const matchedPluralRaw = getMatchedPluralForm(idx, q, rawQ);
           const hasPluralCounterpart = pluralList.length > 0;
           const hasSingularCounterpart = !hasPluralCounterpart && Boolean(singularLabel);
           const hasCounterpart = hasPluralCounterpart || hasSingularCounterpart;
 
-          const rightArabic = displayArabic(entry.arabic);
-          const rightMeaning = hasCounterpart ? (getFirstMeaning(rawTopText) || rawTopText) : rawTopText;
-
+          let rightArabicRaw = entry.arabic;
+          let rightMeaning = hasCounterpart ? (getFirstMeaning(rawTopText) || rawTopText) : rawTopText;
           let leftMarker = '';
           let leftArabicRaw = '';
           let leftMeaning = '';
+          let leftTargetId = '';
 
           if (hasPluralCounterpart) {
-            leftMarker = '[ج]';
-            leftArabicRaw = pluralList.join(' / ');
             const firstLinkedPlural = linkedPluralIds.map(pid => links.byId.get(pid)).find(Boolean);
             const candidate = getFirstMeaning(getTopText(firstLinkedPlural));
-            if (
+            const pluralMeaning = (
               candidate &&
               candidate.length <= 20 &&
               !candidate.toLocaleLowerCase('tr').includes('ya da') &&
               /(lar|ler)$/i.test(candidate)
-            ) {
-              leftMeaning = candidate;
+            ) ? candidate : toTurkishPlural(getFirstMeaning(rawTopText));
+
+            if (matchedPluralRaw) {
+              // Çoğul arandı: çoğul sağda (işaretsiz), tekil solda [م] işaretiyle
+              rightArabicRaw = matchedPluralRaw;
+              rightMeaning = pluralMeaning;
+              leftMarker = '[م]';
+              leftArabicRaw = entry.arabic;
+              leftMeaning = getFirstMeaning(rawTopText) || rawTopText;
+              leftTargetId = entry.id;
             } else {
-              leftMeaning = toTurkishPlural(getFirstMeaning(rawTopText));
+              // Tekil arandı: tekil sağda (işaretsiz), çoğul solda [ج] işaretiyle
+              leftMarker = '[ج]';
+              leftArabicRaw = pluralList.join(' / ');
+              leftMeaning = pluralMeaning;
+              leftTargetId = firstLinkedPlural ? firstLinkedPlural.id : '';
             }
           } else if (hasSingularCounterpart) {
             leftMarker = '[م]';
             leftArabicRaw = singularLabel;
             const firstLinkedSingular = linkedSingularIds.map(sid => links.byId.get(sid)).find(Boolean);
             leftMeaning = getFirstMeaning(getTopText(firstLinkedSingular));
+            leftTargetId = firstLinkedSingular ? firstLinkedSingular.id : '';
           }
 
+          const rightArabic = displayArabic(rightArabicRaw);
           const leftArabic = leftArabicRaw ? displayArabic(leftArabicRaw) : '';
           const leftPx = leftArabicRaw.length > 12 ? Math.max(18, sz.wordPx - 6) : Math.max(20, sz.wordPx - 3);
           const markerPx = Math.max(13, Math.round(leftPx * 0.62));
-          const plainAr = stripHareke(entry.arabic).trim();
-          const rightPx = (plainAr.includes(' ') || plainAr.length >= 9) ? Math.max(22, sz.wordPx - 2) : sz.wordPx;
+          const plainRight = stripHareke(rightArabicRaw).trim();
+          const rightPx = (plainRight.includes(' ') || plainRight.length >= 9) ? Math.max(22, sz.wordPx - 2) : sz.wordPx;
 
           return `
             <article data-word-id="${entry.id}" class="word-card py-4 px-0.5 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
               ${hasCounterpart ? `
                 <div class="flex items-stretch justify-between gap-3">
-                  <div class="min-w-0 max-w-[52%] flex flex-col items-start justify-between text-left">
+                  <div ${leftTargetId ? `data-jump-word-id="${leftTargetId}"` : ''} class="min-w-0 max-w-[52%] flex flex-col items-start justify-between text-left">
                     <div class="flex items-center gap-1.5" dir="ltr">
                       <span class="ar-text ${arFontClass()} shrink-0" dir="rtl" style="font-size: ${markerPx}px; color: var(--text-muted); line-height: 1.2;">${leftMarker}</span>
                       <div class="ar-text ${arFontClass()} text-left" dir="rtl" style="font-size: ${leftPx}px; line-height: 1.35;">${escapeHtml(leftArabic)}</div>
@@ -2591,9 +2665,11 @@
       });
 
       document.querySelectorAll('.word-card').forEach(card => {
-        card.addEventListener('click', () => {
+        card.addEventListener('click', (e) => {
+          const jumpEl = e.target.closest('[data-jump-word-id]');
+          const targetId = (jumpEl && jumpEl.dataset.jumpWordId) || card.dataset.wordId;
           state.detailHistory = [];
-          state.selectedWordId = card.dataset.wordId;
+          state.selectedWordId = targetId;
           state.showAddMeaning = false;
           state.showAddExample = false;
           state.showCommentsPage = false;
