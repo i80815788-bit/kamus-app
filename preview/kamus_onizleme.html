@@ -355,6 +355,133 @@
       transform: translateX(20px);
       background-color: var(--inv-text);
     }
+
+    /* Yerleşik Arapça Klavye */
+    .kbd-toggle-active {
+      background-color: var(--inv-bg) !important;
+      color: var(--inv-text) !important;
+    }
+    .ar-kbd-panel {
+      background-color: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 6px 4px 12px;
+      pointer-events: auto;
+      user-select: none;
+      -webkit-user-select: none;
+      box-sizing: border-box;
+      width: 100%;
+    }
+    .ar-kbd-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      padding: 0 2px 6px;
+    }
+    .ar-kbd-chip {
+      flex: 0 0 auto;
+      min-width: 32px;
+      height: 31px;
+      padding: 0 6px;
+      border-radius: 8px;
+      background-color: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 17px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .ar-kbd-chip:active {
+      background-color: var(--surface-subtle);
+      transform: scale(0.95);
+    }
+    .ar-kbd-divider {
+      flex: 0 0 1px;
+      height: 19px;
+      background-color: var(--border);
+      margin: 0 2px;
+    }
+    .ar-kbd-row {
+      display: flex;
+      align-items: stretch;
+      gap: 3px;
+      margin-bottom: 5px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .ar-kbd-key {
+      flex: 1 1 0%;
+      min-width: 0;
+      height: 42px;
+      padding: 0;
+      border-radius: 8px;
+      background-color: var(--surface-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 19px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 0.08s ease, transform 0.06s ease;
+    }
+    .ar-kbd-key:active {
+      background-color: var(--surface-subtle);
+      transform: scale(0.94);
+    }
+    .ar-kbd-key-wide {
+      flex: 1.25 1 0%;
+    }
+    .ar-kbd-backspace {
+      flex: 1.75 1 0%;
+      background-color: var(--badge-bg);
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .ar-kbd-bottom {
+      display: flex;
+      align-items: stretch;
+      gap: 4px;
+      margin-top: 1px;
+      width: 100%;
+    }
+    .ar-kbd-action {
+      min-width: 0;
+      height: 36px;
+      padding: 0 4px;
+      border-radius: 8px;
+      background-color: var(--badge-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+    }
+    .ar-kbd-action:active {
+      opacity: 0.72;
+      transform: scale(0.97);
+    }
+    .ar-kbd-space {
+      background-color: var(--surface-elevated);
+      color: var(--text-muted);
+    }
+    .ar-kbd-done {
+      background-color: var(--inv-bg);
+      border-color: var(--inv-bg);
+      color: var(--inv-text);
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
@@ -438,11 +565,20 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
               </span>
             </button>
+            <button id="arabicKeyboardToggleBtn" type="button" class="tap-btn w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors" style="color: var(--text);" aria-label="Arapça klavye" aria-expanded="false" title="Arapça klavye">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="5" width="20" height="14" rx="2.5"/>
+                <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01"/>
+                <path d="M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01"/>
+                <path d="M7.5 16h9"/>
+              </svg>
+            </button>
             <button id="voiceSearchBtn" type="button" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors" style="color: var(--text);" aria-label="Konuşarak ara" title="Konuşarak yaz">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
             </button>
           </div>
         </div>
+        <div id="arabicKeyboardPanel" class="ar-kbd-panel hidden" role="group" aria-label="Arapça klavye"></div>
       </div>
 
       <!-- Katkı Yap Ekranında Alta Sabit Sözlüğe Ekle Butonu -->
@@ -1972,25 +2108,32 @@
           clearBtn.classList.toggle('hidden', !state.searchQuery);
           clearBtn.classList.toggle('flex', Boolean(state.searchQuery));
         }
+        if (typeof syncArabicKeyboardUI === 'function') syncArabicKeyboardUI();
       } else if (addActive) {
         if (typeof closeAttachMenu === 'function') closeAttachMenu();
+        if (typeof closeArabicKeyboard === 'function') closeArabicKeyboard();
         bottomDock.classList.add('hidden');
         if (addBottomDock) addBottomDock.classList.remove('hidden');
         if (commentsBottomDock) commentsBottomDock.classList.add('hidden');
+        mainContent.style.paddingBottom = '';
         mainContent.classList.add('pb-28');
         mainContent.classList.remove('pb-10');
       } else if (commentsActive) {
         if (typeof closeAttachMenu === 'function') closeAttachMenu();
+        if (typeof closeArabicKeyboard === 'function') closeArabicKeyboard();
         bottomDock.classList.add('hidden');
         if (addBottomDock) addBottomDock.classList.add('hidden');
         if (commentsBottomDock) commentsBottomDock.classList.remove('hidden');
+        mainContent.style.paddingBottom = '';
         mainContent.classList.add('pb-28');
         mainContent.classList.remove('pb-10');
       } else {
         if (typeof closeAttachMenu === 'function') closeAttachMenu();
+        if (typeof closeArabicKeyboard === 'function') closeArabicKeyboard();
         bottomDock.classList.add('hidden');
         if (addBottomDock) addBottomDock.classList.add('hidden');
         if (commentsBottomDock) commentsBottomDock.classList.add('hidden');
+        mainContent.style.paddingBottom = '';
         mainContent.classList.remove('pb-28');
         mainContent.classList.add('pb-10');
       }
@@ -4247,6 +4390,179 @@
     const inputPhotos = document.getElementById('inputPhotos');
     const inputFiles = document.getElementById('inputFiles');
 
+    /* Yerleşik Arapça Klavye */
+    const arabicKeyboardPanel = document.getElementById('arabicKeyboardPanel');
+    const arabicKeyboardToggleBtn = document.getElementById('arabicKeyboardToggleBtn');
+    const stickySearchBarEl = document.getElementById('stickySearchBar');
+    let arabicKeyboardOpen = false;
+    let lastRenderedKbdFont = '';
+
+    const AR_KBD_HAMZA = ['أ', 'إ', 'آ', 'ء', 'ؤ', 'ئ'];
+    const AR_KBD_HAREKE = ['َ', 'ِ', 'ُ', 'ْ', 'ّ', 'ً', 'ٍ', 'ٌ'];
+    const AR_KBD_ROW_1 = ['ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج'];
+    const AR_KBD_ROW_2 = ['ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ط'];
+    const AR_KBD_ROW_3 = ['ذ', 'د', 'ظ', 'ز', 'ر', 'و', 'ة', 'ى'];
+
+    function renderArabicKeyboard() {
+      const fontCls = typeof getArabicFontClass === 'function' ? getArabicFontClass() : 'ar-font-naskh';
+      lastRenderedKbdFont = fontCls;
+      const hamzaHtml = AR_KBD_HAMZA.map(ch =>
+        `<button type="button" class="ar-kbd-chip ${fontCls}" data-kbd-insert="${ch}" aria-label="${ch}">${ch}</button>`
+      ).join('');
+      const harekeHtml = AR_KBD_HAREKE.map(ch =>
+        `<button type="button" class="ar-kbd-chip ${fontCls}" data-kbd-insert="${ch}" aria-label="Hareke">\u25CC${ch}</button>`
+      ).join('');
+      const row1Html = AR_KBD_ROW_1.map(ch =>
+        `<button type="button" class="ar-kbd-key ${fontCls}" data-kbd-insert="${ch}" aria-label="${ch}">${ch}</button>`
+      ).join('');
+      const row2Html = AR_KBD_ROW_2.map(ch =>
+        `<button type="button" class="ar-kbd-key ${fontCls}" data-kbd-insert="${ch}" aria-label="${ch}">${ch}</button>`
+      ).join('');
+      const row3Html = AR_KBD_ROW_3.map(ch =>
+        `<button type="button" class="ar-kbd-key ar-kbd-key-wide ${fontCls}" data-kbd-insert="${ch}" aria-label="${ch}">${ch}</button>`
+      ).join('');
+
+      arabicKeyboardPanel.innerHTML = `
+        <div class="ar-kbd-strip no-scrollbar">${hamzaHtml}<span class="ar-kbd-divider" aria-hidden="true"></span>${harekeHtml}</div>
+        <div class="ar-kbd-row">${row1Html}</div>
+        <div class="ar-kbd-row">${row2Html}</div>
+        <div class="ar-kbd-row">
+          ${row3Html}
+          <button type="button" class="ar-kbd-key ar-kbd-backspace" data-kbd-action="backspace" aria-label="Sil">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 6H9l-6 6 6 6h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1Z"/>
+              <path d="m12 9 6 6M18 9l-6 6"/>
+            </svg>
+          </button>
+        </div>
+        <div class="ar-kbd-bottom">
+          <button type="button" class="ar-kbd-action" style="flex: 0.85 1 0%;" data-kbd-action="close" aria-label="Klavyeyi gizle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </button>
+          <button type="button" class="ar-kbd-action ar-kbd-space" style="flex: 3.3 1 0%;" data-kbd-insert=" " aria-label="Boşluk">Boşluk</button>
+          <button type="button" class="ar-kbd-action" style="flex: 1.3 1 0%;" data-kbd-action="clear" aria-label="Temizle">Temizle</button>
+          <button type="button" class="ar-kbd-action ar-kbd-done" style="flex: 1.25 1 0%;" data-kbd-action="close" aria-label="Tamam">Tamam</button>
+        </div>
+      `;
+    }
+
+    function applyArabicKeyboardQuery(nextVal, nextCursor) {
+      clearTimeout(searchDebounceTimer);
+      state.searchQuery = nextVal;
+      state.visibleCount = PAGE_SIZE;
+      persistentSearchInput.value = nextVal;
+      persistentClearBtn.classList.toggle('hidden', !nextVal);
+      persistentClearBtn.classList.toggle('flex', Boolean(nextVal));
+      if (!state.selectedWordId && state.tab === 'search') {
+        renderSearchTab();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+      try {
+        persistentSearchInput.focus({ preventScroll: true });
+        if (typeof nextCursor === 'number') {
+          persistentSearchInput.setSelectionRange(nextCursor, nextCursor);
+        }
+      } catch {}
+    }
+
+    function insertArabicAtCursor(ch) {
+      const val = persistentSearchInput.value || '';
+      const hasSel = typeof persistentSearchInput.selectionStart === 'number';
+      const start = hasSel ? persistentSearchInput.selectionStart : val.length;
+      const end = hasSel && typeof persistentSearchInput.selectionEnd === 'number' ? persistentSearchInput.selectionEnd : start;
+      const nextVal = val.slice(0, start) + ch + val.slice(end);
+      applyArabicKeyboardQuery(nextVal, start + ch.length);
+    }
+
+    function backspaceArabicAtCursor() {
+      const val = persistentSearchInput.value || '';
+      if (!val) return;
+      const hasSel = typeof persistentSearchInput.selectionStart === 'number';
+      const start = hasSel ? persistentSearchInput.selectionStart : val.length;
+      const end = hasSel && typeof persistentSearchInput.selectionEnd === 'number' ? persistentSearchInput.selectionEnd : start;
+      if (start !== end) {
+        applyArabicKeyboardQuery(val.slice(0, start) + val.slice(end), start);
+        return;
+      }
+      if (start <= 0) return;
+      const beforeChars = Array.from(val.slice(0, start));
+      beforeChars.pop();
+      const beforeNext = beforeChars.join('');
+      applyArabicKeyboardQuery(beforeNext + val.slice(end), beforeNext.length);
+    }
+
+    function syncArabicKeyboardUI() {
+      const fontCls = typeof getArabicFontClass === 'function' ? getArabicFontClass() : 'ar-font-naskh';
+      if (arabicKeyboardOpen && (!arabicKeyboardPanel.firstChild || lastRenderedKbdFont !== fontCls)) {
+        renderArabicKeyboard();
+      }
+      arabicKeyboardPanel.classList.toggle('hidden', !arabicKeyboardOpen);
+      arabicKeyboardToggleBtn.classList.toggle('kbd-toggle-active', arabicKeyboardOpen);
+      arabicKeyboardToggleBtn.setAttribute('aria-expanded', arabicKeyboardOpen ? 'true' : 'false');
+      if (stickySearchBarEl) {
+        stickySearchBarEl.classList.toggle('pb-7', !arabicKeyboardOpen);
+        stickySearchBarEl.classList.toggle('pb-1.5', arabicKeyboardOpen);
+      }
+      if (arabicKeyboardOpen) {
+        persistentSearchInput.setAttribute('inputmode', 'none');
+      } else {
+        persistentSearchInput.removeAttribute('inputmode');
+      }
+      const mainEl = document.getElementById('mainContent');
+      if (mainEl && !state.selectedWordId && state.tab === 'search') {
+        mainEl.style.paddingBottom = arabicKeyboardOpen ? '310px' : '';
+      }
+    }
+
+    function closeArabicKeyboard() {
+      if (!arabicKeyboardOpen && arabicKeyboardPanel.classList.contains('hidden')) return;
+      arabicKeyboardOpen = false;
+      syncArabicKeyboardUI();
+    }
+
+    function toggleArabicKeyboard() {
+      if (!arabicKeyboardOpen) {
+        closeAttachMenu();
+        arabicKeyboardOpen = true;
+        renderArabicKeyboard();
+        syncArabicKeyboardUI();
+        try { persistentSearchInput.focus({ preventScroll: true }); } catch {}
+      } else {
+        closeArabicKeyboard();
+      }
+    }
+
+    arabicKeyboardToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleArabicKeyboard();
+    });
+
+    arabicKeyboardPanel.addEventListener('mousedown', (e) => {
+      // Arama kutusundaki imleç konumunu koru
+      if (e.target.closest('button')) e.preventDefault();
+    });
+
+    arabicKeyboardPanel.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      e.stopPropagation();
+      const ch = btn.getAttribute('data-kbd-insert');
+      if (ch !== null) {
+        insertArabicAtCursor(ch);
+        return;
+      }
+      const action = btn.getAttribute('data-kbd-action');
+      if (action === 'backspace') {
+        backspaceArabicAtCursor();
+      } else if (action === 'clear') {
+        applyArabicKeyboardQuery('', 0);
+      } else if (action === 'close') {
+        closeArabicKeyboard();
+      }
+    });
+
     function closeAttachMenu() {
       attachMenu.classList.add('hidden');
       attachToggleBtn.classList.remove('attach-btn-open');
@@ -4256,6 +4572,7 @@
     function toggleAttachMenu() {
       const willOpen = attachMenu.classList.contains('hidden');
       if (willOpen) {
+        closeArabicKeyboard();
         attachMenu.classList.remove('hidden');
         attachToggleBtn.classList.add('attach-btn-open');
         attachToggleBtn.setAttribute('aria-expanded', 'true');
@@ -4320,6 +4637,7 @@
 
     voiceSearchBtn.addEventListener('click', () => {
       closeAttachMenu();
+      closeArabicKeyboard();
       if (!SpeechRecognitionAPI) {
         showToast('Sesle yazma bu önizlemede desteklenmiyor');
         return;
@@ -4368,6 +4686,10 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (arabicKeyboardOpen) {
+          e.preventDefault();
+          closeArabicKeyboard();
+        }
         if (!attachMenu.classList.contains('hidden')) closeAttachMenu();
         if (state.tab === 'dialects') closeDialectModal();
       }
