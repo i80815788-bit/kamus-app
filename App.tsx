@@ -29,6 +29,19 @@ import { CommentsScreen, countAllComments } from './src/screens/CommentsScreen';
 import { AddWordScreen } from './src/screens/AddWordScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { DialectPacksModal } from './src/components/DialectPacksModal';
+import {
+  ArabicKeyboardProvider,
+  useGlobalArabicKeyboard,
+} from './src/context/ArabicKeyboardContext';
+
+function RouteKeyboardDismiss({ routeKey }: { routeKey: string }) {
+  const { dismiss } = useGlobalArabicKeyboard();
+  useEffect(() => {
+    dismiss();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
+  return null;
+}
 
 type Tab = 'search' | 'add' | 'settings';
 
@@ -438,9 +451,17 @@ export default function App() {
     );
   }
 
+  const routeKey = `${tab}:${selectedWordId ?? ''}:${commentsOpen ? 'c' : ''}`;
+
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: palette.bg }]}>
       <StatusBar style={settings.theme === 'dark' ? 'light' : 'dark'} />
+      <ArabicKeyboardProvider
+        enabled={settings.useBuiltInArabicKeyboard}
+        palette={palette}
+        fontFamily={settings.fontFamily}
+      >
+      <RouteKeyboardDismiss routeKey={routeKey} />
 
       {/* Sadeleştirilmiş Tek Satırlı Üst Başlık */}
       <View
@@ -658,6 +679,7 @@ export default function App() {
         onToggleOptionalDialect={handleToggleOptionalDialect}
         onToggleFasihPill={handleToggleFasihPill}
       />
+      </ArabicKeyboardProvider>
     </SafeAreaView>
   );
 }

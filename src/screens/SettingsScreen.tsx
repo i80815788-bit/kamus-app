@@ -133,6 +133,30 @@ export function SettingsScreen({
         </View>
       </View>
 
+      {/* Uygulama İçi Arapça Klavye */}
+      <View
+        style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}
+      >
+        <View style={styles.switchRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.rowTitle, { color: palette.text }]}>
+              Uygulama İçi Arapça Klavye
+            </Text>
+            <Text style={{ fontSize: 12, color: palette.textMuted }}>
+              {settings.useBuiltInArabicKeyboard
+                ? 'Tüm yazı alanlarında ortak TR / ع çubuğu aktif'
+                : 'Kapalı · Yalnızca telefon klavyesi kullanılır'}
+            </Text>
+          </View>
+          <Switch
+            value={settings.useBuiltInArabicKeyboard}
+            onValueChange={(v) =>
+              onUpdateSettings({ useBuiltInArabicKeyboard: v })
+            }
+          />
+        </View>
+      </View>
+
       {/* Tek Birleşik Yazı Önizleme, Boyut ve Karakter Kartı */}
       {(() => {
         const sizeIdx = Math.max(

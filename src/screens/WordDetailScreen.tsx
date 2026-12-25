@@ -6,10 +6,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SmartTextInput } from '../components/SmartTextInput';
 import {
   AppSettings,
   CONTEXT_LIST,
@@ -328,7 +328,8 @@ export function WordDetailScreen({
                 <View key={lbl as string} style={{ gap: 4 }}>
                   <Text style={{ fontSize: 11, color: palette.textMuted }}>{lbl as string}</Text>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TextInput
+                    <SmartTextInput
+                      keyboardMode="tr"
                       value={trVal as string}
                       onChangeText={trSetter as (v: string) => void}
                       placeholder="Türkçe anlam"
@@ -343,7 +344,8 @@ export function WordDetailScreen({
                         },
                       ]}
                     />
-                    <TextInput
+                    <SmartTextInput
+                      keyboardMode="ar"
                       value={arVal as string}
                       onChangeText={arSetter as (v: string) => void}
                       placeholder="Arapça"
@@ -548,7 +550,8 @@ export function WordDetailScreen({
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
-            <TextInput
+            <SmartTextInput
+              keyboardMode="tr"
               value={meaningText}
               onChangeText={setMeaningText}
               placeholder="Türkçe anlamı yazın..."
@@ -558,7 +561,8 @@ export function WordDetailScreen({
                 { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
               ]}
             />
-            <TextInput
+            <SmartTextInput
+              keyboardMode="tr"
               value={meaningNote}
               onChangeText={setMeaningNote}
               placeholder="Kullanım notu (isteğe bağlı)..."
@@ -599,7 +603,8 @@ export function WordDetailScreen({
             >
               {isEditing ? (
                 <>
-                  <TextInput
+                  <SmartTextInput
+                    keyboardMode="tr"
                     value={editMeaningText}
                     onChangeText={setEditMeaningText}
                     placeholder="Türkçe anlam..."
@@ -609,7 +614,8 @@ export function WordDetailScreen({
                       { borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
                     ]}
                   />
-                  <TextInput
+                  <SmartTextInput
+                    keyboardMode="tr"
                     value={editMeaningNote}
                     onChangeText={setEditMeaningNote}
                     placeholder="Not / açıklama (boş bırakılabilir)..."
@@ -751,7 +757,8 @@ export function WordDetailScreen({
               ]}
             >
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput
+                <SmartTextInput
+                  keyboardMode="tr"
                   value={newPrepMeaning}
                   onChangeText={setNewPrepMeaning}
                   placeholder="Türkçe anlam..."
@@ -761,7 +768,8 @@ export function WordDetailScreen({
                     { flex: 2, borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
                   ]}
                 />
-                <TextInput
+                <SmartTextInput
+                  keyboardMode="ar"
                   value={newPrepAr}
                   onChangeText={setNewPrepAr}
                   placeholder="فِي / عَنْ"
@@ -811,7 +819,8 @@ export function WordDetailScreen({
                     {isEditing ? (
                       <View style={{ gap: 8 }}>
                         <View style={{ flexDirection: 'row', gap: 8 }}>
-                          <TextInput
+                          <SmartTextInput
+                            keyboardMode="tr"
                             value={editPrepMeaning}
                             onChangeText={setEditPrepMeaning}
                             placeholder="Türkçe anlam..."
@@ -821,7 +830,8 @@ export function WordDetailScreen({
                               { flex: 2, borderColor: palette.border, backgroundColor: palette.bg, color: palette.text },
                             ]}
                           />
-                          <TextInput
+                          <SmartTextInput
+                            keyboardMode="ar"
                             value={editPrepAr}
                             onChangeText={setEditPrepAr}
                             placeholder="فِي / عَنْ"
@@ -921,7 +931,8 @@ export function WordDetailScreen({
               { backgroundColor: palette.surface, borderColor: palette.border },
             ]}
           >
-            <TextInput
+            <SmartTextInput
+              keyboardMode="ar"
               value={exArabic}
               onChangeText={setExArabic}
               placeholder="Arapça örnek cümle..."
@@ -936,7 +947,8 @@ export function WordDetailScreen({
                 },
               ]}
             />
-            <TextInput
+            <SmartTextInput
+              keyboardMode="tr"
               value={exTurkish}
               onChangeText={setExTurkish}
               placeholder="Türkçe çevirisi..."

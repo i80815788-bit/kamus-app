@@ -95,6 +95,7 @@ export interface AppSettings {
   fontFamily: ArabicFontPreset;
   downloadedDialects: Exclude<Dialect, 'Fasih'>[];
   showFasihPill: boolean;
+  useBuiltInArabicKeyboard: boolean;
 }
 
 export interface DialectMeta {

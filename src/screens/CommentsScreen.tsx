@@ -6,10 +6,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SmartTextInput } from '../components/SmartTextInput';
 import { AppSettings, CommentReply, DiscussionComment, WordEntry } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec } from '../theme/tokens';
 import { formatArabicDisplay } from '../utils/arabic';
@@ -400,7 +400,8 @@ export function CommentsScreen({
               S
             </Text>
           </View>
-          <TextInput
+          <SmartTextInput
+            keyboardMode="tr"
             value={draft}
             onChangeText={setDraft}
             placeholder={replyTo ? 'Yanıt yazın...' : 'Yorum yazın...'}

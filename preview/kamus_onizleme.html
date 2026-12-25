@@ -359,14 +359,78 @@
       background-color: var(--inv-text);
     }
 
-    /* Yerleşik Arapça Klavye */
-    .kbd-toggle-active {
+    /* Ortak Global Klavye ve İnce TR | ع Geçiş Şeridi */
+    .global-kbd-dock {
+      background-color: var(--surface);
+      border-top: 1px solid var(--border);
+      pointer-events: auto;
+      user-select: none;
+      -webkit-user-select: none;
+      box-sizing: border-box;
+      box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.12);
+    }
+    #app[data-theme="dark"] .global-kbd-dock {
+      box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+    }
+    .global-kbd-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background-color: var(--surface);
+    }
+    .global-kbd-bar-divided {
+      border-bottom: 1px solid var(--border);
+    }
+    .global-kbd-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 999px;
+      background-color: var(--badge-bg);
+      border: 1px solid var(--border);
+    }
+    .global-kbd-seg-btn {
+      min-width: 44px;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .global-kbd-seg-active {
       background-color: var(--inv-bg) !important;
       color: var(--inv-text) !important;
     }
+    .global-kbd-close {
+      width: 32px;
+      height: 28px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background-color: var(--badge-bg);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .global-kbd-close:active {
+      opacity: 0.72;
+    }
     .ar-kbd-panel {
       background-color: var(--surface);
-      border-top: 1px solid var(--border);
       padding: 6px 4px 12px;
       pointer-events: auto;
       user-select: none;
@@ -568,20 +632,11 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
               </span>
             </button>
-            <button id="arabicKeyboardToggleBtn" type="button" class="tap-btn w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors" style="color: var(--text);" aria-label="Arapça klavye" aria-expanded="false" title="Arapça klavye">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="2" y="5" width="20" height="14" rx="2.5"/>
-                <path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01"/>
-                <path d="M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01"/>
-                <path d="M7.5 16h9"/>
-              </svg>
-            </button>
             <button id="voiceSearchBtn" type="button" class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors" style="color: var(--text);" aria-label="Konuşarak ara" title="Konuşarak yaz">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
             </button>
           </div>
         </div>
-        <div id="arabicKeyboardPanel" class="ar-kbd-panel hidden" role="group" aria-label="Arapça klavye"></div>
       </div>
 
       <!-- Katkı Yap Ekranında Alta Sabit Sözlüğe Ekle Butonu -->
@@ -602,6 +657,22 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
           </button>
         </form>
+      </div>
+
+      <!-- Tüm Sayfalarda Ortak İnce TR | ع Şeridi ve Yerleşik Arapça Klavye -->
+      <div id="globalKeyboardDock" class="hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-40 global-kbd-dock">
+        <div id="globalKeyboardBar" class="global-kbd-bar">
+          <div class="global-kbd-seg" role="tablist" aria-label="Klavye dili">
+            <button id="kbdModeTrBtn" type="button" class="global-kbd-seg-btn" data-kbd-mode="tr" role="tab" aria-selected="true" aria-label="Türkçe klavye">TR</button>
+            <button id="kbdModeArBtn" type="button" class="global-kbd-seg-btn" data-kbd-mode="ar" role="tab" aria-selected="false" aria-label="Arapça klavye" style="font-size: 15px;">ع</button>
+          </div>
+          <button id="kbdGlobalCloseBtn" type="button" class="global-kbd-close" aria-label="Klavyeyi gizle">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </button>
+        </div>
+        <div id="arabicKeyboardPanel" class="ar-kbd-panel hidden" role="group" aria-label="Arapça klavye"></div>
       </div>
     </div>
 
@@ -1883,7 +1954,8 @@
           fontSize: SIZE_OPTIONS.some(s => s.id === saved.fontSize) ? saved.fontSize : 'md',
           fontFamily: FONT_OPTIONS.some(f => f.id === saved.fontFamily) ? saved.fontFamily : 'naskh',
           downloadedDialects,
-          showFasihPill: saved.showFasihPill === true
+          showFasihPill: saved.showFasihPill === true,
+          useBuiltInArabicKeyboard: saved.useBuiltInArabicKeyboard !== false
         };
       } catch {
         return {
@@ -1892,7 +1964,8 @@
           fontSize: 'md',
           fontFamily: 'naskh',
           downloadedDialects: [],
-          showFasihPill: false
+          showFasihPill: false,
+          useBuiltInArabicKeyboard: true
         };
       }
     }
@@ -4089,7 +4162,7 @@
 
           <h2 class="text-xs font-semibold uppercase tracking-wider px-1 pt-1" style="color: var(--text-muted);">Ayarlar</h2>
 
-          <!-- Gündüz / Gece Modu -->
+          <!-- Gündüz / Gece Modu ve Klavye Ayarı -->
           <section class="card-surface rounded-2xl divide-y hairline">
             <div class="p-4 flex items-center justify-between gap-3">
               <div>
@@ -4097,6 +4170,15 @@
                 <p class="text-xs" style="color: var(--text-muted);">${state.settings.theme === 'dark' ? 'Gece modu aktif' : 'Gündüz modu aktif'}</p>
               </div>
               <button id="themeSwitch" class="switch-track shrink-0" data-on="${state.settings.theme === 'dark'}" aria-label="Gündüz ve gece modunu değiştir">
+                <span class="switch-thumb"></span>
+              </button>
+            </div>
+            <div class="p-4 flex items-center justify-between gap-3">
+              <div class="pr-2">
+                <p class="text-sm font-medium">Uygulama İçi Arapça Klavye</p>
+                <p class="text-xs" style="color: var(--text-muted);">${state.settings.useBuiltInArabicKeyboard ? 'Tüm yazı alanlarında ortak TR / ع çubuğu aktif' : 'Kapalı · Yalnızca telefon klavyesi kullanılır'}</p>
+              </div>
+              <button id="builtInKeyboardSwitch" class="switch-track shrink-0" data-on="${state.settings.useBuiltInArabicKeyboard}" aria-label="Uygulama içi Arapça klavyeyi aç veya kapat">
                 <span class="switch-thumb"></span>
               </button>
             </div>
@@ -4177,6 +4259,23 @@
         saveSettings();
         render();
       });
+
+      const builtInKeyboardSwitch = document.getElementById('builtInKeyboardSwitch');
+      if (builtInKeyboardSwitch) {
+        builtInKeyboardSwitch.addEventListener('click', () => {
+          state.settings.useBuiltInArabicKeyboard = !state.settings.useBuiltInArabicKeyboard;
+          saveSettings();
+          if (!state.settings.useBuiltInArabicKeyboard && typeof closeArabicKeyboard === 'function') {
+            closeArabicKeyboard();
+          }
+          showToast(
+            state.settings.useBuiltInArabicKeyboard
+              ? 'Uygulama içi Arapça klavye açıldı'
+              : 'Uygulama içi Arapça klavye kapatıldı'
+          );
+          renderSettingsTab();
+        });
+      }
 
       document.getElementById('settingsManageDialectsBtn').addEventListener('click', openDialectModal);
 
@@ -4393,10 +4492,22 @@
     const inputPhotos = document.getElementById('inputPhotos');
     const inputFiles = document.getElementById('inputFiles');
 
-    /* Yerleşik Arapça Klavye */
+    /* Ortak Global Klavye (TR | ع şeridi + yerleşik Arapça klavye — tüm sayfalarda tek bileşen) */
+    const globalKeyboardDock = document.getElementById('globalKeyboardDock');
+    const globalKeyboardBar = document.getElementById('globalKeyboardBar');
+    const kbdModeTrBtn = document.getElementById('kbdModeTrBtn');
+    const kbdModeArBtn = document.getElementById('kbdModeArBtn');
+    const kbdGlobalCloseBtn = document.getElementById('kbdGlobalCloseBtn');
     const arabicKeyboardPanel = document.getElementById('arabicKeyboardPanel');
-    const arabicKeyboardToggleBtn = document.getElementById('arabicKeyboardToggleBtn');
     const stickySearchBarEl = document.getElementById('stickySearchBar');
+    const bottomDockEl = document.getElementById('bottomDock');
+    const addBottomDockEl = document.getElementById('addBottomDock');
+    const commentsBottomDockEl = document.getElementById('commentsBottomDock');
+    const commentsDockFormEl = document.getElementById('commentsDockForm');
+
+    let activeInputEl = null;
+    let keyboardBarOpen = false;
+    let keyboardMode = 'tr'; // 'tr' | 'ar'
     let arabicKeyboardOpen = false;
     let lastRenderedKbdFont = '';
 
@@ -4405,6 +4516,27 @@
     const AR_KBD_ROW_1 = ['ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج'];
     const AR_KBD_ROW_2 = ['ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ط'];
     const AR_KBD_ROW_3 = ['ذ', 'د', 'ظ', 'ز', 'ر', 'و', 'ة', 'ى'];
+
+    function isEditableTextField(el) {
+      if (!el || el.disabled || el.readOnly) return false;
+      const tag = (el.tagName || '').toLowerCase();
+      if (tag === 'textarea') return true;
+      if (tag !== 'input') return false;
+      const t = (el.type || 'text').toLowerCase();
+      return ['text', 'search', 'email', 'url', 'tel', 'password'].includes(t);
+    }
+
+    function getDefaultKeyboardModeFor(el) {
+      if (!el) return 'tr';
+      if (
+        el.dataset.kbdMode === 'ar' ||
+        el.classList.contains('ar-text') ||
+        (el.getAttribute('dir') || '').toLowerCase() === 'rtl'
+      ) {
+        return 'ar';
+      }
+      return 'tr';
+    }
 
     function renderArabicKeyboard() {
       const fontCls = typeof getArabicFontClass === 'function' ? getArabicFontClass() : 'ar-font-naskh';
@@ -4451,100 +4583,240 @@
       `;
     }
 
-    function applyArabicKeyboardQuery(nextVal, nextCursor) {
-      clearTimeout(searchDebounceTimer);
-      state.searchQuery = nextVal;
-      state.visibleCount = PAGE_SIZE;
-      persistentSearchInput.value = nextVal;
-      persistentClearBtn.classList.toggle('hidden', !nextVal);
-      persistentClearBtn.classList.toggle('flex', Boolean(nextVal));
-      if (!state.selectedWordId && state.tab === 'search') {
-        renderSearchTab();
-        window.scrollTo({ top: 0, behavior: 'instant' });
+    function applyValueToActiveInput(nextVal, nextCursor) {
+      if (!activeInputEl || !document.body.contains(activeInputEl)) {
+        closeArabicKeyboard();
+        return;
+      }
+      const el = activeInputEl;
+      if (el.id === 'searchInput') {
+        clearTimeout(searchDebounceTimer);
+        state.searchQuery = nextVal;
+        state.visibleCount = PAGE_SIZE;
+        el.value = nextVal;
+        persistentClearBtn.classList.toggle('hidden', !nextVal);
+        persistentClearBtn.classList.toggle('flex', Boolean(nextVal));
+        if (!state.selectedWordId && state.tab === 'search') {
+          renderSearchTab();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+      } else {
+        el.value = nextVal;
+        // Tüm sayfa dinleyicilerini (otomatik bab tespiti, kök boşluklandırma vb.) tetikle
+        try {
+          if (typeof nextCursor === 'number' && el.id === 'fRoot') {
+            el.setSelectionRange(Math.min(nextCursor, nextVal.length), Math.min(nextCursor, nextVal.length));
+          }
+        } catch {}
+        el.dispatchEvent(new Event('input', { bubbles: true }));
       }
       try {
-        persistentSearchInput.focus({ preventScroll: true });
-        if (typeof nextCursor === 'number') {
-          persistentSearchInput.setSelectionRange(nextCursor, nextCursor);
+        el.focus({ preventScroll: true });
+        if (typeof nextCursor === 'number' && el.id !== 'fRoot') {
+          el.setSelectionRange(nextCursor, nextCursor);
         }
       } catch {}
     }
 
     function insertArabicAtCursor(ch) {
-      const val = persistentSearchInput.value || '';
-      const hasSel = typeof persistentSearchInput.selectionStart === 'number';
-      const start = hasSel ? persistentSearchInput.selectionStart : val.length;
-      const end = hasSel && typeof persistentSearchInput.selectionEnd === 'number' ? persistentSearchInput.selectionEnd : start;
+      if (!activeInputEl) return;
+      const val = activeInputEl.value || '';
+      const hasSel = typeof activeInputEl.selectionStart === 'number';
+      const start = hasSel ? activeInputEl.selectionStart : val.length;
+      const end = hasSel && typeof activeInputEl.selectionEnd === 'number' ? activeInputEl.selectionEnd : start;
       const nextVal = val.slice(0, start) + ch + val.slice(end);
-      applyArabicKeyboardQuery(nextVal, start + ch.length);
+      applyValueToActiveInput(nextVal, start + ch.length);
     }
 
     function backspaceArabicAtCursor() {
-      const val = persistentSearchInput.value || '';
+      if (!activeInputEl) return;
+      const val = activeInputEl.value || '';
       if (!val) return;
-      const hasSel = typeof persistentSearchInput.selectionStart === 'number';
-      const start = hasSel ? persistentSearchInput.selectionStart : val.length;
-      const end = hasSel && typeof persistentSearchInput.selectionEnd === 'number' ? persistentSearchInput.selectionEnd : start;
+      const hasSel = typeof activeInputEl.selectionStart === 'number';
+      const start = hasSel ? activeInputEl.selectionStart : val.length;
+      const end = hasSel && typeof activeInputEl.selectionEnd === 'number' ? activeInputEl.selectionEnd : start;
       if (start !== end) {
-        applyArabicKeyboardQuery(val.slice(0, start) + val.slice(end), start);
+        applyValueToActiveInput(val.slice(0, start) + val.slice(end), start);
         return;
       }
       if (start <= 0) return;
       const beforeChars = Array.from(val.slice(0, start));
       beforeChars.pop();
       const beforeNext = beforeChars.join('');
-      applyArabicKeyboardQuery(beforeNext + val.slice(end), beforeNext.length);
+      applyValueToActiveInput(beforeNext + val.slice(end), beforeNext.length);
     }
 
     function syncArabicKeyboardUI() {
+      const enabled = state.settings.useBuiltInArabicKeyboard !== false;
+      const showDock = enabled && keyboardBarOpen && activeInputEl && document.body.contains(activeInputEl);
+      arabicKeyboardOpen = Boolean(showDock && keyboardMode === 'ar');
+
+      if (!showDock) {
+        globalKeyboardDock.classList.add('hidden');
+        arabicKeyboardPanel.classList.add('hidden');
+        globalKeyboardBar.classList.remove('global-kbd-bar-divided');
+        if (activeInputEl) activeInputEl.removeAttribute('inputmode');
+        if (bottomDockEl) bottomDockEl.style.bottom = '';
+        if (addBottomDockEl) addBottomDockEl.style.bottom = '';
+        if (commentsBottomDockEl) commentsBottomDockEl.style.bottom = '';
+        if (stickySearchBarEl) {
+          stickySearchBarEl.classList.add('pb-7');
+          stickySearchBarEl.classList.remove('pb-2');
+        }
+        if (commentsDockFormEl) {
+          commentsDockFormEl.classList.add('pb-4');
+          commentsDockFormEl.classList.remove('pb-2');
+        }
+        const mainEl = document.getElementById('mainContent');
+        if (mainEl) mainEl.style.paddingBottom = '';
+        return;
+      }
+
       const fontCls = typeof getArabicFontClass === 'function' ? getArabicFontClass() : 'ar-font-naskh';
       if (arabicKeyboardOpen && (!arabicKeyboardPanel.firstChild || lastRenderedKbdFont !== fontCls)) {
         renderArabicKeyboard();
       }
+
+      globalKeyboardDock.classList.remove('hidden');
+      globalKeyboardBar.classList.toggle('global-kbd-bar-divided', arabicKeyboardOpen);
       arabicKeyboardPanel.classList.toggle('hidden', !arabicKeyboardOpen);
-      arabicKeyboardToggleBtn.classList.toggle('kbd-toggle-active', arabicKeyboardOpen);
-      arabicKeyboardToggleBtn.setAttribute('aria-expanded', arabicKeyboardOpen ? 'true' : 'false');
-      if (stickySearchBarEl) {
-        stickySearchBarEl.classList.toggle('pb-7', !arabicKeyboardOpen);
-        stickySearchBarEl.classList.toggle('pb-1.5', arabicKeyboardOpen);
-      }
+
+      kbdModeTrBtn.classList.toggle('global-kbd-seg-active', keyboardMode === 'tr');
+      kbdModeArBtn.classList.toggle('global-kbd-seg-active', keyboardMode === 'ar');
+      kbdModeTrBtn.setAttribute('aria-selected', keyboardMode === 'tr' ? 'true' : 'false');
+      kbdModeArBtn.setAttribute('aria-selected', keyboardMode === 'ar' ? 'true' : 'false');
+
       if (arabicKeyboardOpen) {
-        persistentSearchInput.setAttribute('inputmode', 'none');
+        activeInputEl.setAttribute('inputmode', 'none');
       } else {
-        persistentSearchInput.removeAttribute('inputmode');
+        activeInputEl.removeAttribute('inputmode');
       }
+
+      // Aktif alt çubukları (arama kapsülü, Sözlüğe Ekle, Yorum çubuğu) klavye şeridinin üstüne kaldır
+      const dockH = globalKeyboardDock.offsetHeight || (arabicKeyboardOpen ? 260 : 42);
+      if (bottomDockEl && !bottomDockEl.classList.contains('hidden')) {
+        bottomDockEl.style.bottom = `${dockH}px`;
+        if (stickySearchBarEl) {
+          stickySearchBarEl.classList.remove('pb-7');
+          stickySearchBarEl.classList.add('pb-2');
+        }
+      } else if (bottomDockEl) {
+        bottomDockEl.style.bottom = '';
+      }
+
+      if (addBottomDockEl && !addBottomDockEl.classList.contains('hidden')) {
+        addBottomDockEl.style.bottom = `${dockH}px`;
+      } else if (addBottomDockEl) {
+        addBottomDockEl.style.bottom = '';
+      }
+
+      if (commentsBottomDockEl && !commentsBottomDockEl.classList.contains('hidden')) {
+        commentsBottomDockEl.style.bottom = `${dockH}px`;
+        if (commentsDockFormEl) {
+          commentsDockFormEl.classList.remove('pb-4');
+          commentsDockFormEl.classList.add('pb-2');
+        }
+      } else if (commentsBottomDockEl) {
+        commentsBottomDockEl.style.bottom = '';
+      }
+
       const mainEl = document.getElementById('mainContent');
-      if (mainEl && !state.selectedWordId && state.tab === 'search') {
-        mainEl.style.paddingBottom = arabicKeyboardOpen ? '310px' : '';
+      if (mainEl) {
+        const extraDock =
+          (bottomDockEl && !bottomDockEl.classList.contains('hidden') ? 60 : 0) +
+          (addBottomDockEl && !addBottomDockEl.classList.contains('hidden') ? 76 : 0) +
+          (commentsBottomDockEl && !commentsBottomDockEl.classList.contains('hidden') ? 72 : 0);
+        mainEl.style.paddingBottom = `${dockH + extraDock + 24}px`;
       }
     }
 
     function closeArabicKeyboard() {
-      if (!arabicKeyboardOpen && arabicKeyboardPanel.classList.contains('hidden')) return;
+      if (activeInputEl) {
+        activeInputEl.removeAttribute('inputmode');
+      }
+      keyboardBarOpen = false;
       arabicKeyboardOpen = false;
+      keyboardMode = 'tr';
+      activeInputEl = null;
       syncArabicKeyboardUI();
     }
 
-    function toggleArabicKeyboard() {
-      if (!arabicKeyboardOpen) {
-        closeAttachMenu();
-        arabicKeyboardOpen = true;
+    function setGlobalKeyboardMode(nextMode) {
+      if (!activeInputEl || state.settings.useBuiltInArabicKeyboard === false) return;
+      closeAttachMenu();
+      keyboardMode = nextMode === 'ar' ? 'ar' : 'tr';
+      keyboardBarOpen = true;
+      if (keyboardMode === 'ar') {
         renderArabicKeyboard();
-        syncArabicKeyboardUI();
-        try { persistentSearchInput.focus({ preventScroll: true }); } catch {}
-      } else {
-        closeArabicKeyboard();
       }
+      syncArabicKeyboardUI();
+      try {
+        activeInputEl.focus({ preventScroll: true });
+      } catch {}
     }
 
-    arabicKeyboardToggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toggleArabicKeyboard();
+    let lastFocusInAt = 0;
+
+    // Herhangi bir sayfadaki yazı kutusuna dokunulduğunda ortak TR | ع çubuğunu aç
+    document.addEventListener('focusin', (e) => {
+      if (state.settings.useBuiltInArabicKeyboard === false) return;
+      const el = e.target;
+      if (!isEditableTextField(el)) return;
+      lastFocusInAt = Date.now();
+      if (activeInputEl && activeInputEl !== el) {
+        activeInputEl.removeAttribute('inputmode');
+      }
+      const isSameField = activeInputEl === el;
+      activeInputEl = el;
+      keyboardBarOpen = true;
+      if (!isSameField) {
+        keyboardMode = getDefaultKeyboardModeFor(el);
+      }
+      if (keyboardMode === 'ar') {
+        renderArabicKeyboard();
+      }
+      syncArabicKeyboardUI();
+      if (el.id !== 'searchInput' && el.id !== 'commentsDockInput') {
+        setTimeout(() => {
+          if (activeInputEl === el) {
+            try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {}
+          }
+        }, 60);
+      }
     });
 
-    arabicKeyboardPanel.addEventListener('mousedown', (e) => {
-      // Arama kutusundaki imleç konumunu koru
+    // Bar/klavye veya başka bir yazı alanı dışına dokunulunca ortak şeridi kapat
+    // Not: click ve focusin koruması, alt çubuk kalkarken veya buton basılırken kaymayı önler
+    document.addEventListener('click', (e) => {
+      if (!keyboardBarOpen) return;
+      if (Date.now() - lastFocusInAt < 250) return;
+      const t = e.target;
+      if (globalKeyboardDock.contains(t)) return;
+      if (isEditableTextField(t)) return;
+      if (t.closest('#clearSearchBtn')) return;
+      closeArabicKeyboard();
+    });
+
+    globalKeyboardDock.addEventListener('mousedown', (e) => {
+      // Aktif yazı kutusundaki imleç konumunu koru
       if (e.target.closest('button')) e.preventDefault();
+    });
+
+    kbdModeTrBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setGlobalKeyboardMode('tr');
+    });
+    kbdModeArBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setGlobalKeyboardMode('ar');
+    });
+    kbdGlobalCloseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const prev = activeInputEl;
+      closeArabicKeyboard();
+      if (prev) {
+        try { prev.blur(); } catch {}
+      }
     });
 
     arabicKeyboardPanel.addEventListener('click', (e) => {
@@ -4560,9 +4832,13 @@
       if (action === 'backspace') {
         backspaceArabicAtCursor();
       } else if (action === 'clear') {
-        applyArabicKeyboardQuery('', 0);
+        applyValueToActiveInput('', 0);
       } else if (action === 'close') {
+        const prev = activeInputEl;
         closeArabicKeyboard();
+        if (prev) {
+          try { prev.blur(); } catch {}
+        }
       }
     });
 
@@ -4689,9 +4965,13 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if (arabicKeyboardOpen) {
+        if (keyboardBarOpen) {
           e.preventDefault();
+          const prev = activeInputEl;
           closeArabicKeyboard();
+          if (prev) {
+            try { prev.blur(); } catch {}
+          }
         }
         if (!attachMenu.classList.contains('hidden')) closeAttachMenu();
         if (state.tab === 'dialects') closeDialectModal();

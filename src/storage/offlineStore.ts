@@ -82,6 +82,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontFamily: 'naskh',
   downloadedDialects: [],
   showFasihPill: false,
+  useBuiltInArabicKeyboard: true,
 };
 
 export async function loadOfflineEntries(): Promise<WordEntry[]> {

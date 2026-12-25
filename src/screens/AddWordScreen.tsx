@@ -3,10 +3,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SmartTextInput } from '../components/SmartTextInput';
 import {
   CONTEXT_LIST,
   DIALECTS,
@@ -210,7 +210,8 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             Arapça Kelime (harekeli veya harekesiz)
           </Text>
-          <TextInput
+          <SmartTextInput
+            keyboardMode="ar"
             value={arabic}
             onChangeText={setArabic}
             placeholder="Örn: مَرْحَبًا"
@@ -230,7 +231,8 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             Okunuş (Latin)
           </Text>
-          <TextInput
+          <SmartTextInput
+            keyboardMode="tr"
             value={translit}
             onChangeText={setTranslit}
             placeholder="Örn: merhaben"
@@ -244,7 +246,8 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             Kök (Cezir)
           </Text>
-          <TextInput
+          <SmartTextInput
+            keyboardMode="ar"
             value={root}
             onChangeText={(val) => setRoot(formatRootDisplay(val))}
             onBlur={() => setRoot((prev) => formatRootDisplay(prev))}
@@ -290,7 +293,8 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
           </ScrollView>
 
           <Text style={[styles.label, { color: palette.textSecondary }]}>Türkçe Anlam</Text>
-          <TextInput
+          <SmartTextInput
+            keyboardMode="tr"
             value={meaning}
             onChangeText={setMeaning}
             placeholder="Örn: Merhaba, hoş geldiniz"
@@ -304,7 +308,8 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
           <Text style={[styles.label, { color: palette.textSecondary }]}>
             Kullanım Notu (isteğe bağlı)
           </Text>
-          <TextInput
+          <SmartTextInput
+            keyboardMode="tr"
             value={note}
             onChangeText={setNote}
             placeholder="Çoğul hali, bölge farkı vb."
@@ -325,7 +330,8 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
             <Text style={[styles.subSectionTitle, { color: palette.text }]}>
               İlk Örnek Cümle (isteğe bağlı)
             </Text>
-            <TextInput
+            <SmartTextInput
+              keyboardMode="ar"
               value={exArabic}
               onChangeText={setExArabic}
               placeholder="Arapça örnek cümle..."
@@ -340,7 +346,8 @@ export function AddWordScreen({ palette, onCreateWord }: AddWordScreenProps) {
                 },
               ]}
             />
-            <TextInput
+            <SmartTextInput
+              keyboardMode="tr"
               value={exTurkish}
               onChangeText={setExTurkish}
               placeholder="Türkçe çevirisi..."

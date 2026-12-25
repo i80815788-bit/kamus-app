@@ -2,18 +2,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   FlatList,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { ArabicKeyboard } from '../components/ArabicKeyboard';
+import { SmartTextInput } from '../components/SmartTextInput';
 import {
   AppSettings,
   DialectFilter,
@@ -240,28 +238,6 @@ export function SearchScreen({
   const [dialect, setDialect] = useState<DialectFilter>('Tümü');
   const [sortBy, setSortBy] = useState<SortOption>('top');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
-  const [arabicKeyboardOpen, setArabicKeyboardOpen] = useState(false);
-
-  const handleToggleArabicKeyboard = () => {
-    setAttachMenuOpen(false);
-    setArabicKeyboardOpen((prev) => {
-      const next = !prev;
-      if (next) Keyboard.dismiss();
-      return next;
-    });
-  };
-
-  const handleInsertArabic = (ch: string) => {
-    setQuery((prev) => prev + ch);
-  };
-
-  const handleBackspaceArabic = () => {
-    setQuery((prev) => {
-      const chars = Array.from(prev);
-      chars.pop();
-      return chars.join('');
-    });
-  };
 
   useEffect(() => {
     if (!query) {
@@ -282,7 +258,6 @@ export function SearchScreen({
 
   const handleVoiceSearch = () => {
     setAttachMenuOpen(false);
-    setArabicKeyboardOpen(false);
     Alert.alert(
       'Sesle Yazma',
       'Konuşarak arama için telefon klavyesindeki mikrofonu kullanabilir veya mobil derlemede yerleşik ses tanıma bağlantısını etkinleştirebilirsiniz.',
@@ -461,10 +436,7 @@ export function SearchScreen({
         data={filtered}
         keyExtractor={(item) => item.id}
         style={{ flex: 1, backgroundColor: palette.bg }}
-        contentContainerStyle={[
-          styles.listContent,
-          { flexGrow: 1, paddingBottom: arabicKeyboardOpen ? 310 : 92 },
-        ]}
+        contentContainerStyle={[styles.listContent, { flexGrow: 1 }]}
         keyboardShouldPersistTaps="handled"
         initialNumToRender={20}
         maxToRenderPerBatch={20}
@@ -504,10 +476,7 @@ export function SearchScreen({
                 );
               })}
               <TouchableOpacity
-                onPress={() => {
-                  setArabicKeyboardOpen(false);
-                  onOpenDialectPacks();
-                }}
+                onPress={onOpenDialectPacks}
                 accessibilityLabel="Lehçe ekle veya indir"
                 style={[
                   styles.addDialectBtn,
@@ -586,10 +555,7 @@ export function SearchScreen({
                   .join(', ')}
               </Text>
               <TouchableOpacity
-                onPress={() => {
-                  setArabicKeyboardOpen(false);
-                  onOpenDialectPacks();
-                }}
+                onPress={onOpenDialectPacks}
                 style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
               >
                 <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
@@ -625,10 +591,7 @@ export function SearchScreen({
                   : 'Bu kelimeyi topluluk sözlüğüne ilk siz ekleyebilirsiniz.'}
               </Text>
               <TouchableOpacity
-                onPress={() => {
-                  setArabicKeyboardOpen(false);
-                  onGoToAdd();
-                }}
+                onPress={onGoToAdd}
                 style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
               >
                 <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
@@ -731,10 +694,7 @@ export function SearchScreen({
 
           return (
             <TouchableOpacity
-              onPress={() => {
-                setArabicKeyboardOpen(false);
-                onSelectWord(item.id);
-              }}
+              onPress={() => onSelectWord(item.id)}
               activeOpacity={0.65}
               style={[
                 styles.card,
@@ -745,10 +705,7 @@ export function SearchScreen({
                 <View style={styles.cardTop}>
                   <TouchableOpacity
                     activeOpacity={0.65}
-                    onPress={() => {
-                      setArabicKeyboardOpen(false);
-                      onSelectWord(leftTargetId || item.id);
-                    }}
+                    onPress={() => onSelectWord(leftTargetId || item.id)}
                     style={{ alignItems: 'flex-start', justifyContent: 'space-between', alignSelf: 'stretch', maxWidth: '52%', flexShrink: 1 }}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -945,174 +902,99 @@ export function SearchScreen({
         />
       )}
 
-      {/* Sayfanın altında şeffaf arka plan üzerinde yüzen arama kutucuğu ve isteğe bağlı Arapça klavye */}
-      <View
-        pointerEvents="box-none"
-        style={[
-          styles.bottomSearchDock,
-          arabicKeyboardOpen && { paddingHorizontal: 0, paddingBottom: 0 },
-        ]}
-      >
-        <View
-          pointerEvents="box-none"
-          style={
-            arabicKeyboardOpen
-              ? { paddingHorizontal: 12, paddingBottom: 6 }
-              : undefined
-          }
-        >
-          {attachMenuOpen && (
-            <View
-              style={[
-                styles.attachMenu,
-                {
-                  backgroundColor:
-                    settings.theme === 'dark'
-                      ? 'rgba(34,34,34,0.98)'
-                      : 'rgba(255,255,255,0.98)',
-                  borderColor: palette.border,
-                },
-              ]}
-            >
-              {(
-                [
-                  ['Kamera', '◉'],
-                  ['Fotoğraflar', '◫'],
-                  ['Dosyalar', '📎'],
-                ] as [string, string][]
-              ).map(([label, glyph]) => (
-                <TouchableOpacity
-                  key={label}
-                  onPress={() => handlePickAttachment(label)}
-                  style={styles.attachItem}
-                >
-                  <View
-                    style={[
-                      styles.attachIconCircle,
-                      { backgroundColor: palette.badgeBg },
-                    ]}
-                  >
-                    <Text style={{ fontSize: 15, color: palette.text }}>{glyph}</Text>
-                  </View>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: palette.text }}>
-                    {label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-
+      {/* Sayfanın altında şeffaf arka plan üzerinde yüzen arama kutucuğu */}
+      <View pointerEvents="box-none" style={styles.bottomSearchDock}>
+        {attachMenuOpen && (
           <View
             style={[
-              styles.searchPill,
+              styles.attachMenu,
               {
                 backgroundColor:
                   settings.theme === 'dark'
-                    ? 'rgba(22,22,22,0.92)'
-                    : 'rgba(255,255,255,0.94)',
+                    ? 'rgba(34,34,34,0.98)'
+                    : 'rgba(255,255,255,0.98)',
                 borderColor: palette.border,
               },
             ]}
           >
-            <TouchableOpacity
-              onPress={() => {
-                setArabicKeyboardOpen(false);
-                setAttachMenuOpen((v) => !v);
-              }}
-              style={styles.capsuleIconBtn}
-              accessibilityLabel="Kamera, fotoğraf veya dosya ekle"
-            >
-              <Text style={{ fontSize: 21, lineHeight: 22, color: palette.text, fontWeight: '400' }}>
-                {attachMenuOpen ? '×' : '+'}
-              </Text>
-            </TouchableOpacity>
-
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              showSoftInputOnFocus={!arabicKeyboardOpen}
-              placeholder="Kelime veya anlam ara..."
-              placeholderTextColor={palette.textMuted}
-              style={[styles.searchInput, { color: palette.text }]}
-            />
-
-            {query.length > 0 && (
+            {(
+              [
+                ['Kamera', '◉'],
+                ['Fotoğraflar', '◫'],
+                ['Dosyalar', '📎'],
+              ] as [string, string][]
+            ).map(([label, glyph]) => (
               <TouchableOpacity
-                onPress={() => setQuery('')}
-                hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
-                style={[styles.clearBtn, { backgroundColor: palette.badgeBg }]}
-                accessibilityLabel="Aramayı temizle"
+                key={label}
+                onPress={() => handlePickAttachment(label)}
+                style={styles.attachItem}
               >
-                <Text style={{ fontSize: 15, lineHeight: 16, color: palette.text, fontWeight: '600' }}>×</Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              onPress={handleToggleArabicKeyboard}
-              style={[
-                styles.capsuleIconBtn,
-                arabicKeyboardOpen && { backgroundColor: palette.invertedBg },
-              ]}
-              accessibilityLabel="Arapça klavye"
-              accessibilityState={{ expanded: arabicKeyboardOpen }}
-            >
-              <View
-                style={[
-                  styles.kbdIconOuter,
-                  {
-                    borderColor: arabicKeyboardOpen
-                      ? palette.invertedText
-                      : palette.text,
-                  },
-                ]}
-              >
-                <View style={styles.kbdIconRow}>
-                  {[0, 1, 2, 3].map((k) => (
-                    <View
-                      key={k}
-                      style={[
-                        styles.kbdIconDot,
-                        {
-                          backgroundColor: arabicKeyboardOpen
-                            ? palette.invertedText
-                            : palette.text,
-                        },
-                      ]}
-                    />
-                  ))}
-                </View>
                 <View
                   style={[
-                    styles.kbdIconSpace,
-                    {
-                      backgroundColor: arabicKeyboardOpen
-                        ? palette.invertedText
-                        : palette.text,
-                    },
+                    styles.attachIconCircle,
+                    { backgroundColor: palette.badgeBg },
                   ]}
-                />
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleVoiceSearch}
-              style={styles.capsuleIconBtn}
-              accessibilityLabel="Konuşarak ara"
-            >
-              <Text style={{ fontSize: 16, color: palette.text }}>🎙</Text>
-            </TouchableOpacity>
+                >
+                  <Text style={{ fontSize: 15, color: palette.text }}>{glyph}</Text>
+                </View>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: palette.text }}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
-        </View>
+        )}
 
-        <ArabicKeyboard
-          visible={arabicKeyboardOpen}
-          palette={palette}
-          fontFamily={settings.fontFamily}
-          onInsert={handleInsertArabic}
-          onBackspace={handleBackspaceArabic}
-          onClear={() => setQuery('')}
-          onClose={() => setArabicKeyboardOpen(false)}
-        />
+        <View
+          style={[
+            styles.searchPill,
+            {
+              backgroundColor:
+                settings.theme === 'dark'
+                  ? 'rgba(22,22,22,0.92)'
+                  : 'rgba(255,255,255,0.94)',
+              borderColor: palette.border,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={() => setAttachMenuOpen((v) => !v)}
+            style={styles.capsuleIconBtn}
+            accessibilityLabel="Kamera, fotoğraf veya dosya ekle"
+          >
+            <Text style={{ fontSize: 21, lineHeight: 22, color: palette.text, fontWeight: '400' }}>
+              {attachMenuOpen ? '×' : '+'}
+            </Text>
+          </TouchableOpacity>
+
+          <SmartTextInput
+            value={query}
+            onChangeText={setQuery}
+            keyboardMode="tr"
+            placeholder="Kelime veya anlam ara..."
+            placeholderTextColor={palette.textMuted}
+            style={[styles.searchInput, { color: palette.text }]}
+          />
+
+          {query.length > 0 && (
+            <TouchableOpacity
+              onPress={() => setQuery('')}
+              hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
+              style={[styles.clearBtn, { backgroundColor: palette.badgeBg }]}
+              accessibilityLabel="Aramayı temizle"
+            >
+              <Text style={{ fontSize: 15, lineHeight: 16, color: palette.text, fontWeight: '600' }}>×</Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            onPress={handleVoiceSearch}
+            style={styles.capsuleIconBtn}
+            accessibilityLabel="Konuşarak ara"
+          >
+            <Text style={{ fontSize: 16, color: palette.text }}>🎙</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </KeyboardAvoidingView>
   );
@@ -1136,30 +1018,6 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
     paddingTop: 4,
     backgroundColor: 'transparent',
-  },
-  kbdIconOuter: {
-    width: 19,
-    height: 13,
-    borderWidth: 1.5,
-    borderRadius: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    paddingHorizontal: 2,
-  },
-  kbdIconRow: {
-    flexDirection: 'row',
-    gap: 2,
-  },
-  kbdIconDot: {
-    width: 2,
-    height: 2,
-    borderRadius: 1,
-  },
-  kbdIconSpace: {
-    width: 9,
-    height: 1.5,
-    borderRadius: 1,
   },
   attachMenu: {
     alignSelf: 'flex-start',
