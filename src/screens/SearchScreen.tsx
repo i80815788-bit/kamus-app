@@ -854,18 +854,9 @@ export function SearchScreen({
                                 flexDirection: 'row',
                                 alignItems: 'baseline',
                                 justifyContent: 'flex-end',
-                                gap: 2,
+                                gap: 4,
                               }}
                             >
-                              <Text
-                                style={{
-                                  fontSize: Math.max(12, Math.round(prepArPx * 0.72)),
-                                  fontWeight: '600',
-                                  color: palette.textMuted,
-                                }}
-                              >
-                                +
-                              </Text>
                               <Text
                                 numberOfLines={1}
                                 style={{
@@ -880,6 +871,15 @@ export function SearchScreen({
                                 }}
                               >
                                 {formatArabicDisplay(p.prep, settings.showHareke)}
+                              </Text>
+                              <Text
+                                style={{
+                                  fontSize: Math.max(12, Math.round(prepArPx * 0.72)),
+                                  fontWeight: '600',
+                                  color: palette.textMuted,
+                                }}
+                              >
+                                +
                               </Text>
                             </View>
                           </View>

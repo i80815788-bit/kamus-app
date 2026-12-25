@@ -2632,9 +2632,9 @@
                     ${entryPreps.map(p => `
                       <div class="prep-search-row w-full flex items-baseline justify-end gap-2 flex-nowrap overflow-hidden whitespace-nowrap" dir="ltr">
                         <span class="prep-meaning-text min-w-0 truncate" data-full-meaning="${escapeHtml(p.meaning || '')}" style="font-size: ${prepTextPx}px; color: var(--text-secondary); line-height: 1.4;">${escapeHtml(p.meaning || '')}</span>
-                        <span class="inline-flex items-baseline justify-end gap-0.5 shrink-0" style="min-width: 48px;" dir="ltr">
-                          <span style="font-size: ${Math.max(12, Math.round(prepArPx * 0.72))}px; font-weight: 600; color: var(--text-muted); line-height: 1;">+</span>
+                        <span class="inline-flex items-baseline justify-end gap-1 shrink-0" style="min-width: 48px;" dir="ltr">
                           <span class="ar-text ${arFontClass()} text-right" dir="rtl" style="min-width: 30px; display: inline-block; font-size: ${prepArPx}px; color: var(--text); line-height: 1.25;">${escapeHtml(displayArabic(p.prep))}</span>
+                          <span style="font-size: ${Math.max(12, Math.round(prepArPx * 0.72))}px; font-weight: 600; color: var(--text-muted); line-height: 1;">+</span>
                         </span>
                       </div>
                     `).join('')}
