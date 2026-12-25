@@ -803,6 +803,90 @@ export function SearchScreen({
                   >
                     {rightMeaning}
                   </Text>
+                  {!matchedPrep && (idx?.prepositions.length ?? 0) > 0 && (
+                    <View style={{ width: '100%', gap: 3, marginTop: 2 }}>
+                      {idx!.prepositions.map((p) => {
+                        const prepArPx = Math.max(15, Math.min(23, Math.round(size.wordSize * 0.56)));
+                        const prepTextPx =
+                          settings.fontSize === 'xl'
+                            ? 14
+                            : settings.fontSize === 'lg'
+                              ? 13.5
+                              : 13;
+                        const maxParts =
+                          settings.fontSize === 'xl'
+                            ? 1
+                            : settings.fontSize === 'lg'
+                              ? 2
+                              : 3;
+                        const parts = (p.meaning || '')
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        const fittedMeaning =
+                          parts.length > 0 ? parts.slice(0, maxParts).join(', ') : p.meaning;
+                        return (
+                          <View
+                            key={p.id}
+                            style={{
+                              width: '100%',
+                              flexDirection: 'row',
+                              alignItems: 'baseline',
+                              justifyContent: 'flex-end',
+                              gap: 8,
+                            }}
+                          >
+                            <Text
+                              numberOfLines={1}
+                              ellipsizeMode="tail"
+                              style={{
+                                flexShrink: 1,
+                                fontSize: prepTextPx,
+                                color: palette.textSecondary,
+                                textAlign: 'right',
+                              }}
+                            >
+                              {fittedMeaning}
+                            </Text>
+                            <View
+                              style={{
+                                minWidth: 48,
+                                flexDirection: 'row',
+                                alignItems: 'baseline',
+                                justifyContent: 'flex-end',
+                                gap: 2,
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: Math.max(12, Math.round(prepArPx * 0.72)),
+                                  fontWeight: '600',
+                                  color: palette.textMuted,
+                                }}
+                              >
+                                +
+                              </Text>
+                              <Text
+                                numberOfLines={1}
+                                style={{
+                                  minWidth: 30,
+                                  textAlign: 'right',
+                                  fontSize: prepArPx,
+                                  lineHeight: prepArPx * 1.25,
+                                  fontFamily: arFont.fontFamily,
+                                  fontWeight: arFont.fontWeight,
+                                  color: palette.text,
+                                  writingDirection: 'rtl',
+                                }}
+                              >
+                                {formatArabicDisplay(p.prep, settings.showHareke)}
+                              </Text>
+                            </View>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
               )}
             </TouchableOpacity>

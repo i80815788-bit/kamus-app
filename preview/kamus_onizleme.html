@@ -2623,12 +2623,31 @@
                     <p class="text-sm font-medium leading-snug mt-1 truncate max-w-full">${escapeHtml(rightMeaning)}</p>
                   </div>
                 </div>
-              ` : `
-                <div class="flex flex-col items-end text-right gap-1">
-                  <div class="ar-text ${arFontClass()} text-right" dir="rtl" style="font-size: ${rightPx}px; line-height: 1.35;">${escapeHtml(rightArabic)}</div>
-                  <p class="text-sm font-medium leading-snug">${escapeHtml(rightMeaning)}</p>
-                </div>
-              `}
+              ` : (() => {
+                const entryPreps = (!matchedPrep && Array.isArray(idx.prepositions)) ? idx.prepositions : [];
+                const prepArPx = Math.max(15, Math.min(23, Math.round(sz.wordPx * 0.56)));
+                const prepTextPx = state.settings.fontSize === 'xl' ? 14 : (state.settings.fontSize === 'lg' ? 13.5 : 13);
+                const prepRowsHtml = entryPreps.length > 0 ? `
+                  <div class="w-full flex flex-col gap-1 mt-0.5">
+                    ${entryPreps.map(p => `
+                      <div class="prep-search-row w-full flex items-baseline justify-end gap-2 flex-nowrap overflow-hidden whitespace-nowrap" dir="ltr">
+                        <span class="prep-meaning-text min-w-0 truncate" data-full-meaning="${escapeHtml(p.meaning || '')}" style="font-size: ${prepTextPx}px; color: var(--text-secondary); line-height: 1.4;">${escapeHtml(p.meaning || '')}</span>
+                        <span class="inline-flex items-baseline justify-end gap-0.5 shrink-0" style="min-width: 48px;" dir="ltr">
+                          <span style="font-size: ${Math.max(12, Math.round(prepArPx * 0.72))}px; font-weight: 600; color: var(--text-muted); line-height: 1;">+</span>
+                          <span class="ar-text ${arFontClass()} text-right" dir="rtl" style="min-width: 30px; display: inline-block; font-size: ${prepArPx}px; color: var(--text); line-height: 1.25;">${escapeHtml(displayArabic(p.prep))}</span>
+                        </span>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : '';
+                return `
+                  <div class="flex flex-col items-end text-right gap-1">
+                    <div class="ar-text ${arFontClass()} text-right" dir="rtl" style="font-size: ${rightPx}px; line-height: 1.35;">${escapeHtml(rightArabic)}</div>
+                    <p class="text-sm font-medium leading-snug">${escapeHtml(rightMeaning)}</p>
+                    ${prepRowsHtml}
+                  </div>
+                `;
+              })()}
             </article>
           `;
         }).join('');
@@ -2666,6 +2685,27 @@
           ` : ''}
         </div>
       `;
+
+      const fitPrepRows = (root) => {
+        (root || document).querySelectorAll('.prep-search-row').forEach(row => {
+          const textEl = row.querySelector('.prep-meaning-text');
+          if (!textEl) return;
+          const full = textEl.dataset.fullMeaning || '';
+          const parts = full.split(',').map(s => s.trim()).filter(Boolean);
+          if (parts.length <= 1) {
+            textEl.textContent = full;
+            return;
+          }
+          // Tüm anlamlardan başlayıp tek satıra sığana kadar sondaki virgüllü anlamı çıkar
+          for (let n = parts.length; n >= 1; n--) {
+            textEl.textContent = parts.slice(0, n).join(', ');
+            if (textEl.scrollWidth <= textEl.clientWidth + 1 && row.scrollWidth <= row.clientWidth + 1) {
+              break;
+            }
+          }
+        });
+      };
+      fitPrepRows(main);
 
       document.getElementById('openDialectModalBtn').addEventListener('click', openDialectModal);
 
