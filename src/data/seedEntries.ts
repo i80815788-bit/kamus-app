@@ -4,6 +4,13 @@ import { FASIH_BRIDGE_WORDS } from './fasihBridgeWords';
 import { VERB_FORMS_MAP } from './verbForms';
 import { PDF_COMMON_VERBS } from './pdfCommonVerbs';
 import { YDS_WORDS } from './ydsWords';
+import {
+  YDS_PDF_MEANING_MERGES,
+  YDS_PDF_NEW_ENTRIES,
+  YDS_PDF_PLURAL_LINKS,
+  YDS_PDF_PREPOSITIONS,
+  YDS_PDF_ROOT_LINKS,
+} from './ydsPdfExtra';
 
 type RawTuple = [
   id: string,
@@ -749,18 +756,97 @@ function mergeWithYdsWords(baseEntries: WordEntry[]): WordEntry[] {
   return entries;
 }
 
+function mergeWithYdsPdfExtra(baseEntries: WordEntry[]): WordEntry[] {
+  const entries = baseEntries.map((e) => ({
+    ...e,
+    meanings: e.meanings.map((m) => ({ ...m })),
+    plurals: e.plurals ? [...e.plurals] : undefined,
+    prepositions: e.prepositions ? e.prepositions.map((p) => ({ ...p })) : undefined,
+  }));
+  const byId = new Map<string, WordEntry>();
+  entries.forEach((e) => byId.set(e.id, e));
+
+  // 1. Yeni temiz maddeler
+  for (const [id, arabic, translit, root, pos, meaning] of YDS_PDF_NEW_ENTRIES) {
+    if (byId.has(id)) continue;
+    const created: WordEntry = {
+      id,
+      arabic,
+      translit,
+      root,
+      pos,
+      dialect: 'Fasih',
+      createdAt: '2026-12-25',
+      meanings: [
+        {
+          id: `${id}_m1`,
+          text: meaning,
+          author: 'YDS/YÖKDİL 2000',
+          votes: 14,
+          userVote: 0,
+          verified: false,
+          createdAt: '2026-12-25',
+        },
+      ],
+      examples: [],
+      comments: [],
+    };
+    entries.push(created);
+    byId.set(id, created);
+  }
+
+  // 2. Mevcut maddelere silmeden yeni anlam ekleme
+  for (const [id, extra] of YDS_PDF_MEANING_MERGES) {
+    const target = byId.get(id);
+    if (!target || !target.meanings[0] || !extra) continue;
+    const existingText = target.meanings[0].text || '';
+    const existingNorm = new Set(
+      existingText.split(',').map((s) => s.trim().toLocaleLowerCase('tr')).filter(Boolean),
+    );
+    const additions = extra
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => s && !existingNorm.has(s.toLocaleLowerCase('tr')));
+    if (additions.length > 0) {
+      target.meanings[0].text = existingText
+        ? `${existingText}, ${additions.join(', ')}`
+        : additions.join(', ');
+    }
+  }
+
+  // 3. Doğrulanmış fiil + harf-i cer kullanımları
+  for (const [wordId, prepId, prep, meaning] of YDS_PDF_PREPOSITIONS) {
+    const target = byId.get(wordId);
+    if (!target || target.pos !== 'Fiil') continue;
+    if (!target.prepositions) target.prepositions = [];
+    if (!target.prepositions.some((p) => p.prep === prep)) {
+      target.prepositions.push({ id: prepId, prep, meaning });
+    }
+  }
+
+  // 4. Doğrulanmış tekil -> çoğul isim bağları
+  for (const [singularId, plurals] of YDS_PDF_PLURAL_LINKS) {
+    const target = byId.get(singularId);
+    if (!target || target.pos !== 'İsim') continue;
+    const next = target.plurals ? [...target.plurals] : [];
+    for (const pl of plurals) {
+      if (pl && !next.includes(pl)) next.push(pl);
+    }
+    if (next.length > 0) target.plurals = next;
+  }
+
+  // 5. Kök butonu bağlantıları (yalnızca boş '—' köklere)
+  for (const [entryId, root] of YDS_PDF_ROOT_LINKS) {
+    const target = byId.get(entryId);
+    if (!target) continue;
+    if (!target.root || target.root === '—') {
+      target.root = root;
+    }
+  }
+
+  return entries;
+}
+
 const PDF_MERGED_ENTRIES: WordEntry[] = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
 const YDS_MERGED_ENTRIES: WordEntry[] = mergeWithYdsWords(PDF_MERGED_ENTRIES);
-
-// Harf-i cer prototipi: yalnızca رَغِبَ (we_d1080b81)
-const PROTO_PREPOSITIONS: Record<string, NonNullable<WordEntry['prepositions']>> = {
-  we_d1080b81: [
-    { id: 'prep_ragiba_fi', prep: 'فِي', meaning: 'İstemek, arzulamak, rağbet etmek' },
-    { id: 'prep_ragiba_an', prep: 'عَنْ', meaning: 'Yüz çevirmek, istememek, kaçınmak' },
-  ],
-};
-
-export const SEED_ENTRIES: WordEntry[] = YDS_MERGED_ENTRIES.map((e) => {
-  const preps = PROTO_PREPOSITIONS[e.id];
-  return preps ? { ...e, prepositions: preps.map((p) => ({ ...p })) } : e;
-});
+export const SEED_ENTRIES: WordEntry[] = mergeWithYdsPdfExtra(YDS_MERGED_ENTRIES);
