@@ -1360,6 +1360,40 @@
       return /(çoğul|lar\b|ler\b|insanlar|kadınlar|erkekler|kardeşler|köyler|akıllar|ilimler|masalar|lokantalar|bilgisayarlar|otobüsler|gök|ihvan|araçlar|çözümler)/i.test(m);
     }
 
+    const TURKISH_FRONT_VOWEL_EXCEPTIONS = new Set([
+      'saat', 'kalp', 'hayal', 'hal', 'harf', 'rol', 'alkol', 'gol', 'sembol',
+      'dikkat', 'hakikat', 'seyahat', 'ikamet', 'adet', 'ibadet', 'ticaret', 'ziyaret',
+      'sanat', 'cemaat', 'tabiat', 'kainat', 'kâinat', 'kanaat', 'şefaat', 'itaat',
+      'sıhhat', 'evrak', 'idrak', 'istirahat', 'mülakat', 'nasihat', 'kabahat', 'felaket',
+      'hamal', 'kemal', 'misal', 'meal', 'cehal', 'festival', 'sinyal', 'normal', 'lokal',
+      'usul', 'kabul', 'makul', 'mahsul', 'meçhul', 'meşgul', 'meşru', 'mahluk', 'resul',
+      'akıl', 'fikir', 'ömür', 'sabır', 'şehir', 'nehir', 'vakit', 'vücut', 'şükür', 'emir'
+    ]);
+
+    function getFirstMeaning(text) {
+      let t = (text || '').trim();
+      t = t.replace(/^Çoğul ad çekimi\s*,?\s*/i, '').trim();
+      t = t.replace(/\s*\([^)]*\)/g, '').trim();
+      if (t.includes(',')) t = t.split(',')[0].trim();
+      if (t.includes(';')) t = t.split(';')[0].trim();
+      if (!t) return '';
+      return t[0].toLocaleUpperCase('tr') + t.slice(1);
+    }
+
+    function toTurkishPlural(word) {
+      const w = (word || '').trim();
+      if (!w) return '';
+      const lw = w.toLocaleLowerCase('tr');
+      if (lw.endsWith('limanı')) return w.slice(0, -1) + 'ları';
+      if ((lw.endsWith('lar') || lw.endsWith('ler')) && lw !== 'dolar') return w;
+      const lastToken = lw.split(/\s+/).pop() || lw;
+      if (TURKISH_FRONT_VOWEL_EXCEPTIONS.has(lastToken)) return w + 'ler';
+      const vowels = lw.match(/[aıoueiöüâîû]/g);
+      if (!vowels || vowels.length === 0) return w + 'lar';
+      const lv = vowels[vowels.length - 1];
+      return 'eiöüî'.includes(lv) ? w + 'ler' : w + 'lar';
+    }
+
     function extractPluralsFromEntry(entry) {
       if (!entry || entry.pos !== 'İsim') return [];
       const out = [];
@@ -2403,45 +2437,78 @@
         </div>
       ` : (() => {
         const links = getPluralLinks();
-        const subPx = Math.max(13, Math.round(sz.wordPx * 0.56));
+        const getTopText = (entryObj) => {
+          if (!entryObj || !Array.isArray(entryObj.meanings) || entryObj.meanings.length === 0) return '';
+          const sorted = [...entryObj.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
+          return (sorted[0] && sorted[0].text) || '';
+        };
         return filtered.slice(0, state.visibleCount).map(entry => {
-          const sortedMeanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
-          const topMeaning = sortedMeanings[0];
-
-          const plainAr = stripHareke(entry.arabic).trim();
-          const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
+          const rawTopText = getTopText(entry) || 'Anlam bekleniyor';
           const idx = entry._searchKey || {};
           const pluralList = Array.isArray(idx.plurals) ? idx.plurals : extractPluralsFromEntry(entry);
+          const linkedPluralIds = links.singularToPluralIds.get(entry.id) || [];
+          const linkedSingularIds = links.pluralToSingularIds.get(entry.id) || [];
           const singularLabel = links.singularLabelByPluralId.get(entry.id) || '';
-          const subFormPrefix = pluralList.length > 0 ? 'ج:' : (singularLabel ? 'م:' : '');
-          const subFormText = pluralList.length > 0
-            ? displayArabic(pluralList.join(' / '))
-            : (singularLabel ? displayArabic(singularLabel) : '');
-          const subFormHtml = subFormText
-            ? `<div class="ar-text ${arFontClass()} text-right mt-0.5" dir="rtl" style="font-size: ${subPx}px; color: var(--text-muted); line-height: 1.45;"><span style="opacity: 0.72;">${subFormPrefix}</span> ${escapeHtml(subFormText)}</div>`
-            : '';
+
+          const hasPluralCounterpart = pluralList.length > 0;
+          const hasSingularCounterpart = !hasPluralCounterpart && Boolean(singularLabel);
+          const hasCounterpart = hasPluralCounterpart || hasSingularCounterpart;
+
+          const rightArabic = displayArabic(entry.arabic);
+          const rightMeaning = hasCounterpart ? (getFirstMeaning(rawTopText) || rawTopText) : rawTopText;
+
+          let leftMarker = '';
+          let leftArabicRaw = '';
+          let leftMeaning = '';
+
+          if (hasPluralCounterpart) {
+            leftMarker = '[ج]';
+            leftArabicRaw = pluralList.join(' / ');
+            const firstLinkedPlural = linkedPluralIds.map(pid => links.byId.get(pid)).find(Boolean);
+            const candidate = getFirstMeaning(getTopText(firstLinkedPlural));
+            if (
+              candidate &&
+              candidate.length <= 20 &&
+              !candidate.toLocaleLowerCase('tr').includes('ya da') &&
+              /(lar|ler)$/i.test(candidate)
+            ) {
+              leftMeaning = candidate;
+            } else {
+              leftMeaning = toTurkishPlural(getFirstMeaning(rawTopText));
+            }
+          } else if (hasSingularCounterpart) {
+            leftMarker = '[م]';
+            leftArabicRaw = singularLabel;
+            const firstLinkedSingular = linkedSingularIds.map(sid => links.byId.get(sid)).find(Boolean);
+            leftMeaning = getFirstMeaning(getTopText(firstLinkedSingular));
+          }
+
+          const leftArabic = leftArabicRaw ? displayArabic(leftArabicRaw) : '';
+          const leftPx = leftArabicRaw.length > 12 ? Math.max(18, sz.wordPx - 6) : Math.max(20, sz.wordPx - 3);
+          const markerPx = Math.max(13, Math.round(leftPx * 0.62));
+          const plainAr = stripHareke(entry.arabic).trim();
+          const rightPx = (plainAr.includes(' ') || plainAr.length >= 9) ? Math.max(22, sz.wordPx - 2) : sz.wordPx;
 
           return `
             <article data-word-id="${entry.id}" class="word-card py-4 px-0.5 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
-              ${isLongPhrase ? `
-                <div class="space-y-1.5">
-                  <div>
-                    <div class="ar-text ${arFontClass()} text-right" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
-                    ${subFormHtml}
+              ${hasCounterpart ? `
+                <div class="flex items-stretch justify-between gap-3">
+                  <div class="min-w-0 max-w-[52%] flex flex-col items-start justify-between text-left">
+                    <div class="flex items-center gap-1.5" dir="ltr">
+                      <span class="ar-text ${arFontClass()} shrink-0" dir="rtl" style="font-size: ${markerPx}px; color: var(--text-muted); line-height: 1.2;">${leftMarker}</span>
+                      <div class="ar-text ${arFontClass()} text-left" dir="rtl" style="font-size: ${leftPx}px; line-height: 1.35;">${escapeHtml(leftArabic)}</div>
+                    </div>
+                    ${leftMeaning ? `<p class="text-sm font-medium leading-snug mt-1 truncate max-w-full" style="color: var(--text-secondary);">${escapeHtml(leftMeaning)}</p>` : ''}
                   </div>
-                  <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
-                  <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.translit)}</p>
+                  <div class="min-w-0 max-w-[46%] flex flex-col items-end justify-between text-right shrink-0">
+                    <div class="ar-text ${arFontClass()} text-right" dir="rtl" style="font-size: ${rightPx}px; line-height: 1.35;">${escapeHtml(rightArabic)}</div>
+                    <p class="text-sm font-medium leading-snug mt-1 truncate max-w-full">${escapeHtml(rightMeaning)}</p>
+                  </div>
                 </div>
               ` : `
-                <div class="flex items-center justify-between gap-3">
-                  <div class="min-w-0 flex-1 space-y-1">
-                    <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
-                    <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.translit)}</p>
-                  </div>
-                  <div class="text-right shrink-0 pl-2 max-w-[50%]">
-                    <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
-                    ${subFormHtml}
-                  </div>
+                <div class="flex flex-col items-end text-right gap-1">
+                  <div class="ar-text ${arFontClass()} text-right" dir="rtl" style="font-size: ${rightPx}px; line-height: 1.35;">${escapeHtml(rightArabic)}</div>
+                  <p class="text-sm font-medium leading-snug">${escapeHtml(rightMeaning)}</p>
                 </div>
               `}
             </article>

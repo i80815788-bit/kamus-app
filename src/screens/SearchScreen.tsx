@@ -22,9 +22,11 @@ import {
   buildPluralLinkMaps,
   extractPluralsFromEntry,
   formatArabicDisplay,
+  getFirstMeaning,
   normalizeForSearch,
   stripDefiniteAl,
   stripHareke,
+  toTurkishPlural,
 } from '../utils/arabic';
 
 type SortOption = 'top' | 'votes' | 'new';
@@ -521,19 +523,73 @@ export function SearchScreen({
           const topMeaning = [...item.meanings].sort(
             (a, b) => Number(b.verified) - Number(a.verified) || b.votes - a.votes,
           )[0];
-          const plainAr = formatArabicDisplay(item.arabic, false).trim();
-          const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
+          const rawTopText = topMeaning?.text ?? 'Anlam bekleniyor';
           const idx = indexedById.get(item.id)?.index;
           const pluralList = idx?.plurals ?? [];
-          const singularLabel = pluralLinks.singularLabelByPluralId.get(item.id);
-          const subFormPrefix = pluralList.length > 0 ? 'ج:' : singularLabel ? 'م:' : '';
-          const subFormText =
-            pluralList.length > 0
-              ? formatArabicDisplay(pluralList.join(' / '), settings.showHareke)
-              : singularLabel
-                ? formatArabicDisplay(singularLabel, settings.showHareke)
-                : '';
-          const subFontSize = Math.max(13, Math.round(size.wordSize * 0.56));
+          const linkedPluralIds = pluralLinks.singularToPluralIds.get(item.id) ?? [];
+          const linkedSingularIds = pluralLinks.pluralToSingularIds.get(item.id) ?? [];
+          const singularLabel = pluralLinks.singularLabelByPluralId.get(item.id) ?? '';
+
+          const hasPluralCounterpart = pluralList.length > 0;
+          const hasSingularCounterpart = !hasPluralCounterpart && Boolean(singularLabel);
+          const hasCounterpart = hasPluralCounterpart || hasSingularCounterpart;
+
+          const rightArabic = formatArabicDisplay(item.arabic, settings.showHareke);
+          const rightMeaning = hasCounterpart ? getFirstMeaning(rawTopText) || rawTopText : rawTopText;
+
+          let leftMarker = '';
+          let leftArabicRaw = '';
+          let leftMeaning = '';
+
+          if (hasPluralCounterpart) {
+            leftMarker = '[ج]';
+            leftArabicRaw = pluralList.join(' / ');
+            const firstLinkedPlural = linkedPluralIds
+              .map((pid) => indexedById.get(pid)?.entry)
+              .find(Boolean);
+            const linkedTop = firstLinkedPlural
+              ? [...firstLinkedPlural.meanings].sort(
+                  (a, b) => Number(b.verified) - Number(a.verified) || b.votes - a.votes,
+                )[0]?.text
+              : '';
+            const candidate = getFirstMeaning(linkedTop);
+            if (
+              candidate &&
+              candidate.length <= 20 &&
+              !candidate.toLocaleLowerCase('tr').includes('ya da') &&
+              /(lar|ler)$/i.test(candidate)
+            ) {
+              leftMeaning = candidate;
+            } else {
+              leftMeaning = toTurkishPlural(getFirstMeaning(rawTopText));
+            }
+          } else if (hasSingularCounterpart) {
+            leftMarker = '[م]';
+            leftArabicRaw = singularLabel;
+            const firstLinkedSingular = linkedSingularIds
+              .map((sid) => indexedById.get(sid)?.entry)
+              .find(Boolean);
+            const singTop = firstLinkedSingular
+              ? [...firstLinkedSingular.meanings].sort(
+                  (a, b) => Number(b.verified) - Number(a.verified) || b.votes - a.votes,
+                )[0]?.text
+              : '';
+            leftMeaning = getFirstMeaning(singTop);
+          }
+
+          const leftArabic = leftArabicRaw
+            ? formatArabicDisplay(leftArabicRaw, settings.showHareke)
+            : '';
+          const leftFontSize =
+            leftArabicRaw.length > 12
+              ? Math.max(18, size.wordSize - 6)
+              : Math.max(20, size.wordSize - 3);
+          const plainAr = formatArabicDisplay(item.arabic, false).trim();
+          const rightFontSize =
+            plainAr.includes(' ') || plainAr.length >= 9
+              ? Math.max(22, size.wordSize - 2)
+              : size.wordSize;
+
           return (
             <TouchableOpacity
               onPress={() => onSelectWord(item.id)}
@@ -543,13 +599,56 @@ export function SearchScreen({
                 { borderBottomColor: palette.border },
               ]}
             >
-              {isLongPhrase ? (
-                <View style={{ gap: 4 }}>
-                  <View style={{ alignItems: 'flex-end' }}>
+              {hasCounterpart ? (
+                <View style={styles.cardTop}>
+                  <View style={{ alignItems: 'flex-start', justifyContent: 'space-between', alignSelf: 'stretch', maxWidth: '52%', flexShrink: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Text
+                        style={{
+                          fontSize: Math.max(13, Math.round(leftFontSize * 0.62)),
+                          color: palette.textMuted,
+                          fontFamily: arFont.fontFamily,
+                          writingDirection: 'rtl',
+                        }}
+                      >
+                        {leftMarker}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: leftFontSize,
+                          lineHeight: leftFontSize * arFont.lineHeightMultiplier,
+                          fontFamily: arFont.fontFamily,
+                          fontWeight: arFont.fontWeight,
+                          color: palette.text,
+                          writingDirection: 'rtl',
+                          textAlign: 'left',
+                          flexShrink: 1,
+                        }}
+                      >
+                        {leftArabic}
+                      </Text>
+                    </View>
+                    {leftMeaning ? (
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          fontSize: 14,
+                          fontWeight: '600',
+                          color: palette.textSecondary,
+                          textAlign: 'left',
+                          marginTop: 4,
+                        }}
+                      >
+                        {leftMeaning}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <View style={{ alignItems: 'flex-end', justifyContent: 'space-between', alignSelf: 'stretch', maxWidth: '46%', flexShrink: 1 }}>
                     <Text
                       style={{
-                        fontSize: Math.max(22, size.wordSize - 2),
-                        lineHeight: Math.max(22, size.wordSize - 2) * arFont.lineHeightMultiplier,
+                        fontSize: rightFontSize,
+                        lineHeight: rightFontSize * arFont.lineHeightMultiplier,
                         fontFamily: arFont.fontFamily,
                         fontWeight: arFont.fontWeight,
                         color: palette.text,
@@ -557,79 +656,47 @@ export function SearchScreen({
                         textAlign: 'right',
                       }}
                     >
-                      {formatArabicDisplay(item.arabic, settings.showHareke)}
+                      {rightArabic}
                     </Text>
-                    {subFormText ? (
-                      <Text
-                        style={{
-                          fontSize: subFontSize,
-                          lineHeight: subFontSize * 1.45,
-                          fontFamily: arFont.fontFamily,
-                          color: palette.textMuted,
-                          writingDirection: 'rtl',
-                          textAlign: 'right',
-                        }}
-                      >
-                        <Text style={{ opacity: 0.72 }}>{subFormPrefix} </Text>
-                        {subFormText}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <Text style={{ fontSize: 14, fontWeight: '600', color: palette.text }}>
-                    {topMeaning?.text ?? 'Anlam bekleniyor'}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: palette.textMuted }}>
-                    {item.translit}
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.cardTop}>
-                  <View style={styles.cardInfo}>
                     <Text
+                      numberOfLines={1}
                       style={{
                         fontSize: 14,
                         fontWeight: '600',
                         color: palette.text,
-                      }}
-                    >
-                      {topMeaning?.text ?? 'Anlam bekleniyor'}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 4 }}>
-                      {item.translit}
-                    </Text>
-                  </View>
-
-                  <View style={{ alignItems: 'flex-end', paddingLeft: 12, maxWidth: '50%' }}>
-                    <Text
-                      style={{
-                        fontSize: size.wordSize,
-                        lineHeight: size.wordSize * arFont.lineHeightMultiplier,
-                        fontFamily: arFont.fontFamily,
-                        fontWeight: arFont.fontWeight,
-                        color: palette.text,
-                        writingDirection: 'rtl',
                         textAlign: 'right',
+                        marginTop: 4,
                       }}
                     >
-                      {formatArabicDisplay(item.arabic, settings.showHareke)}
+                      {rightMeaning}
                     </Text>
-                    {subFormText ? (
-                      <Text
-                        style={{
-                          fontSize: subFontSize,
-                          lineHeight: subFontSize * 1.45,
-                          fontFamily: arFont.fontFamily,
-                          color: palette.textMuted,
-                          writingDirection: 'rtl',
-                          textAlign: 'right',
-                          marginTop: 2,
-                        }}
-                      >
-                        <Text style={{ opacity: 0.72 }}>{subFormPrefix} </Text>
-                        {subFormText}
-                      </Text>
-                    ) : null}
                   </View>
+                </View>
+              ) : (
+                <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                  <Text
+                    style={{
+                      fontSize: rightFontSize,
+                      lineHeight: rightFontSize * arFont.lineHeightMultiplier,
+                      fontFamily: arFont.fontFamily,
+                      fontWeight: arFont.fontWeight,
+                      color: palette.text,
+                      writingDirection: 'rtl',
+                      textAlign: 'right',
+                    }}
+                  >
+                    {rightArabic}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 14,
+                      fontWeight: '600',
+                      color: palette.text,
+                      textAlign: 'right',
+                    }}
+                  >
+                    {rightMeaning}
+                  </Text>
                 </View>
               )}
             </TouchableOpacity>
@@ -853,7 +920,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
   cardInfo: { flex: 1 },
   emptyCard: {
     borderWidth: 1,

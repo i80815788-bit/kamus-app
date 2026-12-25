@@ -300,4 +300,45 @@ export function buildPluralLinkMaps<
   return { singularToPluralIds, pluralToSingularIds, singularLabelByPluralId };
 }
 
+const TURKISH_FRONT_VOWEL_EXCEPTIONS = new Set([
+  'saat', 'kalp', 'hayal', 'hal', 'harf', 'rol', 'alkol', 'gol', 'sembol',
+  'dikkat', 'hakikat', 'seyahat', 'ikamet', 'adet', 'ibadet', 'ticaret', 'ziyaret',
+  'sanat', 'cemaat', 'tabiat', 'kainat', 'kâinat', 'kanaat', 'şefaat', 'itaat',
+  'sıhhat', 'evrak', 'idrak', 'istirahat', 'mülakat', 'nasihat', 'kabahat', 'felaket',
+  'hamal', 'kemal', 'misal', 'meal', 'cehal', 'festival', 'sinyal', 'normal', 'lokal',
+  'usul', 'kabul', 'makul', 'mahsul', 'meçhul', 'meşgul', 'meşru', 'mahluk', 'resul',
+  'akıl', 'fikir', 'ömür', 'sabır', 'şehir', 'nehir', 'vakit', 'vücut', 'şükür', 'emir',
+]);
+
+/**
+ * Birden çok anlamı virgülle ayrılan metinden yalnızca ilk anlamı döndürür.
+ */
+export function getFirstMeaning(text?: string): string {
+  let t = (text || '').trim();
+  t = t.replace(/^Çoğul ad çekimi\s*,?\s*/i, '').trim();
+  t = t.replace(/\s*\([^)]*\)/g, '').trim();
+  if (t.includes(',')) t = t.split(',')[0].trim();
+  if (t.includes(';')) t = t.split(';')[0].trim();
+  if (!t) return '';
+  return t[0].toLocaleUpperCase('tr') + t.slice(1);
+}
+
+/**
+ * Bağımsız çoğul kaydı olmayan isimlerin Türkçe ilk anlamından doğal çoğul karşılığı üretir.
+ */
+export function toTurkishPlural(word?: string): string {
+  const w = (word || '').trim();
+  if (!w) return '';
+  const lw = w.toLocaleLowerCase('tr');
+  if (lw.endsWith('limanı')) return w.slice(0, -1) + 'ları';
+  if ((lw.endsWith('lar') || lw.endsWith('ler')) && lw !== 'dolar') return w;
+  const lastToken = lw.split(/\s+/).pop() || lw;
+  if (TURKISH_FRONT_VOWEL_EXCEPTIONS.has(lastToken)) return w + 'ler';
+  const vowels = lw.match(/[aıoueiöüâîû]/g);
+  if (!vowels || vowels.length === 0) return w + 'lar';
+  const lv = vowels[vowels.length - 1];
+  return 'eiöüî'.includes(lv) ? w + 'ler' : w + 'lar';
+}
+
+
 
