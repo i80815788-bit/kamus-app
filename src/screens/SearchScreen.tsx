@@ -18,7 +18,14 @@ import {
   WordEntry,
 } from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
-import { formatArabicDisplay, normalizeForSearch, stripHareke } from '../utils/arabic';
+import {
+  buildPluralLinkMaps,
+  extractPluralsFromEntry,
+  formatArabicDisplay,
+  normalizeForSearch,
+  stripDefiniteAl,
+  stripHareke,
+} from '../utils/arabic';
 
 type SortOption = 'top' | 'votes' | 'new';
 
@@ -43,6 +50,9 @@ interface SearchIndex {
   meaningKey: string;
   meaningParts: string[];
   isPastVerb: boolean;
+  plurals: string[];
+  pluralKeys: string[];
+  pluralNoAlKeys: string[];
 }
 
 function isPastTenseVerb(entry: WordEntry): boolean {
@@ -69,7 +79,7 @@ function isPastTenseVerb(entry: WordEntry): boolean {
 
 function buildSearchIndex(entry: WordEntry): SearchIndex {
   const arKey = normalizeForSearch(entry.arabic);
-  const arNoAl = arKey.startsWith('ال') && arKey.length > 2 ? arKey.slice(2) : arKey;
+  const arNoAl = stripDefiniteAl(entry.arabic, arKey);
   const trKey = normalizeForSearch(entry.translit);
   const rootKey = normalizeForSearch(entry.root).replace(/\s+/g, '');
   const meaningRawList = entry.meanings.map((m) => m.text || '');
@@ -79,7 +89,23 @@ function buildSearchIndex(entry: WordEntry): SearchIndex {
     .map(normalizeForSearch)
     .filter(Boolean);
   const isPastVerb = isPastTenseVerb(entry);
-  return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts, isPastVerb };
+  const plurals = extractPluralsFromEntry(entry);
+  const pluralKeys = plurals.map(normalizeForSearch).filter(Boolean);
+  const pluralNoAlKeys = plurals
+    .map((p, i) => stripDefiniteAl(p, pluralKeys[i]))
+    .filter(Boolean);
+  return {
+    arKey,
+    arNoAl,
+    trKey,
+    rootKey,
+    meaningKey,
+    meaningParts,
+    isPastVerb,
+    plurals,
+    pluralKeys,
+    pluralNoAlKeys,
+  };
 }
 
 function scoreEntryMatch(idx: SearchIndex, q: string, rawQ: string): number {
@@ -95,12 +121,24 @@ function scoreEntryMatch(idx: SearchIndex, q: string, rawQ: string): number {
   }
 
   if (isArabic) {
-    const qNoAl = q.startsWith('ال') && q.length > 2 ? q.slice(2) : '';
+    const qNoAlStripped = stripDefiniteAl(rawQ, q);
+    const qNoAl = qNoAlStripped !== q ? qNoAlStripped : '';
     if (idx.arKey === q || idx.arNoAl === q) return 100;
     if (q.length >= 3 && idx.isPastVerb && idx.rootKey && idx.rootKey !== '—' && idx.rootKey === qCompact) return 100;
+    // Çoğul kalıpla birebir eşleşme -> tekil kaydı doğrudan üstte getir
+    if (
+      idx.pluralKeys.includes(q) ||
+      idx.pluralNoAlKeys.includes(q) ||
+      (qNoAl && (idx.pluralNoAlKeys.includes(qNoAl) || idx.pluralKeys.includes(qNoAl)))
+    ) {
+      return 98;
+    }
     if (idx.arKey.startsWith(q)) return 92;
+    if (q.length >= 2 && idx.pluralKeys.some((pk) => pk.startsWith(q))) return 88;
     if (q.length >= 2 && idx.arNoAl.startsWith(q)) return 84;
+    if (q.length >= 2 && idx.pluralNoAlKeys.some((pk) => pk.startsWith(q))) return 82;
     if (qNoAl && (idx.arNoAl.startsWith(qNoAl) || idx.arKey.startsWith(qNoAl))) return 80;
+    if (qNoAl && qNoAl.length >= 2 && idx.pluralNoAlKeys.some((pk) => pk.startsWith(qNoAl))) return 79;
     // 1-2 harfli Arapça aramalarda yalnızca o harflerle başlayan kelimeleri öner
     if (q.length <= 2) return 0;
     if (` ${idx.arKey}`.includes(` ${q}`)) return 62;
@@ -174,6 +212,14 @@ export function SearchScreen({
     [entries],
   );
 
+  const indexedById = useMemo(() => {
+    const map = new Map<string, { entry: WordEntry; index: SearchIndex }>();
+    indexedEntries.forEach((item) => map.set(item.entry.id, item));
+    return map;
+  }, [indexedEntries]);
+
+  const pluralLinks = useMemo(() => buildPluralLinkMaps(entries), [entries]);
+
   const hasQuery = useMemo(
     () => Boolean(normalizeForSearch(debouncedQuery)),
     [debouncedQuery],
@@ -182,16 +228,30 @@ export function SearchScreen({
   const filtered = useMemo(() => {
     const q = normalizeForSearch(debouncedQuery);
     if (!q) return [];
-    const scored: { entry: WordEntry; score: number; isPastVerb: number; isExactAr: number; arLen: number }[] = [];
-    for (const { entry, index } of indexedEntries) {
+    const isArabicQuery = /[\u0621-\u064A]/.test(q);
+    type ScoredItem = {
+      entry: WordEntry;
+      score: number;
+      isPastVerb: number;
+      isExactAr: number;
+      arLen: number;
+    };
+    const scoredMap = new Map<string, ScoredItem>();
+
+    const isEligible = (entry: WordEntry) => {
       const available =
         entry.dialect === 'Fasih' ||
         settings.downloadedDialects.includes(entry.dialect);
-      if (!available) continue;
-      if (activeDialect !== 'Tümü' && entry.dialect !== activeDialect) continue;
+      if (!available) return false;
+      if (activeDialect !== 'Tümü' && entry.dialect !== activeDialect) return false;
+      return true;
+    };
+
+    for (const { entry, index } of indexedEntries) {
+      if (!isEligible(entry)) continue;
       const score = scoreEntryMatch(index, q, debouncedQuery);
       if (score > 0) {
-        scored.push({
+        scoredMap.set(entry.id, {
           entry,
           score,
           isPastVerb: index.isPastVerb ? 1 : 0,
@@ -200,6 +260,40 @@ export function SearchScreen({
         });
       }
     }
+
+    // Arapça aramada güçlü eşleşen tekil/çoğul isimlerin bağlı eşlerini de birlikte getir
+    if (isArabicQuery) {
+      const upsertLinked = (targetId: string, minScore: number) => {
+        const target = indexedById.get(targetId);
+        if (!target || !isEligible(target.entry)) return;
+        const existing = scoredMap.get(targetId);
+        if (existing) {
+          if (existing.score < minScore) existing.score = minScore;
+        } else {
+          scoredMap.set(targetId, {
+            entry: target.entry,
+            score: minScore,
+            isPastVerb: target.index.isPastVerb ? 1 : 0,
+            isExactAr: 0,
+            arLen: target.index.arKey.length,
+          });
+        }
+      };
+
+      for (const item of Array.from(scoredMap.values())) {
+        if (item.score < 80) continue;
+        const linkedPlurals = pluralLinks.singularToPluralIds.get(item.entry.id);
+        if (linkedPlurals) {
+          linkedPlurals.forEach((pid) => upsertLinked(pid, 94));
+        }
+        const linkedSingulars = pluralLinks.pluralToSingularIds.get(item.entry.id);
+        if (linkedSingulars) {
+          linkedSingulars.forEach((sid) => upsertLinked(sid, 96));
+        }
+      }
+    }
+
+    const scored = Array.from(scoredMap.values());
 
     if (sortBy === 'votes') {
       scored.sort((a, b) => {
@@ -229,7 +323,7 @@ export function SearchScreen({
       });
     }
     return scored.map((item) => item.entry);
-  }, [indexedEntries, debouncedQuery, activeDialect, sortBy, settings.downloadedDialects]);
+  }, [indexedEntries, indexedById, pluralLinks, debouncedQuery, activeDialect, sortBy, settings.downloadedDialects]);
 
   const undownloadedMatches = useMemo(() => {
     const q = normalizeForSearch(debouncedQuery);
@@ -429,6 +523,17 @@ export function SearchScreen({
           )[0];
           const plainAr = formatArabicDisplay(item.arabic, false).trim();
           const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
+          const idx = indexedById.get(item.id)?.index;
+          const pluralList = idx?.plurals ?? [];
+          const singularLabel = pluralLinks.singularLabelByPluralId.get(item.id);
+          const subFormPrefix = pluralList.length > 0 ? 'ج:' : singularLabel ? 'م:' : '';
+          const subFormText =
+            pluralList.length > 0
+              ? formatArabicDisplay(pluralList.join(' / '), settings.showHareke)
+              : singularLabel
+                ? formatArabicDisplay(singularLabel, settings.showHareke)
+                : '';
+          const subFontSize = Math.max(13, Math.round(size.wordSize * 0.56));
           return (
             <TouchableOpacity
               onPress={() => onSelectWord(item.id)}
@@ -440,19 +545,36 @@ export function SearchScreen({
             >
               {isLongPhrase ? (
                 <View style={{ gap: 4 }}>
-                  <Text
-                    style={{
-                      fontSize: Math.max(22, size.wordSize - 2),
-                      lineHeight: Math.max(22, size.wordSize - 2) * arFont.lineHeightMultiplier,
-                      fontFamily: arFont.fontFamily,
-                      fontWeight: arFont.fontWeight,
-                      color: palette.text,
-                      writingDirection: 'rtl',
-                      textAlign: 'right',
-                    }}
-                  >
-                    {formatArabicDisplay(item.arabic, settings.showHareke)}
-                  </Text>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text
+                      style={{
+                        fontSize: Math.max(22, size.wordSize - 2),
+                        lineHeight: Math.max(22, size.wordSize - 2) * arFont.lineHeightMultiplier,
+                        fontFamily: arFont.fontFamily,
+                        fontWeight: arFont.fontWeight,
+                        color: palette.text,
+                        writingDirection: 'rtl',
+                        textAlign: 'right',
+                      }}
+                    >
+                      {formatArabicDisplay(item.arabic, settings.showHareke)}
+                    </Text>
+                    {subFormText ? (
+                      <Text
+                        style={{
+                          fontSize: subFontSize,
+                          lineHeight: subFontSize * 1.45,
+                          fontFamily: arFont.fontFamily,
+                          color: palette.textMuted,
+                          writingDirection: 'rtl',
+                          textAlign: 'right',
+                        }}
+                      >
+                        <Text style={{ opacity: 0.72 }}>{subFormPrefix} </Text>
+                        {subFormText}
+                      </Text>
+                    ) : null}
+                  </View>
                   <Text style={{ fontSize: 14, fontWeight: '600', color: palette.text }}>
                     {topMeaning?.text ?? 'Anlam bekleniyor'}
                   </Text>
@@ -477,21 +599,37 @@ export function SearchScreen({
                     </Text>
                   </View>
 
-                  <Text
-                    style={{
-                      fontSize: size.wordSize,
-                      lineHeight: size.wordSize * arFont.lineHeightMultiplier,
-                      fontFamily: arFont.fontFamily,
-                      fontWeight: arFont.fontWeight,
-                      color: palette.text,
-                      writingDirection: 'rtl',
-                      textAlign: 'right',
-                      paddingLeft: 12,
-                      maxWidth: '46%',
-                    }}
-                  >
-                    {formatArabicDisplay(item.arabic, settings.showHareke)}
-                  </Text>
+                  <View style={{ alignItems: 'flex-end', paddingLeft: 12, maxWidth: '50%' }}>
+                    <Text
+                      style={{
+                        fontSize: size.wordSize,
+                        lineHeight: size.wordSize * arFont.lineHeightMultiplier,
+                        fontFamily: arFont.fontFamily,
+                        fontWeight: arFont.fontWeight,
+                        color: palette.text,
+                        writingDirection: 'rtl',
+                        textAlign: 'right',
+                      }}
+                    >
+                      {formatArabicDisplay(item.arabic, settings.showHareke)}
+                    </Text>
+                    {subFormText ? (
+                      <Text
+                        style={{
+                          fontSize: subFontSize,
+                          lineHeight: subFontSize * 1.45,
+                          fontFamily: arFont.fontFamily,
+                          color: palette.textMuted,
+                          writingDirection: 'rtl',
+                          textAlign: 'right',
+                          marginTop: 2,
+                        }}
+                      >
+                        <Text style={{ opacity: 0.72 }}>{subFormPrefix} </Text>
+                        {subFormText}
+                      </Text>
+                    ) : null}
+                  </View>
                 </View>
               )}
             </TouchableOpacity>

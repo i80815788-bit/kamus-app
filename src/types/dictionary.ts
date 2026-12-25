@@ -75,6 +75,7 @@ export interface WordEntry {
   createdAt: string;
   bab?: string;
   verbForms?: VerbForms;
+  plurals?: string[];
   meanings: MeaningEntry[];
   examples: ExampleSentence[];
   comments: DiscussionComment[];

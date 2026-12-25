@@ -1323,9 +1323,153 @@
       return false;
     }
 
+    function stripDefiniteAl(rawAr, normalizedKey) {
+      const key = normalizedKey !== undefined ? normalizedKey : normalizeSearch(rawAr);
+      const rawBare = stripHareke(rawAr || '').replace(/\u0640/g, '').trim();
+      if (rawBare.startsWith('ال') && key.startsWith('ال') && key.length > 3) {
+        return key.slice(2);
+      }
+      return key;
+    }
+
+    function normalizePluralLinkKey(input) {
+      return stripDefiniteAl(input, normalizeSearch(input)).replace(/\s+/g, ' ').trim();
+    }
+
+    function countNonArticleShaddas(rawAr) {
+      let s = (rawAr || '').replace(/[\u064B-\u0650\u0652-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').trim();
+      if (s.startsWith('ال') && s.length > 3) {
+        s = s.slice(2);
+        // Şemsî harflerde elif-lam sonrası şeddeyi sayma (ör. اَلنَّاس <-> نَاسٌ)
+        if (s.length > 1 && s[1] === '\u0651') {
+          s = s[0] + s.slice(2);
+        }
+      }
+      return (s.match(/\u0651/g) || []).length;
+    }
+
+    function leadingNonAlHamza(rawAr) {
+      const bare = stripHareke(rawAr || '').replace(/\u0640/g, '').trim();
+      const body = bare.startsWith('ال') && bare.length > 3 ? bare.slice(2) : bare;
+      const ch = body[0] || '';
+      return /[أإآ]/.test(ch) ? ch : '';
+    }
+
+    function isPluralLikeMeaning(text) {
+      const m = (text || '').toLocaleLowerCase('tr');
+      return /(çoğul|lar\b|ler\b|insanlar|kadınlar|erkekler|kardeşler|köyler|akıllar|ilimler|masalar|lokantalar|bilgisayarlar|otobüsler|gök|ihvan|araçlar|çözümler)/i.test(m);
+    }
+
+    function extractPluralsFromEntry(entry) {
+      if (!entry || entry.pos !== 'İsim') return [];
+      const out = [];
+      const seen = new Set();
+
+      const pushClean = (raw) => {
+        const clean = (raw || '')
+          .replace(/\([^)]*\)/g, '')
+          .replace(/[\s.,;:!?؛،]+$/g, '')
+          .trim();
+        if (!clean || !/[\u0621-\u064A]/.test(clean)) return;
+        const key = normalizePluralLinkKey(clean);
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        out.push(clean);
+      };
+
+      if (Array.isArray(entry.plurals)) {
+        entry.plurals.forEach(pushClean);
+      }
+      for (const m of (entry.meanings || [])) {
+        const note = (m && m.note) || '';
+        const match = note.match(/Çoğulu\s*:\s*([^.\n]+)/i);
+        if (!match) continue;
+        const seg = match[1];
+        if (/dişil|müennes/i.test(seg)) continue;
+        seg.split(/[\/،]/).forEach(pushClean);
+      }
+      return out;
+    }
+
+    let pluralLinksCache = null;
+    let pluralLinksDirty = true;
+    let pluralLinksCount = -1;
+
+    function getPluralLinks() {
+      const entries = (typeof state !== 'undefined' && Array.isArray(state.entries)) ? state.entries : [];
+      if (!pluralLinksDirty && pluralLinksCache && pluralLinksCount === entries.length) {
+        return pluralLinksCache;
+      }
+      const singularToPluralIds = new Map();
+      const pluralToSingularIds = new Map();
+      const singularLabelByPluralId = new Map();
+      const byId = new Map();
+      const byKey = new Map();
+
+      for (const e of entries) {
+        byId.set(e.id, e);
+        if (e.pos !== 'İsim') continue;
+        const k = normalizePluralLinkKey(e.arabic);
+        if (!k) continue;
+        let list = byKey.get(k);
+        if (!list) {
+          list = [];
+          byKey.set(k, list);
+        }
+        list.push(e);
+      }
+
+      for (const sing of entries) {
+        if (sing.pos !== 'İsim') continue;
+        const plurals = (sing._searchKey && Array.isArray(sing._searchKey.plurals))
+          ? sing._searchKey.plurals
+          : extractPluralsFromEntry(sing);
+        if (plurals.length === 0) continue;
+        const singRoot = normalizeRootKey(sing.root);
+
+        for (const pl of plurals) {
+          const pKey = normalizePluralLinkKey(pl);
+          const candidates = byKey.get(pKey);
+          if (!candidates) continue;
+
+          const pHamza = leadingNonAlHamza(pl);
+          const pShaddas = countNonArticleShaddas(pl);
+
+          for (const cand of candidates) {
+            if (cand.id === sing.id) continue;
+            const cHamza = leadingNonAlHamza(cand.arabic);
+            if (pHamza && cHamza && pHamza !== cHamza) continue;
+            const cShaddas = countNonArticleShaddas(cand.arabic);
+            if (pShaddas === 0 && cShaddas > 0) continue;
+            const candRoot = normalizeRootKey(cand.root);
+            if (singRoot && candRoot && singRoot !== candRoot) continue;
+            const candMeaning = (cand.meanings && cand.meanings[0] && cand.meanings[0].text) || '';
+            if (!isPluralLikeMeaning(candMeaning)) continue;
+
+            let sp = singularToPluralIds.get(sing.id);
+            if (!sp) { sp = []; singularToPluralIds.set(sing.id, sp); }
+            if (!sp.includes(cand.id)) sp.push(cand.id);
+
+            let ps = pluralToSingularIds.get(cand.id);
+            if (!ps) { ps = []; pluralToSingularIds.set(cand.id, ps); }
+            if (!ps.includes(sing.id)) ps.push(sing.id);
+
+            if (!singularLabelByPluralId.has(cand.id)) {
+              singularLabelByPluralId.set(cand.id, sing.arabic);
+            }
+          }
+        }
+      }
+
+      pluralLinksCache = { singularToPluralIds, pluralToSingularIds, singularLabelByPluralId, byId };
+      pluralLinksDirty = false;
+      pluralLinksCount = entries.length;
+      return pluralLinksCache;
+    }
+
     function buildSearchIndex(entry) {
       const arKey = normalizeSearch(entry.arabic);
-      const arNoAl = arKey.startsWith('ال') && arKey.length > 2 ? arKey.slice(2) : arKey;
+      const arNoAl = stripDefiniteAl(entry.arabic, arKey);
       const trKey = normalizeSearch(entry.translit);
       const rootKey = normalizeSearch(entry.root).replace(/\s+/g, '');
       const meaningRawList = (entry.meanings || []).map(m => m.text || '');
@@ -1335,7 +1479,10 @@
         .map(normalizeSearch)
         .filter(Boolean);
       const isPastVerb = isPastTenseVerb(entry);
-      return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts, isPastVerb };
+      const plurals = extractPluralsFromEntry(entry);
+      const pluralKeys = plurals.map(normalizeSearch).filter(Boolean);
+      const pluralNoAlKeys = plurals.map((p, i) => stripDefiniteAl(p, pluralKeys[i])).filter(Boolean);
+      return { arKey, arNoAl, trKey, rootKey, meaningKey, meaningParts, isPastVerb, plurals, pluralKeys, pluralNoAlKeys };
     }
 
     function scoreEntryMatch(idx, q, rawQ) {
@@ -1351,13 +1498,27 @@
       }
 
       if (isArabic) {
-        const qNoAl = q.startsWith('ال') && q.length > 2 ? q.slice(2) : '';
+        const qNoAlStripped = stripDefiniteAl(rawQ || q, q);
+        const qNoAl = qNoAlStripped !== q ? qNoAlStripped : '';
         if (idx.arKey === q || idx.arNoAl === q) return 100;
         // Aranan kelime bir kök ise geçmiş zaman fiili (ör. "قول" -> قَالَ) ilk sıraya çıkar
         if (q.length >= 3 && idx.isPastVerb && idx.rootKey && idx.rootKey !== '—' && idx.rootKey === qCompact) return 100;
+        // Çoğul kalıpla birebir eşleşme -> tekil kaydı doğrudan üstte getir
+        const pKeys = idx.pluralKeys || [];
+        const pNoAlKeys = idx.pluralNoAlKeys || [];
+        if (
+          pKeys.includes(q) ||
+          pNoAlKeys.includes(q) ||
+          (qNoAl && (pNoAlKeys.includes(qNoAl) || pKeys.includes(qNoAl)))
+        ) {
+          return 98;
+        }
         if (idx.arKey.startsWith(q)) return 92;
+        if (q.length >= 2 && pKeys.some(pk => pk.startsWith(q))) return 88;
         if (q.length >= 2 && idx.arNoAl.startsWith(q)) return 84;
+        if (q.length >= 2 && pNoAlKeys.some(pk => pk.startsWith(q))) return 82;
         if (qNoAl && (idx.arNoAl.startsWith(qNoAl) || idx.arKey.startsWith(qNoAl))) return 80;
+        if (qNoAl && qNoAl.length >= 2 && pNoAlKeys.some(pk => pk.startsWith(qNoAl))) return 79;
         // 1-2 harfli Arapça aramalarda yalnızca o harflerle başlayan kelimeleri öner
         if (q.length <= 2) return 0;
         // 3+ harfli aramalarda tamlama başı / kelime ortası / kök eşleşmeleri alt sırada yer alır
@@ -1377,6 +1538,7 @@
 
     function ensureIndexed(entry) {
       entry._searchKey = buildSearchIndex(entry);
+      pluralLinksDirty = true;
       return entry;
     }
 
@@ -1384,6 +1546,7 @@
       return {
         ...seed,
         verbForms: seed.verbForms ? { ...seed.verbForms } : undefined,
+        plurals: Array.isArray(seed.plurals) ? [...seed.plurals] : undefined,
         meanings: seed.meanings.map(m => ({ ...m })),
         examples: seed.examples.map(ex => ({ ...ex })),
         comments: seed.comments.map(c => ({ ...c })),
@@ -2003,14 +2166,19 @@
           state.dialectFilter === 'Tümü' || entry.dialect === state.dialectFilter
         );
       }
-      const scored = [];
+      const isArabicQuery = /[\u0621-\u064A]/.test(q);
+      const scoredMap = new Map();
+      const isEligible = entry =>
+        isDialectAvailable(entry.dialect) &&
+        (state.dialectFilter === 'Tümü' || entry.dialect === state.dialectFilter);
+
       getAvailableEntries().forEach(entry => {
         if (state.dialectFilter !== 'Tümü' && entry.dialect !== state.dialectFilter) return;
         const score = getEntryScore(entry, q, rawQ);
         if (score > 0) {
           const idx = entry._searchKey;
           const isExactAr = (idx.arKey === q || idx.arNoAl === q) ? 1 : 0;
-          scored.push({
+          scoredMap.set(entry.id, {
             entry,
             score,
             isPastVerb: idx.isPastVerb ? 1 : 0,
@@ -2019,6 +2187,41 @@
           });
         }
       });
+
+      if (isArabicQuery) {
+        const links = getPluralLinks();
+        const upsertLinked = (targetId, minScore) => {
+          const target = links.byId.get(targetId);
+          if (!target || !isEligible(target)) return;
+          if (!target._searchKey || typeof target._searchKey !== 'object') ensureIndexed(target);
+          const existing = scoredMap.get(targetId);
+          if (existing) {
+            if (existing.score < minScore) existing.score = minScore;
+          } else {
+            scoredMap.set(targetId, {
+              entry: target,
+              score: minScore,
+              isPastVerb: target._searchKey.isPastVerb ? 1 : 0,
+              isExactAr: 0,
+              arLen: target._searchKey.arKey.length
+            });
+          }
+        };
+
+        for (const item of Array.from(scoredMap.values())) {
+          if (item.score < 80) continue;
+          const linkedPlurals = links.singularToPluralIds.get(item.entry.id);
+          if (linkedPlurals) {
+            linkedPlurals.forEach(pid => upsertLinked(pid, 94));
+          }
+          const linkedSingulars = links.pluralToSingularIds.get(item.entry.id);
+          if (linkedSingulars) {
+            linkedSingulars.forEach(sid => upsertLinked(sid, 96));
+          }
+        }
+      }
+
+      const scored = Array.from(scoredMap.values());
 
       if (state.sortBy === 'votes') {
         scored.sort((a, b) => {
@@ -2198,35 +2401,53 @@
             <button id="emptyAddBtn" class="btn-primary px-4 py-2 rounded-full text-xs font-medium">Yeni Kelime Ekle</button>
           </div>
         </div>
-      ` : filtered.slice(0, state.visibleCount).map(entry => {
-        const sortedMeanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
-        const topMeaning = sortedMeanings[0];
+      ` : (() => {
+        const links = getPluralLinks();
+        const subPx = Math.max(13, Math.round(sz.wordPx * 0.56));
+        return filtered.slice(0, state.visibleCount).map(entry => {
+          const sortedMeanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
+          const topMeaning = sortedMeanings[0];
 
-        const plainAr = stripHareke(entry.arabic).trim();
-        const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
+          const plainAr = stripHareke(entry.arabic).trim();
+          const isLongPhrase = plainAr.includes(' ') || plainAr.length >= 9;
+          const idx = entry._searchKey || {};
+          const pluralList = Array.isArray(idx.plurals) ? idx.plurals : extractPluralsFromEntry(entry);
+          const singularLabel = links.singularLabelByPluralId.get(entry.id) || '';
+          const subFormPrefix = pluralList.length > 0 ? 'ج:' : (singularLabel ? 'م:' : '');
+          const subFormText = pluralList.length > 0
+            ? displayArabic(pluralList.join(' / '))
+            : (singularLabel ? displayArabic(singularLabel) : '');
+          const subFormHtml = subFormText
+            ? `<div class="ar-text ${arFontClass()} text-right mt-0.5" dir="rtl" style="font-size: ${subPx}px; color: var(--text-muted); line-height: 1.45;"><span style="opacity: 0.72;">${subFormPrefix}</span> ${escapeHtml(subFormText)}</div>`
+            : '';
 
-        return `
-          <article data-word-id="${entry.id}" class="word-card py-4 px-0.5 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
-            ${isLongPhrase ? `
-              <div class="space-y-1.5">
-                <div class="ar-text ${arFontClass()} text-right" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
-                <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
-                <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.translit)}</p>
-              </div>
-            ` : `
-              <div class="flex items-center justify-between gap-3">
-                <div class="min-w-0 flex-1 space-y-1">
+          return `
+            <article data-word-id="${entry.id}" class="word-card py-4 px-0.5 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
+              ${isLongPhrase ? `
+                <div class="space-y-1.5">
+                  <div>
+                    <div class="ar-text ${arFontClass()} text-right" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
+                    ${subFormHtml}
+                  </div>
                   <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
                   <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.translit)}</p>
                 </div>
-                <div class="text-right shrink-0 pl-2 max-w-[46%]">
-                  <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
+              ` : `
+                <div class="flex items-center justify-between gap-3">
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <p class="text-sm font-medium leading-snug">${escapeHtml(topMeaning ? topMeaning.text : 'Anlam bekleniyor')}</p>
+                    <p class="text-xs" style="color: var(--text-muted);">${escapeHtml(entry.translit)}</p>
+                  </div>
+                  <div class="text-right shrink-0 pl-2 max-w-[50%]">
+                    <div class="ar-text ${arFontClass()}" style="font-size: ${sz.wordPx}px;">${escapeHtml(displayArabic(entry.arabic))}</div>
+                    ${subFormHtml}
+                  </div>
                 </div>
-              </div>
-            `}
-          </article>
-        `;
-      }).join('') + (filtered.length > state.visibleCount ? `
+              `}
+            </article>
+          `;
+        }).join('');
+      })() + (filtered.length > state.visibleCount ? `
         <div class="pt-4 pb-2 flex justify-center">
           <button id="loadMoreBtn" class="btn-ghost px-5 py-2.5 rounded-full text-xs font-medium">
             Daha fazla göster (${Math.min(state.visibleCount, filtered.length)} / ${filtered.length})

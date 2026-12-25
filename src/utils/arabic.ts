@@ -144,3 +144,160 @@ export function findRootVerbEntry<
   return candidates[0];
 }
 
+/**
+ * Yalnızca çıplak elif-lam (ا + ل) belirli artikelini kırpar; أَلْ gibi hemzeli kökleri korur.
+ */
+export function stripDefiniteAl(rawAr: string, normalizedKey?: string): string {
+  const key = normalizedKey ?? normalizeForSearch(rawAr);
+  const rawBare = stripHareke(rawAr || '').replace(/\u0640/g, '').trim();
+  if (rawBare.startsWith('ال') && key.startsWith('ال') && key.length > 3) {
+    return key.slice(2);
+  }
+  return key;
+}
+
+function normalizePluralLinkKey(input: string): string {
+  return stripDefiniteAl(input, normalizeForSearch(input)).replace(/\s+/g, ' ').trim();
+}
+
+function countNonArticleShaddas(rawAr: string): number {
+  let s = (rawAr || '').replace(/[\u064B-\u0650\u0652-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').trim();
+  if (s.startsWith('ال') && s.length > 3) {
+    s = s.slice(2);
+    // Şemsî harflerde elif-lam sonrası gelen şeddeyi sayma (ör. اَلنَّاس <-> نَاسٌ)
+    if (s.length > 1 && s[1] === '\u0651') {
+      s = s[0] + s.slice(2);
+    }
+  }
+  return (s.match(/\u0651/g) || []).length;
+}
+
+function leadingNonAlHamza(rawAr: string): string {
+  const bare = stripHareke(rawAr || '').replace(/\u0640/g, '').trim();
+  const body = bare.startsWith('ال') && bare.length > 3 ? bare.slice(2) : bare;
+  const ch = body[0] || '';
+  return /[أإآ]/.test(ch) ? ch : '';
+}
+
+function isPluralLikeMeaning(text: string): boolean {
+  const m = (text || '').toLocaleLowerCase('tr');
+  return /(çoğul|lar\b|ler\b|insanlar|kadınlar|erkekler|kardeşler|köyler|akıllar|ilimler|masalar|lokantalar|bilgisayarlar|otobüsler|gök|ihvan|araçlar|çözümler)/i.test(m);
+}
+
+/**
+ * Bir isim kaydından (plurals alanı ve "Çoğulu:" anlam notları) çoğul kalıplarını çıkarır.
+ * "(dişil)" / "müennes" gibi dişil açıklamalarını çoğul sanmamak için eler.
+ */
+export function extractPluralsFromEntry(entry: {
+  pos?: string;
+  plurals?: string[];
+  meanings?: { note?: string }[];
+}): string[] {
+  if (entry.pos !== 'İsim') return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+
+  const pushClean = (raw: string) => {
+    const clean = (raw || '')
+      .replace(/\([^)]*\)/g, '')
+      .replace(/[\s.,;:!?؛،]+$/g, '')
+      .trim();
+    if (!clean || !/[\u0621-\u064A]/.test(clean)) return;
+    const key = normalizePluralLinkKey(clean);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+
+  if (Array.isArray(entry.plurals)) {
+    entry.plurals.forEach(pushClean);
+  }
+  for (const m of entry.meanings || []) {
+    const note = m?.note || '';
+    const match = note.match(/Çoğulu\s*:\s*([^.\n]+)/i);
+    if (!match) continue;
+    const seg = match[1];
+    if (/dişil|müennes/i.test(seg)) continue;
+    seg.split(/[\/،]/).forEach(pushClean);
+  }
+  return out;
+}
+
+export interface PluralLinkMaps {
+  singularToPluralIds: Map<string, string[]>;
+  pluralToSingularIds: Map<string, string[]>;
+  singularLabelByPluralId: Map<string, string>;
+}
+
+/**
+ * Sözlükteki tekil isimler ile bağımsız kayıtlı çoğul isimler arasında
+ * yanlış eşleşmesiz (tür, kök, hemze, şedde ve anlam kontrollü) çift yönlü bağ kurar.
+ */
+export function buildPluralLinkMaps<
+  T extends {
+    id: string;
+    arabic: string;
+    root: string;
+    pos: string;
+    plurals?: string[];
+    meanings?: { text?: string; note?: string }[];
+  },
+>(entries: T[]): PluralLinkMaps {
+  const singularToPluralIds = new Map<string, string[]>();
+  const pluralToSingularIds = new Map<string, string[]>();
+  const singularLabelByPluralId = new Map<string, string>();
+
+  const byKey = new Map<string, T[]>();
+  for (const e of entries) {
+    if (e.pos !== 'İsim') continue;
+    const k = normalizePluralLinkKey(e.arabic);
+    if (!k) continue;
+    const list = byKey.get(k);
+    if (list) list.push(e);
+    else byKey.set(k, [e]);
+  }
+
+  for (const sing of entries) {
+    if (sing.pos !== 'İsim') continue;
+    const plurals = extractPluralsFromEntry(sing);
+    if (plurals.length === 0) continue;
+    const singRoot = normalizeRootKey(sing.root);
+
+    for (const pl of plurals) {
+      const pKey = normalizePluralLinkKey(pl);
+      const candidates = byKey.get(pKey);
+      if (!candidates) continue;
+
+      const pHamza = leadingNonAlHamza(pl);
+      const pShaddas = countNonArticleShaddas(pl);
+
+      for (const cand of candidates) {
+        if (cand.id === sing.id) continue;
+        const cHamza = leadingNonAlHamza(cand.arabic);
+        if (pHamza && cHamza && pHamza !== cHamza) continue;
+        const cShaddas = countNonArticleShaddas(cand.arabic);
+        if (pShaddas === 0 && cShaddas > 0) continue;
+        const candRoot = normalizeRootKey(cand.root);
+        if (singRoot && candRoot && singRoot !== candRoot) continue;
+        const candMeaning = cand.meanings?.[0]?.text || '';
+        if (!isPluralLikeMeaning(candMeaning)) continue;
+
+        const sp = singularToPluralIds.get(sing.id) ?? [];
+        if (!sp.includes(cand.id)) sp.push(cand.id);
+        singularToPluralIds.set(sing.id, sp);
+
+        const ps = pluralToSingularIds.get(cand.id) ?? [];
+        if (!ps.includes(sing.id)) ps.push(sing.id);
+        pluralToSingularIds.set(cand.id, ps);
+
+        if (!singularLabelByPluralId.has(cand.id)) {
+          singularLabelByPluralId.set(cand.id, sing.arabic);
+        }
+      }
+    }
+  }
+
+  return { singularToPluralIds, pluralToSingularIds, singularLabelByPluralId };
+}
+
+
