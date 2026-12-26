@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Keyboard, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ArabicKeyboard } from '../components/ArabicKeyboard';
 import { ThemePalette } from '../theme/tokens';
 import { ArabicFontPreset } from '../types/dictionary';
@@ -60,13 +60,29 @@ export function ArabicKeyboardProvider({
 }: ArabicKeyboardProviderProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mode, setModeState] = useState<KeyboardMode>('tr');
+  const [osKeyboardHeight, setOsKeyboardHeight] = useState(0);
   const activeHandleRef = useRef<ActiveInputHandle | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return;
+    const showSub = Keyboard.addListener('keyboardWillShow', (e) => {
+      setOsKeyboardHeight(e.endCoordinates?.height ?? 0);
+    });
+    const hideSub = Keyboard.addListener('keyboardWillHide', () => {
+      setOsKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const dismiss = useCallback(() => {
     const cur = activeHandleRef.current;
     activeHandleRef.current = null;
     setActiveId(null);
     setModeState('tr');
+    setOsKeyboardHeight(0);
     if (cur?.blurNative) cur.blurNative();
     Keyboard.dismiss();
   }, []);
@@ -77,6 +93,7 @@ export function ArabicKeyboardProvider({
       activeHandleRef.current = null;
       setActiveId(null);
       setModeState('tr');
+      setOsKeyboardHeight(0);
     }
   }, [enabled]);
 
@@ -193,6 +210,9 @@ export function ArabicKeyboardProvider({
           <View
             style={[
               styles.dock,
+              Platform.OS === 'ios' && !isArabicOpen && osKeyboardHeight > 0
+                ? { marginBottom: osKeyboardHeight }
+                : null,
               {
                 backgroundColor: palette.surface,
                 borderTopColor: palette.border,
@@ -301,8 +321,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   segmentGroup: {
     flexDirection: 'row',
@@ -312,16 +332,16 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   segmentBtn: {
-    minWidth: 44,
-    height: 28,
+    minWidth: 40,
+    height: 26,
     borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   closeBtn: {
-    width: 32,
-    height: 28,
+    width: 30,
+    height: 26,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',

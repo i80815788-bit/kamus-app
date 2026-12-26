@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.kamus.sozluk",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#111111"
       }

@@ -367,16 +367,20 @@
       user-select: none;
       -webkit-user-select: none;
       box-sizing: border-box;
-      box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.12);
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
     }
     #app[data-theme="dark"] .global-kbd-dock {
-      box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.38);
+    }
+    .global-kbd-dock-attached {
+      box-shadow: none !important;
+      border-bottom: none;
     }
     .global-kbd-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 6px 12px;
+      padding: 4px 10px;
       background-color: var(--surface);
     }
     .global-kbd-bar-divided {
@@ -392,9 +396,9 @@
       border: 1px solid var(--border);
     }
     .global-kbd-seg-btn {
-      min-width: 44px;
-      height: 28px;
-      padding: 0 12px;
+      min-width: 40px;
+      height: 26px;
+      padding: 0 10px;
       border-radius: 999px;
       border: none;
       background: transparent;
@@ -414,8 +418,8 @@
       color: var(--inv-text) !important;
     }
     .global-kbd-close {
-      width: 32px;
-      height: 28px;
+      width: 30px;
+      height: 26px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background-color: var(--badge-bg);
@@ -4654,6 +4658,13 @@
       applyValueToActiveInput(beforeNext + val.slice(end), beforeNext.length);
     }
 
+    function getOsKeyboardInset() {
+      const vv = window.visualViewport;
+      if (!vv) return 0;
+      const diff = window.innerHeight - vv.height - vv.offsetTop;
+      return diff > 40 ? Math.round(diff) : 0;
+    }
+
     function syncArabicKeyboardUI() {
       const enabled = state.settings.useBuiltInArabicKeyboard !== false;
       const showDock = enabled && keyboardBarOpen && activeInputEl && document.body.contains(activeInputEl);
@@ -4661,6 +4672,8 @@
 
       if (!showDock) {
         globalKeyboardDock.classList.add('hidden');
+        globalKeyboardDock.classList.remove('global-kbd-dock-attached');
+        globalKeyboardDock.style.bottom = '';
         arabicKeyboardPanel.classList.add('hidden');
         globalKeyboardBar.classList.remove('global-kbd-bar-divided');
         if (activeInputEl) activeInputEl.removeAttribute('inputmode');
@@ -4685,7 +4698,17 @@
         renderArabicKeyboard();
       }
 
+      if (arabicKeyboardOpen) {
+        activeInputEl.setAttribute('inputmode', 'none');
+      } else {
+        activeInputEl.removeAttribute('inputmode');
+      }
+
+      // Sistem klavyesinin üst kenarına sıfır yapıştır (visualViewport ile canlı takip)
+      const osKbOffset = arabicKeyboardOpen ? 0 : getOsKeyboardInset();
       globalKeyboardDock.classList.remove('hidden');
+      globalKeyboardDock.style.bottom = osKbOffset > 0 ? `${osKbOffset}px` : '0px';
+      globalKeyboardDock.classList.toggle('global-kbd-dock-attached', !arabicKeyboardOpen && osKbOffset > 0);
       globalKeyboardBar.classList.toggle('global-kbd-bar-divided', arabicKeyboardOpen);
       arabicKeyboardPanel.classList.toggle('hidden', !arabicKeyboardOpen);
 
@@ -4694,16 +4717,11 @@
       kbdModeTrBtn.setAttribute('aria-selected', keyboardMode === 'tr' ? 'true' : 'false');
       kbdModeArBtn.setAttribute('aria-selected', keyboardMode === 'ar' ? 'true' : 'false');
 
-      if (arabicKeyboardOpen) {
-        activeInputEl.setAttribute('inputmode', 'none');
-      } else {
-        activeInputEl.removeAttribute('inputmode');
-      }
-
-      // Aktif alt çubukları (arama kapsülü, Sözlüğe Ekle, Yorum çubuğu) klavye şeridinin üstüne kaldır
-      const dockH = globalKeyboardDock.offsetHeight || (arabicKeyboardOpen ? 260 : 42);
+      // Aktif alt çubukları (arama kapsülü, Sözlüğe Ekle, Yorum çubuğu) şeridin üstüne sıfır kaldır
+      const dockH = globalKeyboardDock.offsetHeight || (arabicKeyboardOpen ? 260 : 38);
+      const totalBottom = osKbOffset + dockH;
       if (bottomDockEl && !bottomDockEl.classList.contains('hidden')) {
-        bottomDockEl.style.bottom = `${dockH}px`;
+        bottomDockEl.style.bottom = `${totalBottom}px`;
         if (stickySearchBarEl) {
           stickySearchBarEl.classList.remove('pb-7');
           stickySearchBarEl.classList.add('pb-2');
@@ -4713,13 +4731,13 @@
       }
 
       if (addBottomDockEl && !addBottomDockEl.classList.contains('hidden')) {
-        addBottomDockEl.style.bottom = `${dockH}px`;
+        addBottomDockEl.style.bottom = `${totalBottom}px`;
       } else if (addBottomDockEl) {
         addBottomDockEl.style.bottom = '';
       }
 
       if (commentsBottomDockEl && !commentsBottomDockEl.classList.contains('hidden')) {
-        commentsBottomDockEl.style.bottom = `${dockH}px`;
+        commentsBottomDockEl.style.bottom = `${totalBottom}px`;
         if (commentsDockFormEl) {
           commentsDockFormEl.classList.remove('pb-4');
           commentsDockFormEl.classList.add('pb-2');
@@ -4734,9 +4752,20 @@
           (bottomDockEl && !bottomDockEl.classList.contains('hidden') ? 60 : 0) +
           (addBottomDockEl && !addBottomDockEl.classList.contains('hidden') ? 76 : 0) +
           (commentsBottomDockEl && !commentsBottomDockEl.classList.contains('hidden') ? 72 : 0);
-        mainEl.style.paddingBottom = `${dockH + extraDock + 24}px`;
+        mainEl.style.paddingBottom = `${totalBottom + extraDock + 18}px`;
       }
     }
+
+    if (window.visualViewport) {
+      const onViewportChange = () => {
+        if (keyboardBarOpen) syncArabicKeyboardUI();
+      };
+      window.visualViewport.addEventListener('resize', onViewportChange);
+      window.visualViewport.addEventListener('scroll', onViewportChange);
+    }
+    window.addEventListener('resize', () => {
+      if (keyboardBarOpen) syncArabicKeyboardUI();
+    });
 
     function closeArabicKeyboard() {
       if (activeInputEl) {
