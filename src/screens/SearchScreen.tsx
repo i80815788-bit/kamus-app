@@ -31,8 +31,6 @@ import {
   toTurkishPlural,
 } from '../utils/arabic';
 
-type SortOption = 'top' | 'votes' | 'new';
-
 interface SearchScreenProps {
   entries: WordEntry[];
   settings: AppSettings;
@@ -237,7 +235,6 @@ export function SearchScreen({
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [dialect, setDialect] = useState<DialectFilter>('Tümü');
-  const [sortBy, setSortBy] = useState<SortOption>('top');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const { activeId: activeKbdInputId, dismiss: dismissGlobalKeyboard } =
     useGlobalArabicKeyboard();
@@ -382,35 +379,19 @@ export function SearchScreen({
 
     const scored = Array.from(scoredMap.values());
 
-    if (sortBy === 'votes') {
-      scored.sort((a, b) => {
-        const aTop = a.score >= 80 ? 1 : 0;
-        const bTop = b.score >= 80 ? 1 : 0;
-        if (bTop !== aTop) return bTop - aTop;
-        return totalVotes(b.entry) - totalVotes(a.entry);
-      });
-    } else if (sortBy === 'new') {
-      scored.sort((a, b) => {
-        const aTop = a.score >= 80 ? 1 : 0;
-        const bTop = b.score >= 80 ? 1 : 0;
-        if (bTop !== aTop) return bTop - aTop;
-        return b.entry.createdAt.localeCompare(a.entry.createdAt);
-      });
-    } else {
-      scored.sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        if (b.isPastVerb !== a.isPastVerb) return b.isPastVerb - a.isPastVerb;
-        if (b.isExactAr !== a.isExactAr) return b.isExactAr - a.isExactAr;
-        const av = a.entry.meanings.some((m) => m.verified) ? 1 : 0;
-        const bv = b.entry.meanings.some((m) => m.verified) ? 1 : 0;
-        if (bv !== av) return bv - av;
-        const vd = totalVotes(b.entry) - totalVotes(a.entry);
-        if (vd !== 0) return vd;
-        return a.arLen - b.arLen;
-      });
-    }
+    scored.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      if (b.isPastVerb !== a.isPastVerb) return b.isPastVerb - a.isPastVerb;
+      if (b.isExactAr !== a.isExactAr) return b.isExactAr - a.isExactAr;
+      const av = a.entry.meanings.some((m) => m.verified) ? 1 : 0;
+      const bv = b.entry.meanings.some((m) => m.verified) ? 1 : 0;
+      if (bv !== av) return bv - av;
+      const vd = totalVotes(b.entry) - totalVotes(a.entry);
+      if (vd !== 0) return vd;
+      return a.arLen - b.arLen;
+    });
     return scored.map((item) => item.entry);
-  }, [indexedEntries, indexedById, pluralLinks, debouncedQuery, activeDialect, sortBy, settings.downloadedDialects]);
+  }, [indexedEntries, indexedById, pluralLinks, debouncedQuery, activeDialect, settings.downloadedDialects]);
 
   const undownloadedMatches = useMemo(() => {
     const q = normalizeForSearch(debouncedQuery);
@@ -496,79 +477,51 @@ export function SearchScreen({
               </TouchableOpacity>
             </ScrollView>
 
-            {hasQuery && (
-              <View
-                style={[
-                  styles.metaRow,
-                  filtered.length > 0 && {
-                    borderBottomWidth: StyleSheet.hairlineWidth,
-                    borderBottomColor: palette.border,
-                    paddingBottom: 10,
-                  },
-                ]}
-              >
-                <Text style={{ fontSize: 12, color: palette.textMuted }} numberOfLines={1}>
-                  {filtered.length} kelime
-                </Text>
-                <View style={styles.sortGroup}>
-                  {(
-                    [
-                      ['top', 'Öne Çıkan'],
-                      ['votes', 'En Çok Oy'],
-                      ['new', 'Yeni'],
-                    ] as [SortOption, string][]
-                  ).map(([key, label]) => (
-                    <TouchableOpacity
-                      key={key}
-                      onPress={() => setSortBy(key)}
-                      style={[
-                        styles.sortBtn,
-                        sortBy === key && { backgroundColor: palette.surface },
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={1}
-                        style={{
-                          fontSize: 12,
-                          fontWeight: sortBy === key ? '600' : '400',
-                          color: sortBy === key ? palette.text : palette.textMuted,
-                        }}
-                      >
-                        {label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </View>
-            )}
           </View>
         }
         ListFooterComponent={
-          undownloadedMatches.length > 0 ? (
-            <View
-              style={[
-                styles.emptyCard,
-                {
-                  backgroundColor: palette.surface,
-                  borderColor: palette.border,
-                  marginTop: 6,
-                },
-              ]}
-            >
-              <Text style={{ fontSize: 12, color: palette.textSecondary, textAlign: 'center' }}>
-                Diğer lehçe paketlerinde eşleşme bulundu:{' '}
-                {undownloadedMatches
-                  .map((m) => `${m.name} (${m.count})`)
-                  .join(', ')}
-              </Text>
-              <TouchableOpacity
-                onPress={onOpenDialectPacks}
-                style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
-              >
-                <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
-                  + Lehçe İndir
+          undownloadedMatches.length > 0 || (hasQuery && filtered.length > 0) ? (
+            <View>
+              {undownloadedMatches.length > 0 && (
+                <View
+                  style={[
+                    styles.emptyCard,
+                    {
+                      backgroundColor: palette.surface,
+                      borderColor: palette.border,
+                      marginTop: 6,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, color: palette.textSecondary, textAlign: 'center' }}>
+                    Diğer lehçe paketlerinde eşleşme bulundu:{' '}
+                    {undownloadedMatches
+                      .map((m) => `${m.name} (${m.count})`)
+                      .join(', ')}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={onOpenDialectPacks}
+                    style={[styles.primaryBtn, { backgroundColor: palette.invertedBg }]}
+                  >
+                    <Text style={{ color: palette.invertedText, fontSize: 12, fontWeight: '600' }}>
+                      + Lehçe İndir
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {hasQuery && filtered.length > 0 && (
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: palette.textMuted,
+                    textAlign: 'center',
+                    paddingTop: 14,
+                    paddingBottom: 8,
+                  }}
+                >
+                  {filtered.length} kelime
                 </Text>
-              </TouchableOpacity>
+              )}
             </View>
           ) : null
         }
@@ -1105,14 +1058,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingBottom: 4,
-  },
-  sortGroup: { flexDirection: 'row', gap: 2 },
-  sortBtn: { paddingHorizontal: 7, paddingVertical: 4, borderRadius: 8 },
   listContent: { paddingHorizontal: 16, paddingBottom: 92 },
   card: {
     paddingVertical: 16,

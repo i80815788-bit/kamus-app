@@ -2076,7 +2076,6 @@
       detailHistory: [],
       searchQuery: '',
       dialectFilter: 'Tümü',
-      sortBy: 'top', // 'top' | 'votes' | 'new'
       visibleCount: PAGE_SIZE,
       showAddMeaning: false,
       showAddPrep: false,
@@ -2632,33 +2631,17 @@
 
       const scored = Array.from(scoredMap.values());
 
-      if (state.sortBy === 'votes') {
-        scored.sort((a, b) => {
-          const aTop = a.score >= 80 ? 1 : 0;
-          const bTop = b.score >= 80 ? 1 : 0;
-          if (bTop !== aTop) return bTop - aTop;
-          return totalVotes(b.entry) - totalVotes(a.entry);
-        });
-      } else if (state.sortBy === 'new') {
-        scored.sort((a, b) => {
-          const aTop = a.score >= 80 ? 1 : 0;
-          const bTop = b.score >= 80 ? 1 : 0;
-          if (bTop !== aTop) return bTop - aTop;
-          return (b.entry.createdAt || '').localeCompare(a.entry.createdAt || '');
-        });
-      } else {
-        scored.sort((a, b) => {
-          if (b.score !== a.score) return b.score - a.score;
-          if (b.isPastVerb !== a.isPastVerb) return b.isPastVerb - a.isPastVerb;
-          if (b.isExactAr !== a.isExactAr) return b.isExactAr - a.isExactAr;
-          const av = a.entry.meanings.some(m => m.verified) ? 1 : 0;
-          const bv = b.entry.meanings.some(m => m.verified) ? 1 : 0;
-          if (bv !== av) return bv - av;
-          const vd = totalVotes(b.entry) - totalVotes(a.entry);
-          if (vd !== 0) return vd;
-          return a.arLen - b.arLen;
-        });
-      }
+      scored.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        if (b.isPastVerb !== a.isPastVerb) return b.isPastVerb - a.isPastVerb;
+        if (b.isExactAr !== a.isExactAr) return b.isExactAr - a.isExactAr;
+        const av = a.entry.meanings.some(m => m.verified) ? 1 : 0;
+        const bv = b.entry.meanings.some(m => m.verified) ? 1 : 0;
+        if (bv !== av) return bv - av;
+        const vd = totalVotes(b.entry) - totalVotes(a.entry);
+        if (vd !== 0) return vd;
+        return a.arLen - b.arLen;
+      });
       return scored.map(item => item.entry);
     }
 
@@ -2943,20 +2926,13 @@
           </div>
 
           ${hasQuery ? `
-            <!-- Sonuç Bilgisi & Sıralama -->
-            <div class="flex items-center justify-between gap-2 text-xs pt-0.5" style="color: var(--text-muted);">
-              <span class="whitespace-nowrap shrink-0">${filtered.length} kelime</span>
-              <div class="flex items-center gap-0.5 shrink-0">
-                <button data-sort="top" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'top' ? 'font-semibold' : ''}" style="${state.sortBy === 'top' ? 'color: var(--text); background-color: var(--surface);' : ''}">Öne Çıkan</button>
-                <button data-sort="votes" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'votes' ? 'font-semibold' : ''}" style="${state.sortBy === 'votes' ? 'color: var(--text); background-color: var(--surface);' : ''}">En Çok Oy</button>
-                <button data-sort="new" class="sort-btn px-2 py-1 rounded-lg whitespace-nowrap ${state.sortBy === 'new' ? 'font-semibold' : ''}" style="${state.sortBy === 'new' ? 'color: var(--text); background-color: var(--surface);' : ''}">Yeni</button>
-              </div>
-            </div>
-
             <!-- Kelime Listesi (yalnızca ince yatay çizgi ayrımı) -->
-            <div class="${filtered.length > 0 ? 'border-t hairline divide-y hairline' : ''}">
+            <div class="${filtered.length > 0 ? 'divide-y hairline' : ''}">
               ${listHtml}
             </div>
+            ${filtered.length > 0 ? `
+              <p class="pt-3 pb-2 text-center text-xs" style="color: var(--text-muted);">${filtered.length} kelime</p>
+            ` : ''}
           ` : ''}
         </div>
       `;
@@ -3010,14 +2986,6 @@
       document.querySelectorAll('.dialect-pill').forEach(btn => {
         btn.addEventListener('click', () => {
           state.dialectFilter = btn.dataset.dialect;
-          state.visibleCount = PAGE_SIZE;
-          renderSearchTab();
-        });
-      });
-
-      document.querySelectorAll('.sort-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.sortBy = btn.dataset.sort;
           state.visibleCount = PAGE_SIZE;
           renderSearchTab();
         });
