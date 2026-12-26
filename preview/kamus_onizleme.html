@@ -430,47 +430,45 @@
       opacity: 0.72;
     }
     .ar-kbd-panel {
+      position: relative;
       background-color: var(--surface);
       padding: 4px 2px 10px;
       pointer-events: auto;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
       box-sizing: border-box;
       width: 100%;
     }
     .ar-kbd-strip {
       display: flex;
-      align-items: center;
-      gap: 2px;
-      overflow-x: auto;
-      padding: 0 0 3px;
+      align-items: stretch;
+      gap: 1.5px;
+      padding: 0 0 2px;
+      width: 100%;
+      box-sizing: border-box;
     }
     .ar-kbd-chip {
-      flex: 0 0 auto;
-      min-width: 32px;
-      height: 31px;
-      padding: 0 6px;
+      flex: 1 1 0%;
+      min-width: 0;
+      height: 34px;
+      padding: 0;
       border-radius: 6px;
       background-color: var(--surface-elevated);
       border: 1px solid var(--border);
       color: var(--text);
-      font-size: 17px;
+      font-size: 18px;
       line-height: 1;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       touch-action: manipulation;
+      -webkit-touch-callout: none;
     }
     .ar-kbd-chip:active {
       background-color: var(--surface-subtle);
       transform: scale(0.95);
-    }
-    .ar-kbd-divider {
-      flex: 0 0 1px;
-      height: 19px;
-      background-color: var(--border);
-      margin: 0 1px;
     }
     .ar-kbd-row {
       display: flex;
@@ -481,9 +479,10 @@
       box-sizing: border-box;
     }
     .ar-kbd-key {
+      position: relative;
       flex: 1 1 0%;
       min-width: 0;
-      height: 42px;
+      height: 44px;
       padding: 0;
       border-radius: 6px;
       background-color: var(--surface-elevated);
@@ -496,11 +495,45 @@
       justify-content: center;
       cursor: pointer;
       touch-action: manipulation;
+      -webkit-touch-callout: none;
       transition: background-color 0.08s ease, transform 0.06s ease;
     }
-    .ar-kbd-key:active {
+    .ar-kbd-key:active,
+    .ar-kbd-key-holding {
       background-color: var(--surface-subtle);
-      transform: scale(0.94);
+      transform: scale(0.95);
+    }
+    .ar-kbd-key-secondary {
+      position: absolute;
+      top: 1px;
+      right: 3px;
+      font-size: 9.5px;
+      line-height: 1;
+      color: var(--text-muted);
+      pointer-events: none;
+      font-weight: 500;
+    }
+    .ar-kbd-key-has-alt {
+      padding-top: 9px;
+    }
+    .ar-kbd-popup {
+      position: fixed;
+      z-index: 60;
+      min-width: 44px;
+      height: 48px;
+      padding: 0 8px;
+      border-radius: 10px;
+      background-color: var(--inv-bg);
+      color: var(--inv-text);
+      border: 1px solid var(--border-strong);
+      font-size: 24px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      transform: translate(-50%, -100%);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
     }
     .ar-kbd-key-wide {
       flex: 1.25 1 0%;
@@ -4479,8 +4512,15 @@
     let arabicKeyboardOpen = false;
     let lastRenderedKbdFont = '';
 
-    const AR_KBD_HAMZA = ['أ', 'إ', 'آ', 'ء', 'ؤ', 'ئ'];
     const AR_KBD_HAREKE = ['َ', 'ِ', 'ُ', 'ْ', 'ّ', 'ً', 'ٍ', 'ٌ'];
+    const AR_KBD_SECONDARY_MAP = {
+      'ب': 'أ',
+      'ث': 'ئ',
+      'ي': 'آ',
+      'ق': 'ؤ',
+      'ظ': 'ء',
+      'ف': 'إ'
+    };
     const AR_KBD_ROW_1 = ['ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج'];
     const AR_KBD_ROW_2 = ['ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ط'];
     const AR_KBD_ROW_3 = ['ذ', 'د', 'ظ', 'ز', 'ر', 'و', 'ة', 'ى'];
@@ -4506,27 +4546,27 @@
       return 'tr';
     }
 
+    function renderKeyButtonHtml(ch, fontCls, wide = false) {
+      const alt = AR_KBD_SECONDARY_MAP[ch] || '';
+      const cls = ['ar-kbd-key', wide ? 'ar-kbd-key-wide' : '', alt ? 'ar-kbd-key-has-alt' : '', fontCls].filter(Boolean).join(' ');
+      const altAttr = alt ? ` data-kbd-alt="${alt}"` : '';
+      const ariaLbl = alt ? `${ch}, basılı tut: ${alt}` : ch;
+      const altHtml = alt ? `<span class="ar-kbd-key-secondary ${fontCls}" aria-hidden="true">${alt}</span>` : '';
+      return `<button type="button" class="${cls}" data-kbd-insert="${ch}"${altAttr} aria-label="${ariaLbl}">${altHtml}${ch}</button>`;
+    }
+
     function renderArabicKeyboard() {
       const fontCls = typeof getArabicFontClass === 'function' ? getArabicFontClass() : 'ar-font-naskh';
       lastRenderedKbdFont = fontCls;
-      const hamzaHtml = AR_KBD_HAMZA.map(ch =>
-        `<button type="button" class="ar-kbd-chip ${fontCls}" data-kbd-insert="${ch}" aria-label="${ch}">${ch}</button>`
-      ).join('');
       const harekeHtml = AR_KBD_HAREKE.map(ch =>
         `<button type="button" class="ar-kbd-chip ${fontCls}" data-kbd-insert="${ch}" aria-label="Hareke">\u25CC${ch}</button>`
       ).join('');
-      const row1Html = AR_KBD_ROW_1.map(ch =>
-        `<button type="button" class="ar-kbd-key ${fontCls}" data-kbd-insert="${ch}" aria-label="${ch}">${ch}</button>`
-      ).join('');
-      const row2Html = AR_KBD_ROW_2.map(ch =>
-        `<button type="button" class="ar-kbd-key ${fontCls}" data-kbd-insert="${ch}" aria-label="${ch}">${ch}</button>`
-      ).join('');
-      const row3Html = AR_KBD_ROW_3.map(ch =>
-        `<button type="button" class="ar-kbd-key ar-kbd-key-wide ${fontCls}" data-kbd-insert="${ch}" aria-label="${ch}">${ch}</button>`
-      ).join('');
+      const row1Html = AR_KBD_ROW_1.map(ch => renderKeyButtonHtml(ch, fontCls, false)).join('');
+      const row2Html = AR_KBD_ROW_2.map(ch => renderKeyButtonHtml(ch, fontCls, false)).join('');
+      const row3Html = AR_KBD_ROW_3.map(ch => renderKeyButtonHtml(ch, fontCls, true)).join('');
 
       arabicKeyboardPanel.innerHTML = `
-        <div class="ar-kbd-strip no-scrollbar">${hamzaHtml}<span class="ar-kbd-divider" aria-hidden="true"></span>${harekeHtml}</div>
+        <div class="ar-kbd-strip">${harekeHtml}</div>
         <div class="ar-kbd-row">${row1Html}</div>
         <div class="ar-kbd-row">${row2Html}</div>
         <div class="ar-kbd-row">
@@ -4837,6 +4877,43 @@
     });
 
     let lastKbdPointerActionAt = 0;
+    let activeDualKey = null;
+    let kbdAltPopupEl = null;
+
+    function hideKbdAltPopup() {
+      if (kbdAltPopupEl && kbdAltPopupEl.parentNode) {
+        kbdAltPopupEl.parentNode.removeChild(kbdAltPopupEl);
+      }
+      kbdAltPopupEl = null;
+    }
+
+    function showKbdAltPopup(btn, altChar) {
+      hideKbdAltPopup();
+      const fontCls = typeof getArabicFontClass === 'function' ? getArabicFontClass() : 'ar-font-naskh';
+      const rect = btn.getBoundingClientRect();
+      const popup = document.createElement('div');
+      popup.className = `ar-kbd-popup ${fontCls}`;
+      popup.textContent = altChar;
+      const cx = Math.max(26, Math.min(window.innerWidth - 26, rect.left + rect.width / 2));
+      const topY = Math.max(54, rect.top - 6);
+      popup.style.left = `${cx}px`;
+      popup.style.top = `${topY}px`;
+      document.body.appendChild(popup);
+      kbdAltPopupEl = popup;
+    }
+
+    function clearDualKeyState() {
+      if (!activeDualKey) {
+        hideKbdAltPopup();
+        return;
+      }
+      clearTimeout(activeDualKey.timer);
+      if (activeDualKey.btn) {
+        activeDualKey.btn.classList.remove('ar-kbd-key-holding');
+      }
+      activeDualKey = null;
+      hideKbdAltPopup();
+    }
 
     function handleArabicKeyboardButton(btn) {
       const ch = btn.getAttribute('data-kbd-insert');
@@ -4850,6 +4927,7 @@
       } else if (action === 'clear') {
         applyValueToActiveInput('', 0);
       } else if (action === 'close') {
+        clearDualKeyState();
         const prev = activeInputEl;
         closeArabicKeyboard();
         if (prev) {
@@ -4858,6 +4936,10 @@
       }
     }
 
+    arabicKeyboardPanel.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+    });
+
     arabicKeyboardPanel.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       const btn = e.target.closest('button');
@@ -4865,8 +4947,46 @@
       e.preventDefault();
       e.stopPropagation();
       lastKbdPointerActionAt = Date.now();
+
+      const alt = btn.getAttribute('data-kbd-alt');
+      if (alt) {
+        clearDualKeyState();
+        const primary = btn.getAttribute('data-kbd-insert');
+        btn.classList.add('ar-kbd-key-holding');
+        const stateObj = {
+          btn,
+          primary,
+          alt,
+          pointerId: e.pointerId,
+          triggered: false,
+          timer: null
+        };
+        stateObj.timer = setTimeout(() => {
+          if (activeDualKey !== stateObj || !arabicKeyboardOpen) return;
+          stateObj.triggered = true;
+          showKbdAltPopup(btn, alt);
+        }, 240);
+        activeDualKey = stateObj;
+        return;
+      }
+
       handleArabicKeyboardButton(btn);
     });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!activeDualKey || e.pointerId !== activeDualKey.pointerId) return;
+      const { primary, alt, triggered } = activeDualKey;
+      lastKbdPointerActionAt = Date.now();
+      clearDualKeyState();
+      insertArabicAtCursor(triggered ? alt : primary);
+    });
+
+    window.addEventListener('pointercancel', (e) => {
+      if (!activeDualKey || e.pointerId !== activeDualKey.pointerId) return;
+      clearDualKeyState();
+    });
+
+    window.addEventListener('blur', clearDualKeyState);
 
     arabicKeyboardPanel.addEventListener('click', (e) => {
       const btn = e.target.closest('button');

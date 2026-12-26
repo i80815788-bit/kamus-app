@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -19,8 +18,16 @@ interface ArabicKeyboardProps {
   onClose: () => void;
 }
 
-const TOP_STRIP_HAMZA = ['أ', 'إ', 'آ', 'ء', 'ؤ', 'ئ'];
 const TOP_STRIP_HAREKE = ['َ', 'ِ', 'ُ', 'ْ', 'ّ', 'ً', 'ٍ', 'ٌ'];
+
+const SECONDARY_MAP: Record<string, string> = {
+  'ب': 'أ',
+  'ث': 'ئ',
+  'ي': 'آ',
+  'ق': 'ؤ',
+  'ظ': 'ء',
+  'ف': 'إ',
+};
 
 const ROW_1 = ['ض', 'ص', 'ث', 'ق', 'ف', 'غ', 'ع', 'ه', 'خ', 'ح', 'ج'];
 const ROW_2 = ['ش', 'س', 'ي', 'ب', 'ل', 'ا', 'ت', 'ن', 'م', 'ك', 'ط'];
@@ -35,37 +42,114 @@ export function ArabicKeyboard({
   onClear,
   onClose,
 }: ArabicKeyboardProps) {
+  const [holdingAltKey, setHoldingAltKey] = useState<string | null>(null);
+  const longPressFiredRef = useRef<string | null>(null);
+
   if (!visible) return null;
   const arFont = getArabicFontSpec(fontFamily);
 
-  const renderKey = (ch: string, idx: number, wide = false) => (
-    <TouchableOpacity
-      key={`${ch}_${idx}`}
-      onPress={() => onInsert(ch)}
-      activeOpacity={0.55}
-      accessibilityLabel={ch}
-      style={[
-        styles.key,
-        wide && { flex: 1.25 },
-        {
-          backgroundColor: palette.card,
-          borderColor: palette.border,
-        },
-      ]}
-    >
-      <Text
-        style={{
-          fontSize: 19,
-          fontFamily: arFont.fontFamily,
-          fontWeight: arFont.fontWeight,
-          color: palette.text,
-          includeFontPadding: false,
-        }}
-      >
-        {ch}
-      </Text>
-    </TouchableOpacity>
-  );
+  const renderKey = (ch: string, idx: number, wide = false) => {
+    const alt = SECONDARY_MAP[ch];
+    const isHoldingAlt = holdingAltKey === ch && Boolean(alt);
+
+    return (
+      <View key={`${ch}_${idx}`} style={[styles.keyWrap, wide && { flex: 1.25 }]}>
+        {isHoldingAlt && alt && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.altPopup,
+              {
+                backgroundColor: palette.invertedBg,
+                borderColor: palette.borderStrong,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                fontSize: 22,
+                fontFamily: arFont.fontFamily,
+                fontWeight: arFont.fontWeight,
+                color: palette.invertedText,
+                includeFontPadding: false,
+              }}
+            >
+              {alt}
+            </Text>
+          </View>
+        )}
+        <TouchableOpacity
+          delayLongPress={240}
+          onPress={() => {
+            if (longPressFiredRef.current === ch) {
+              longPressFiredRef.current = null;
+              return;
+            }
+            onInsert(ch);
+          }}
+          onLongPress={
+            alt
+              ? () => {
+                  longPressFiredRef.current = ch;
+                  setHoldingAltKey(ch);
+                }
+              : undefined
+          }
+          onPressOut={
+            alt
+              ? () => {
+                  if (longPressFiredRef.current === ch) {
+                    setHoldingAltKey(null);
+                    onInsert(alt);
+                    setTimeout(() => {
+                      if (longPressFiredRef.current === ch) {
+                        longPressFiredRef.current = null;
+                      }
+                    }, 50);
+                  }
+                }
+              : undefined
+          }
+          activeOpacity={0.55}
+          accessibilityLabel={alt ? `${ch}, uzun bas: ${alt}` : ch}
+          style={[
+            styles.key,
+            alt ? styles.keyHasAlt : null,
+            {
+              backgroundColor: isHoldingAlt ? palette.badgeBg : palette.card,
+              borderColor: palette.border,
+            },
+          ]}
+        >
+          {alt && (
+            <Text
+              pointerEvents="none"
+              style={[
+                styles.secondaryHint,
+                {
+                  color: palette.textMuted,
+                  fontFamily: arFont.fontFamily,
+                },
+              ]}
+            >
+              {alt}
+            </Text>
+          )}
+          <Text
+            style={{
+              fontSize: 19,
+              fontFamily: arFont.fontFamily,
+              fontWeight: arFont.fontWeight,
+              color: palette.text,
+              includeFontPadding: false,
+            }}
+          >
+            {ch}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
 
   return (
     <View
@@ -77,47 +161,14 @@ export function ArabicKeyboard({
         },
       ]}
     >
-      {/* Hemze ve Hareke Hızlı Şeridi */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.topStrip}
-        keyboardShouldPersistTaps="always"
-      >
-        {TOP_STRIP_HAMZA.map((ch, idx) => (
-          <TouchableOpacity
-            key={`h_${ch}_${idx}`}
-            onPress={() => onInsert(ch)}
-            activeOpacity={0.55}
-            style={[
-              styles.chipKey,
-              { backgroundColor: palette.card, borderColor: palette.border },
-            ]}
-          >
-            <Text
-              style={{
-                fontSize: 16,
-                fontFamily: arFont.fontFamily,
-                color: palette.text,
-              }}
-            >
-              {ch}
-            </Text>
-          </TouchableOpacity>
-        ))}
-        <View
-          style={{
-            width: 1,
-            height: 20,
-            backgroundColor: palette.border,
-            marginHorizontal: 2,
-          }}
-        />
+      {/* Sabit Hareke Satırı (kaydırmasız, tam genişlik) */}
+      <View style={styles.topStrip}>
         {TOP_STRIP_HAREKE.map((ch, idx) => (
           <TouchableOpacity
             key={`d_${idx}`}
             onPress={() => onInsert(ch)}
             activeOpacity={0.55}
+            accessibilityLabel="Hareke"
             style={[
               styles.chipKey,
               { backgroundColor: palette.card, borderColor: palette.border },
@@ -128,13 +179,14 @@ export function ArabicKeyboard({
                 fontSize: 18,
                 fontFamily: arFont.fontFamily,
                 color: palette.text,
+                includeFontPadding: false,
               }}
             >
               {'◌' + ch}
             </Text>
           </TouchableOpacity>
         ))}
-      </ScrollView>
+      </View>
 
       {/* Satır 1 (11 tuş) */}
       <View style={styles.row}>{ROW_1.map((ch, idx) => renderKey(ch, idx))}</View>
@@ -230,23 +282,26 @@ const styles = StyleSheet.create({
   },
   topStrip: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
+    alignItems: 'stretch',
+    gap: 1.5,
     paddingHorizontal: 0,
     paddingBottom: 1,
   },
   chipKey: {
-    minWidth: 34,
-    height: 32,
+    flex: 1,
+    height: 34,
     borderRadius: 6,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 6,
   },
   row: {
     flexDirection: 'row',
     gap: 1.5,
+  },
+  keyWrap: {
+    flex: 1,
+    position: 'relative',
   },
   key: {
     flex: 1,
@@ -255,6 +310,34 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  keyHasAlt: {
+    paddingTop: 9,
+  },
+  secondaryHint: {
+    position: 'absolute',
+    top: 1,
+    right: 3,
+    fontSize: 9.5,
+    lineHeight: 11,
+  },
+  altPopup: {
+    position: 'absolute',
+    bottom: 48,
+    alignSelf: 'center',
+    minWidth: 42,
+    height: 46,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
   },
   backspaceKey: {
     flex: 1.75,
