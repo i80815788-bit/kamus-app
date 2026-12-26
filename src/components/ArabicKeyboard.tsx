@@ -161,6 +161,7 @@ export function ArabicKeyboard({
           height: 2,
           borderRadius: 1,
           backgroundColor: palette.text,
+          opacity: 0.35,
         }}
       />
     );
