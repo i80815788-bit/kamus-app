@@ -4819,10 +4819,9 @@
       }
     });
 
-    arabicKeyboardPanel.addEventListener('click', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
-      e.stopPropagation();
+    let lastKbdPointerActionAt = 0;
+
+    function handleArabicKeyboardButton(btn) {
       const ch = btn.getAttribute('data-kbd-insert');
       if (ch !== null) {
         insertArabicAtCursor(ch);
@@ -4839,6 +4838,30 @@
         if (prev) {
           try { prev.blur(); } catch {}
         }
+      }
+    }
+
+    arabicKeyboardPanel.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      lastKbdPointerActionAt = Date.now();
+      handleArabicKeyboardButton(btn);
+    });
+
+    arabicKeyboardPanel.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      e.stopPropagation();
+      // Yalnızca fiziksel klavye (Enter/Space) veya ekran okuyucu etkinleştirmesi
+      if (e.detail === 0) {
+        handleArabicKeyboardButton(btn);
+        return;
+      }
+      if (Date.now() - lastKbdPointerActionAt < 500) {
+        e.preventDefault();
       }
     });
 
