@@ -12,11 +12,14 @@ interface ArabicKeyboardProps {
   visible: boolean;
   palette: ThemePalette;
   fontFamily: ArabicFontPreset;
+  targetHeight?: number | null;
   onInsert: (text: string) => void;
   onBackspace: () => void;
   onClear: () => void;
   onClose: () => void;
 }
+
+const STANDARD_PANEL_HEIGHT = 243;
 
 const TOP_STRIP_HAREKE = ['َ', 'ِ', 'ُ', 'ْ', 'ّ', 'ً', 'ٍ', 'ٌ'];
 
@@ -37,6 +40,7 @@ export function ArabicKeyboard({
   visible,
   palette,
   fontFamily,
+  targetHeight,
   onInsert,
   onBackspace,
   onClear,
@@ -47,6 +51,19 @@ export function ArabicKeyboard({
 
   if (!visible) return null;
   const arFont = getArabicFontSpec(fontFamily);
+
+  const hasMatchedHeight = typeof targetHeight === 'number' && targetHeight > 0;
+  const extraHeight = hasMatchedHeight ? Math.max(0, targetHeight - STANDARD_PANEL_HEIGHT) : 0;
+  const dynamicPadBottom = hasMatchedHeight
+    ? 10 + Math.min(18, Math.round(extraHeight * 0.22))
+    : 10;
+  const availableRowsHeight = hasMatchedHeight
+    ? Math.max(160, targetHeight - 4 - dynamicPadBottom - 8 - 1)
+    : 220;
+  // Row weights: strip(38) + row1(48) + row2(48) + row3(48) + bottom(38) = 220
+  const estimatedLetterKeyHeight = hasMatchedHeight
+    ? Math.round((availableRowsHeight * 48) / 220)
+    : 48;
 
   const renderKey = (ch: string, idx: number, wide = false) => {
     const alt = SECONDARY_MAP[ch];
@@ -60,6 +77,7 @@ export function ArabicKeyboard({
             style={[
               styles.altPopup,
               {
+                bottom: estimatedLetterKeyHeight + 4,
                 backgroundColor: palette.invertedBg,
                 borderColor: palette.borderStrong,
               },
@@ -114,6 +132,7 @@ export function ArabicKeyboard({
           accessibilityLabel={alt ? `${ch}, uzun bas: ${alt}` : ch}
           style={[
             styles.key,
+            hasMatchedHeight ? { height: '100%' } : null,
             alt ? styles.keyHasAlt : null,
             {
               backgroundColor: isHoldingAlt ? palette.badgeBg : palette.card,
@@ -283,6 +302,12 @@ export function ArabicKeyboard({
     <View
       style={[
         styles.container,
+        hasMatchedHeight
+          ? {
+              height: targetHeight,
+              paddingBottom: dynamicPadBottom,
+            }
+          : null,
         {
           backgroundColor: palette.surface,
           borderTopColor: palette.border,
@@ -290,7 +315,7 @@ export function ArabicKeyboard({
       ]}
     >
       {/* Sabit Hareke Satırı (düz çizgi üstünde/altında belirgin harekeler) */}
-      <View style={styles.topStrip}>
+      <View style={[styles.topStrip, hasMatchedHeight ? { flex: 38 } : null]}>
         {TOP_STRIP_HAREKE.map((ch, idx) => (
           <TouchableOpacity
             key={`d_${idx}`}
@@ -299,6 +324,7 @@ export function ArabicKeyboard({
             accessibilityLabel="Hareke"
             style={[
               styles.chipKey,
+              hasMatchedHeight ? { height: '100%' } : null,
               { backgroundColor: palette.card, borderColor: palette.border },
             ]}
           >
@@ -308,13 +334,17 @@ export function ArabicKeyboard({
       </View>
 
       {/* Satır 1 (11 tuş) */}
-      <View style={styles.row}>{ROW_1.map((ch, idx) => renderKey(ch, idx))}</View>
+      <View style={[styles.row, hasMatchedHeight ? { flex: 48 } : null]}>
+        {ROW_1.map((ch, idx) => renderKey(ch, idx))}
+      </View>
 
       {/* Satır 2 (11 tuş) */}
-      <View style={styles.row}>{ROW_2.map((ch, idx) => renderKey(ch, idx))}</View>
+      <View style={[styles.row, hasMatchedHeight ? { flex: 48 } : null]}>
+        {ROW_2.map((ch, idx) => renderKey(ch, idx))}
+      </View>
 
       {/* Satır 3 (8 harf + Sil) */}
-      <View style={styles.row}>
+      <View style={[styles.row, hasMatchedHeight ? { flex: 48 } : null]}>
         {ROW_3.map((ch, idx) => renderKey(ch, idx, true))}
         <TouchableOpacity
           onPress={onBackspace}
@@ -324,6 +354,7 @@ export function ArabicKeyboard({
           style={[
             styles.key,
             styles.backspaceKey,
+            hasMatchedHeight ? { height: '100%' } : null,
             { backgroundColor: palette.badgeBg, borderColor: palette.border },
           ]}
         >
@@ -332,13 +363,14 @@ export function ArabicKeyboard({
       </View>
 
       {/* Alt İşlem Satırı */}
-      <View style={styles.bottomRow}>
+      <View style={[styles.bottomRow, hasMatchedHeight ? { flex: 38 } : null]}>
         <TouchableOpacity
           onPress={onClose}
           activeOpacity={0.6}
           accessibilityLabel="Klavyeyi gizle"
           style={[
             styles.actionKey,
+            hasMatchedHeight ? { height: '100%' } : null,
             { flex: 0.9, backgroundColor: palette.badgeBg, borderColor: palette.border },
           ]}
         >
@@ -351,6 +383,7 @@ export function ArabicKeyboard({
           accessibilityLabel="Boşluk"
           style={[
             styles.actionKey,
+            hasMatchedHeight ? { height: '100%' } : null,
             { flex: 3.4, backgroundColor: palette.card, borderColor: palette.border },
           ]}
         >
@@ -365,6 +398,7 @@ export function ArabicKeyboard({
           accessibilityLabel="Temizle"
           style={[
             styles.actionKey,
+            hasMatchedHeight ? { height: '100%' } : null,
             { flex: 1.3, backgroundColor: palette.badgeBg, borderColor: palette.border },
           ]}
         >
@@ -379,6 +413,7 @@ export function ArabicKeyboard({
           accessibilityLabel="Tamam"
           style={[
             styles.actionKey,
+            hasMatchedHeight ? { height: '100%' } : null,
             { flex: 1.2, backgroundColor: palette.invertedBg, borderColor: palette.invertedBg },
           ]}
         >

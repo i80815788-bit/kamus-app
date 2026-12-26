@@ -1,8 +1,59 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  Dimensions,
+  Keyboard,
+  KeyboardEvent,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ArabicKeyboard } from '../components/ArabicKeyboard';
 import { ThemePalette } from '../theme/tokens';
 import { ArabicFontPreset } from '../types/dictionary';
+
+const KB_HEIGHT_STORAGE_KEY = '@kamus_os_keyboard_height_v1';
+const STANDARD_AR_KEYBOARD_HEIGHT = 243;
+
+interface SavedKeyboardHeight {
+  height: number;
+  winW: number;
+  winH: number;
+}
+
+function getValidHeightBounds(winH: number) {
+  return {
+    min: Math.max(185, Math.round(winH * 0.22)),
+    max: Math.min(440, Math.round(winH * 0.56)),
+  };
+}
+
+function isUsablePortraitWindow(winW: number, winH: number) {
+  // Yatay mod veya bölünmüş ekran (split-screen) kontrolü
+  return winH > winW && winH >= 520;
+}
+
+function isValidOsKeyboardCoords(
+  coords: KeyboardEvent['endCoordinates'] | undefined,
+  winW: number,
+  winH: number,
+): boolean {
+  if (!coords) return false;
+  if (!isUsablePortraitWindow(winW, winH)) return false;
+
+  const kbH = Math.round(coords.height ?? 0);
+  const kbW = Math.round(coords.width ?? 0);
+  const kbX = Math.round(coords.screenX ?? 0);
+
+  // Yüzen (floating) veya bölünmüş (split) klavye tespiti
+  if (kbW > 0 && kbW < winW - 24) return false;
+  if (kbX > 12) return false;
+
+  const bounds = getValidHeightBounds(winH);
+  return kbH >= bounds.min && kbH <= bounds.max;
+}
 
 export type KeyboardMode = 'tr' | 'ar';
 
@@ -61,23 +112,131 @@ export function ArabicKeyboardProvider({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mode, setModeState] = useState<KeyboardMode>('tr');
   const [osKeyboardHeight, setOsKeyboardHeight] = useState(0);
-  const activeHandleRef = useRef<ActiveInputHandle | null>(null);
+  const [savedKb, setSavedKb] = useState<SavedKeyboardHeight | null>(null);
+  const [osKbAnomaly, setOsKbAnomaly] = useState(false);
+  const [transitionHoldHeight, setTransitionHoldHeight] = useState(0);
+  const [winSize, setWinSize] = useState(() => {
+    const w = Dimensions.get('window');
+    return { width: w.width, height: w.height };
+  });
 
+  const activeHandleRef = useRef<ActiveInputHandle | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const modeRef = useRef<KeyboardMode>('tr');
+  modeRef.current = mode;
+
+  const clearHold = useCallback(() => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    setTransitionHoldHeight(0);
+  }, []);
+
+  // Kaydedilmiş portre klavye yüksekliğini yükle
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-    const showSub = Keyboard.addListener('keyboardWillShow', (e) => {
-      setOsKeyboardHeight(e.endCoordinates?.height ?? 0);
-    });
-    const hideSub = Keyboard.addListener('keyboardWillHide', () => {
-      setOsKeyboardHeight(0);
-    });
+    let mounted = true;
+    AsyncStorage.getItem(KB_HEIGHT_STORAGE_KEY)
+      .then((raw) => {
+        if (!mounted || !raw) return;
+        const parsed = JSON.parse(raw) as Partial<SavedKeyboardHeight>;
+        if (
+          typeof parsed.height === 'number' &&
+          typeof parsed.winW === 'number' &&
+          typeof parsed.winH === 'number'
+        ) {
+          setSavedKb({ height: parsed.height, winW: parsed.winW, winH: parsed.winH });
+        }
+      })
+      .catch(() => {});
     return () => {
-      showSub.remove();
-      hideSub.remove();
+      mounted = false;
     };
   }, []);
 
+  // Ekran döndürme / bölünmüş ekran değişikliklerini takip et
+  useEffect(() => {
+    const sub = Dimensions.addEventListener('change', ({ window }) => {
+      setWinSize({ width: window.width, height: window.height });
+      if (!isUsablePortraitWindow(window.width, window.height)) {
+        clearHold();
+      }
+    });
+    return () => sub.remove();
+  }, [clearHold]);
+
+  // Sistem klavyesinin yüksekliğini sessizce ölç ve doğrula (iOS + Android)
+  useEffect(() => {
+    const handleShow = (e: KeyboardEvent) => {
+      const win = Dimensions.get('window');
+      const rawH = Math.round(e.endCoordinates?.height ?? 0);
+
+      // Android'de sistem klavyesi açıldığında window küçülür; iOS'ta marginBottom ile şerit yukarı alınır
+      if (Platform.OS === 'ios') {
+        setOsKeyboardHeight(rawH);
+      }
+
+      // Sadece TR modunda açılan geçerli, tam genişlikli, dikey klavye yüksekliğini kaydet
+      if (modeRef.current === 'tr') {
+        clearHold();
+        if (isValidOsKeyboardCoords(e.endCoordinates, win.width, win.height)) {
+          const next: SavedKeyboardHeight = {
+            height: rawH,
+            winW: Math.round(win.width),
+            winH: Math.round(win.height),
+          };
+          setOsKbAnomaly(false);
+          setSavedKb((prev) => {
+            if (
+              prev &&
+              prev.height === next.height &&
+              prev.winW === next.winW &&
+              prev.winH === next.winH
+            ) {
+              return prev;
+            }
+            AsyncStorage.setItem(KB_HEIGHT_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+            return next;
+          });
+        } else {
+          // Yatay, yüzen, bölünmüş veya anormal klavye -> standart boyuta güvenli dönüş
+          setOsKbAnomaly(true);
+        }
+      }
+    };
+
+    const handleHide = () => {
+      if (Platform.OS === 'ios') {
+        setOsKeyboardHeight(0);
+      }
+    };
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, handleShow);
+    const hideSub = Keyboard.addListener(hideEvent, handleHide);
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    };
+  }, [clearHold]);
+
+  // Kullanılacak hedef yükseklik (uyuşmazlıkta null -> standart boyut)
+  const effectiveArabicHeight = useMemo<number | null>(() => {
+    if (osKbAnomaly) return null;
+    if (!savedKb) return null;
+    if (!isUsablePortraitWindow(winSize.width, winSize.height)) return null;
+    // Kaydedilen ekran ölçüsünden belirgin farklıysa (ör. yedek/bölünmüş ekran) standart boyuta dön
+    if (Math.abs(savedKb.winW - winSize.width) > 16) return null;
+    if (Math.abs(savedKb.winH - winSize.height) > 80) return null;
+    const bounds = getValidHeightBounds(winSize.height);
+    if (savedKb.height < bounds.min || savedKb.height > bounds.max) return null;
+    return savedKb.height;
+  }, [osKbAnomaly, savedKb, winSize.width, winSize.height]);
+
   const dismiss = useCallback(() => {
+    clearHold();
     const cur = activeHandleRef.current;
     activeHandleRef.current = null;
     setActiveId(null);
@@ -85,21 +244,23 @@ export function ArabicKeyboardProvider({
     setOsKeyboardHeight(0);
     if (cur?.blurNative) cur.blurNative();
     Keyboard.dismiss();
-  }, []);
+  }, [clearHold]);
 
   // Ayarlardan kapatıldığında açık klavye/şeridi hemen gizle
   useEffect(() => {
     if (!enabled) {
+      clearHold();
       activeHandleRef.current = null;
       setActiveId(null);
       setModeState('tr');
       setOsKeyboardHeight(0);
     }
-  }, [enabled]);
+  }, [enabled, clearHold]);
 
   const registerFocus = useCallback(
     (handle: ActiveInputHandle) => {
       if (!enabled) return;
+      clearHold();
       activeHandleRef.current = handle;
       setActiveId(handle.id);
       setModeState(handle.defaultMode);
@@ -107,7 +268,7 @@ export function ArabicKeyboardProvider({
         Keyboard.dismiss();
       }
     },
-    [enabled],
+    [enabled, clearHold],
   );
 
   const updateActiveHandle = useCallback((handle: ActiveInputHandle) => {
@@ -121,26 +282,45 @@ export function ArabicKeyboardProvider({
     if (activeHandleRef.current?.id === id) {
       // Sadece TR modunda ve başka input seçilmediyse kapat (gecikmeli kontrol)
       setTimeout(() => {
-        if (activeHandleRef.current?.id === id && mode === 'tr') {
+        if (activeHandleRef.current?.id === id && modeRef.current === 'tr') {
+          clearHold();
           activeHandleRef.current = null;
           setActiveId(null);
         }
       }, 120);
     }
-  }, [mode]);
+  }, [clearHold]);
 
   const setMode = useCallback(
     (nextMode: KeyboardMode) => {
       if (!enabled) return;
-      setModeState(nextMode);
+      const prevMode = modeRef.current;
       const cur = activeHandleRef.current;
+
       if (nextMode === 'ar') {
+        clearHold();
+        setModeState('ar');
         Keyboard.dismiss();
-      } else if (cur?.focusNative) {
-        setTimeout(() => cur.focusNative?.(), 40);
+        return;
+      }
+
+      // ع -> TR geçişinde sistem klavyesi gelene kadar mevcut yüksekliği tut (sıfır zıplama)
+      if (prevMode === 'ar') {
+        const holdH = effectiveArabicHeight ?? STANDARD_AR_KEYBOARD_HEIGHT;
+        setTransitionHoldHeight(holdH);
+        if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = setTimeout(() => {
+          holdTimerRef.current = null;
+          setTransitionHoldHeight(0);
+        }, 450);
+      }
+
+      setModeState('tr');
+      if (cur?.focusNative) {
+        setTimeout(() => cur.focusNative?.(), 20);
       }
     },
-    [enabled],
+    [enabled, clearHold, effectiveArabicHeight],
   );
 
   const handleInsert = useCallback((text: string) => {
@@ -210,8 +390,8 @@ export function ArabicKeyboardProvider({
           <View
             style={[
               styles.dock,
-              Platform.OS === 'ios' && !isArabicOpen && osKeyboardHeight > 0
-                ? { marginBottom: osKeyboardHeight }
+              Platform.OS === 'ios' && !isArabicOpen && Math.max(osKeyboardHeight, transitionHoldHeight) > 0
+                ? { marginBottom: Math.max(osKeyboardHeight, transitionHoldHeight) }
                 : null,
               {
                 backgroundColor: palette.surface,
@@ -226,7 +406,7 @@ export function ArabicKeyboardProvider({
                 {
                   backgroundColor: palette.surface,
                   borderBottomColor: isArabicOpen ? palette.border : 'transparent',
-                  borderBottomWidth: isArabicOpen ? StyleSheet.hairlineWidth : 0,
+                  borderBottomWidth: StyleSheet.hairlineWidth,
                 },
               ]}
             >
@@ -299,10 +479,19 @@ export function ArabicKeyboardProvider({
                 visible={true}
                 palette={palette}
                 fontFamily={fontFamily}
+                targetHeight={effectiveArabicHeight}
                 onInsert={handleInsert}
                 onBackspace={handleBackspace}
                 onClear={handleClear}
                 onClose={dismiss}
+              />
+            )}
+
+            {/* Android resize modunda ع -> TR geçişinde sistem klavyesi gelene kadar yüksekliği koru */}
+            {Platform.OS === 'android' && !isArabicOpen && transitionHoldHeight > 0 && (
+              <View
+                pointerEvents="none"
+                style={{ height: transitionHoldHeight, backgroundColor: palette.surface }}
               />
             )}
           </View>

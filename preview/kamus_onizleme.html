@@ -382,9 +382,10 @@
       justify-content: space-between;
       padding: 4px 10px;
       background-color: var(--surface);
+      border-bottom: 1px solid transparent;
     }
     .global-kbd-bar-divided {
-      border-bottom: 1px solid var(--border);
+      border-bottom-color: var(--border);
     }
     .global-kbd-seg {
       display: inline-flex;
@@ -443,6 +444,35 @@
       -webkit-touch-callout: none;
       box-sizing: border-box;
       width: 100%;
+    }
+    .ar-kbd-panel-matched {
+      display: flex;
+      flex-direction: column;
+    }
+    .ar-kbd-panel-matched.hidden {
+      display: none !important;
+    }
+    .ar-kbd-panel-matched .ar-kbd-strip {
+      flex: 38 1 0%;
+      min-height: 36px;
+    }
+    .ar-kbd-panel-matched .ar-kbd-row {
+      flex: 48 1 0%;
+      min-height: 44px;
+    }
+    .ar-kbd-panel-matched .ar-kbd-bottom {
+      flex: 36 1 0%;
+      min-height: 34px;
+    }
+    .ar-kbd-panel-matched .ar-kbd-chip,
+    .ar-kbd-panel-matched .ar-kbd-key,
+    .ar-kbd-panel-matched .ar-kbd-action {
+      height: 100%;
+    }
+    .ar-kbd-hold-spacer {
+      width: 100%;
+      background-color: var(--surface);
+      pointer-events: none;
     }
     .ar-kbd-strip {
       display: flex;
@@ -708,6 +738,7 @@
           </button>
         </div>
         <div id="arabicKeyboardPanel" class="ar-kbd-panel hidden" role="group" aria-label="Arapça klavye"></div>
+        <div id="arabicKeyboardHoldSpacer" class="ar-kbd-hold-spacer hidden" aria-hidden="true"></div>
       </div>
     </div>
 
@@ -4673,6 +4704,51 @@
       applyValueToActiveInput(beforeNext + val.slice(end), beforeNext.length);
     }
 
+    const arabicKeyboardHoldSpacer = document.getElementById('arabicKeyboardHoldSpacer');
+    const KB_HEIGHT_STORAGE_KEY = 'kamus_os_keyboard_height_v1';
+    const STANDARD_AR_KBD_HEIGHT = 240;
+
+    let savedOsKb = null;
+    try {
+      const raw = localStorage.getItem(KB_HEIGHT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          typeof parsed.height === 'number' &&
+          typeof parsed.winW === 'number' &&
+          typeof parsed.winH === 'number'
+        ) {
+          savedOsKb = parsed;
+        }
+      }
+    } catch {}
+
+    let osKbAnomalyActive = false;
+    let transitionHoldHeight = 0;
+    let transitionHoldTimer = null;
+    let basePortraitH = window.innerHeight > window.innerWidth ? window.innerHeight : 0;
+
+    function clearTransitionHold() {
+      if (transitionHoldTimer) {
+        clearTimeout(transitionHoldTimer);
+        transitionHoldTimer = null;
+      }
+      transitionHoldHeight = 0;
+    }
+
+    function getValidKbHeightBounds(refH) {
+      return {
+        min: Math.max(185, Math.round(refH * 0.22)),
+        max: Math.min(440, Math.round(refH * 0.56))
+      };
+    }
+
+    function isUsablePortraitViewport(winW, refH) {
+      // Yatay mod veya bölünmüş ekran (split-screen) kontrolü
+      return refH > winW && refH >= 520;
+    }
+
     function getOsKeyboardInset() {
       const vv = window.visualViewport;
       if (!vv) return 0;
@@ -4680,16 +4756,96 @@
       return diff > 40 ? Math.round(diff) : 0;
     }
 
+    function captureOsKeyboardHeightIfOpen() {
+      const vv = window.visualViewport;
+      const winW = window.innerWidth;
+      const curH = window.innerHeight;
+      const inset = getOsKeyboardInset();
+      const shrunk = basePortraitH > 0 && winW < basePortraitH ? Math.round(basePortraitH - curH) : 0;
+      const measuredH = Math.max(inset, shrunk);
+
+      if (measuredH <= 40) return;
+
+      const refH = Math.max(curH, basePortraitH || 0);
+      // Yatay mod, bölünmüş ekran veya dar/yakınlaştırılmış viewport kontrolü
+      if (!isUsablePortraitViewport(winW, refH)) {
+        osKbAnomalyActive = true;
+        return;
+      }
+      if (vv && Math.abs(vv.width - winW) > 2) {
+        osKbAnomalyActive = true;
+        return;
+      }
+
+      const bounds = getValidKbHeightBounds(refH);
+      // Yüzen (floating), bölünmüş (split) veya anormal kısa/uzun klavye kontrolü
+      if (measuredH < bounds.min || measuredH > bounds.max) {
+        osKbAnomalyActive = true;
+        return;
+      }
+
+      osKbAnomalyActive = false;
+      const next = { height: measuredH, winW: Math.round(winW), winH: Math.round(refH) };
+      if (
+        !savedOsKb ||
+        savedOsKb.height !== next.height ||
+        savedOsKb.winW !== next.winW ||
+        savedOsKb.winH !== next.winH
+      ) {
+        savedOsKb = next;
+        try { localStorage.setItem(KB_HEIGHT_STORAGE_KEY, JSON.stringify(next)); } catch {}
+      }
+    }
+
+    function getEffectiveArabicKeyboardHeight() {
+      const winW = window.innerWidth;
+      const refH = Math.max(window.innerHeight, basePortraitH || 0);
+      if (osKbAnomalyActive) return null;
+      if (!savedOsKb) return null;
+      if (!isUsablePortraitViewport(winW, refH)) return null;
+      if (Math.abs(savedOsKb.winW - winW) > 16) return null;
+      if (Math.abs(savedOsKb.winH - refH) > 80) return null;
+      const bounds = getValidKbHeightBounds(refH);
+      if (savedOsKb.height < bounds.min || savedOsKb.height > bounds.max) return null;
+      return savedOsKb.height;
+    }
+
+    function applyMatchedHeightToPanel(targetH) {
+      if (typeof targetH === 'number' && targetH > 0) {
+        const extra = Math.max(0, targetH - STANDARD_AR_KBD_HEIGHT);
+        const padBottom = 10 + Math.min(18, Math.round(extra * 0.22));
+        arabicKeyboardPanel.classList.add('ar-kbd-panel-matched');
+        arabicKeyboardPanel.style.height = `${targetH}px`;
+        arabicKeyboardPanel.style.paddingBottom = `${padBottom}px`;
+      } else {
+        arabicKeyboardPanel.classList.remove('ar-kbd-panel-matched');
+        arabicKeyboardPanel.style.height = '';
+        arabicKeyboardPanel.style.paddingBottom = '';
+      }
+    }
+
     function syncArabicKeyboardUI() {
       const enabled = state.settings.useBuiltInArabicKeyboard !== false;
       const showDock = enabled && keyboardBarOpen && activeInputEl && document.body.contains(activeInputEl);
       arabicKeyboardOpen = Boolean(showDock && keyboardMode === 'ar');
 
+      // Klavye kapalıyken normal dikey ekran yüksekliğini güncelle (resize modları için)
+      const liveOsInset = getOsKeyboardInset();
+      if (!keyboardBarOpen && liveOsInset === 0 && window.innerHeight > window.innerWidth) {
+        basePortraitH = window.innerHeight;
+      }
+
       if (!showDock) {
+        clearTransitionHold();
         globalKeyboardDock.classList.add('hidden');
         globalKeyboardDock.classList.remove('global-kbd-dock-attached');
         globalKeyboardDock.style.bottom = '';
         arabicKeyboardPanel.classList.add('hidden');
+        applyMatchedHeightToPanel(null);
+        if (arabicKeyboardHoldSpacer) {
+          arabicKeyboardHoldSpacer.classList.add('hidden');
+          arabicKeyboardHoldSpacer.style.height = '';
+        }
         globalKeyboardBar.classList.remove('global-kbd-bar-divided');
         if (activeInputEl) activeInputEl.removeAttribute('inputmode');
         if (bottomDockEl) bottomDockEl.style.bottom = '';
@@ -4708,6 +4864,19 @@
         return;
       }
 
+      // TR modunda açık olan sistem klavyesinin yüksekliğini sessizce ölç ve doğrula
+      if (!arabicKeyboardOpen && liveOsInset > 0) {
+        captureOsKeyboardHeightIfOpen();
+        if (transitionHoldHeight > 0) {
+          clearTransitionHold();
+        }
+      } else if (!arabicKeyboardOpen && basePortraitH > 0 && basePortraitH - window.innerHeight > 40) {
+        captureOsKeyboardHeightIfOpen();
+        if (transitionHoldHeight > 0) {
+          clearTransitionHold();
+        }
+      }
+
       const fontCls = typeof getArabicFontClass === 'function' ? getArabicFontClass() : 'ar-font-naskh';
       if (arabicKeyboardOpen && (!arabicKeyboardPanel.firstChild || lastRenderedKbdFont !== fontCls)) {
         renderArabicKeyboard();
@@ -4719,11 +4888,20 @@
         activeInputEl.removeAttribute('inputmode');
       }
 
+      const matchedH = getEffectiveArabicKeyboardHeight();
+      applyMatchedHeightToPanel(arabicKeyboardOpen ? matchedH : null);
+
       // Sistem klavyesinin üst kenarına sıfır yapıştır (visualViewport ile canlı takip)
-      const osKbOffset = arabicKeyboardOpen ? 0 : getOsKeyboardInset();
+      const osKbOffset = arabicKeyboardOpen ? 0 : liveOsInset;
+      const showHoldSpacer = !arabicKeyboardOpen && osKbOffset === 0 && transitionHoldHeight > 0;
+      if (arabicKeyboardHoldSpacer) {
+        arabicKeyboardHoldSpacer.classList.toggle('hidden', !showHoldSpacer);
+        arabicKeyboardHoldSpacer.style.height = showHoldSpacer ? `${transitionHoldHeight}px` : '';
+      }
+
       globalKeyboardDock.classList.remove('hidden');
       globalKeyboardDock.style.bottom = osKbOffset > 0 ? `${osKbOffset}px` : '0px';
-      globalKeyboardDock.classList.toggle('global-kbd-dock-attached', !arabicKeyboardOpen && osKbOffset > 0);
+      globalKeyboardDock.classList.toggle('global-kbd-dock-attached', !arabicKeyboardOpen && (osKbOffset > 0 || showHoldSpacer));
       globalKeyboardBar.classList.toggle('global-kbd-bar-divided', arabicKeyboardOpen);
       arabicKeyboardPanel.classList.toggle('hidden', !arabicKeyboardOpen);
 
@@ -4733,7 +4911,7 @@
       kbdModeArBtn.setAttribute('aria-selected', keyboardMode === 'ar' ? 'true' : 'false');
 
       // Aktif alt çubukları (arama kapsülü, Sözlüğe Ekle, Yorum çubuğu) şeridin üstüne sıfır kaldır
-      const dockH = globalKeyboardDock.offsetHeight || (arabicKeyboardOpen ? 260 : 38);
+      const dockH = globalKeyboardDock.offsetHeight || (arabicKeyboardOpen ? (matchedH || STANDARD_AR_KBD_HEIGHT) + 41 : 41);
       const totalBottom = osKbOffset + dockH;
       if (bottomDockEl && !bottomDockEl.classList.contains('hidden')) {
         bottomDockEl.style.bottom = `${totalBottom}px`;
@@ -4773,16 +4951,25 @@
 
     if (window.visualViewport) {
       const onViewportChange = () => {
+        if (!keyboardBarOpen && getOsKeyboardInset() === 0 && window.innerHeight > window.innerWidth) {
+          basePortraitH = window.innerHeight;
+        }
         if (keyboardBarOpen) syncArabicKeyboardUI();
       };
       window.visualViewport.addEventListener('resize', onViewportChange);
       window.visualViewport.addEventListener('scroll', onViewportChange);
     }
     window.addEventListener('resize', () => {
+      if (!isUsablePortraitViewport(window.innerWidth, window.innerHeight) && !keyboardBarOpen) {
+        clearTransitionHold();
+      } else if (!keyboardBarOpen && getOsKeyboardInset() === 0 && window.innerHeight > window.innerWidth) {
+        basePortraitH = window.innerHeight;
+      }
       if (keyboardBarOpen) syncArabicKeyboardUI();
     });
 
     function closeArabicKeyboard() {
+      clearTransitionHold();
       if (activeInputEl) {
         activeInputEl.removeAttribute('inputmode');
       }
@@ -4796,11 +4983,34 @@
     function setGlobalKeyboardMode(nextMode) {
       if (!activeInputEl || state.settings.useBuiltInArabicKeyboard === false) return;
       closeAttachMenu();
-      keyboardMode = nextMode === 'ar' ? 'ar' : 'tr';
-      keyboardBarOpen = true;
-      if (keyboardMode === 'ar') {
+      const prevMode = keyboardMode;
+      const target = nextMode === 'ar' ? 'ar' : 'tr';
+
+      if (target === 'ar') {
+        // Sistem klavyesini kapatmadan önce güncel yüksekliği yakala (ilk geçişte bile eşleşsin)
+        if (prevMode === 'tr') {
+          captureOsKeyboardHeightIfOpen();
+        }
+        clearTransitionHold();
+        keyboardMode = 'ar';
+        keyboardBarOpen = true;
         renderArabicKeyboard();
+      } else {
+        // ع -> TR geçişinde sistem klavyesi gelene kadar mevcut yüksekliği tut (sıfır zıplama)
+        if (prevMode === 'ar') {
+          const currentPanelH = arabicKeyboardPanel.offsetHeight || getEffectiveArabicKeyboardHeight() || STANDARD_AR_KBD_HEIGHT;
+          transitionHoldHeight = currentPanelH;
+          if (transitionHoldTimer) clearTimeout(transitionHoldTimer);
+          transitionHoldTimer = setTimeout(() => {
+            transitionHoldTimer = null;
+            transitionHoldHeight = 0;
+            if (keyboardBarOpen) syncArabicKeyboardUI();
+          }, 420);
+        }
+        keyboardMode = 'tr';
+        keyboardBarOpen = true;
       }
+
       syncArabicKeyboardUI();
       try {
         activeInputEl.focus({ preventScroll: true });
@@ -4822,6 +5032,7 @@
       activeInputEl = el;
       keyboardBarOpen = true;
       if (!isSameField) {
+        clearTransitionHold();
         keyboardMode = getDefaultKeyboardModeFor(el);
       }
       if (keyboardMode === 'ar') {
