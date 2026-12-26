@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SmartTextInput } from '../components/SmartTextInput';
+import { useGlobalArabicKeyboard } from '../context/ArabicKeyboardContext';
 import {
   AppSettings,
   DialectFilter,
@@ -238,6 +239,8 @@ export function SearchScreen({
   const [dialect, setDialect] = useState<DialectFilter>('Tümü');
   const [sortBy, setSortBy] = useState<SortOption>('top');
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const { activeId: activeKbdInputId, dismiss: dismissGlobalKeyboard } =
+    useGlobalArabicKeyboard();
 
   useEffect(() => {
     if (!query) {
@@ -438,6 +441,10 @@ export function SearchScreen({
         style={{ flex: 1, backgroundColor: palette.bg }}
         contentContainerStyle={[styles.listContent, { flexGrow: 1 }]}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        onScrollBeginDrag={() => {
+          if (activeKbdInputId) dismissGlobalKeyboard();
+        }}
         initialNumToRender={20}
         maxToRenderPerBatch={20}
         windowSize={7}

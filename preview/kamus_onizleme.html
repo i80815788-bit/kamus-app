@@ -4797,6 +4797,55 @@
       closeArabicKeyboard();
     });
 
+    // Arama sonuçlarını kaydırırken uygulama klavyesini otomatik gizle
+    let searchDragStartY = null;
+    const dismissKeyboardOnSearchScroll = () => {
+      if (!keyboardBarOpen) return;
+      if (state.selectedWordId || state.tab !== 'search') return;
+      if (Date.now() - lastFocusInAt < 150) return;
+      const prev = activeInputEl;
+      closeArabicKeyboard();
+      if (prev) {
+        try { prev.blur(); } catch {}
+      }
+    };
+
+    const mainContentScrollEl = document.getElementById('mainContent');
+    if (mainContentScrollEl) {
+      mainContentScrollEl.addEventListener('touchstart', (e) => {
+        if (!keyboardBarOpen || state.selectedWordId || state.tab !== 'search') {
+          searchDragStartY = null;
+          return;
+        }
+        const t = e.touches && e.touches[0];
+        searchDragStartY = t ? t.clientY : null;
+      }, { passive: true });
+
+      mainContentScrollEl.addEventListener('touchmove', (e) => {
+        if (searchDragStartY === null || !keyboardBarOpen) return;
+        const t = e.touches && e.touches[0];
+        if (!t) return;
+        if (Math.abs(t.clientY - searchDragStartY) >= 12) {
+          searchDragStartY = null;
+          dismissKeyboardOnSearchScroll();
+        }
+      }, { passive: true });
+
+      mainContentScrollEl.addEventListener('touchend', () => {
+        searchDragStartY = null;
+      }, { passive: true });
+
+      mainContentScrollEl.addEventListener('touchcancel', () => {
+        searchDragStartY = null;
+      }, { passive: true });
+
+      mainContentScrollEl.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaY) > 4) {
+          dismissKeyboardOnSearchScroll();
+        }
+      }, { passive: true });
+    }
+
     globalKeyboardDock.addEventListener('mousedown', (e) => {
       // Aktif yazı kutusundaki imleç konumunu koru
       if (e.target.closest('button')) e.preventDefault();
