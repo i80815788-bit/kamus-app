@@ -279,7 +279,7 @@ export function SettingsScreen({
       >
         <View style={{ flex: 1 }}>
           <Text style={[styles.rowTitle, { color: palette.text }]}>
-            Lehçe Paketleri
+            Sözlük Paketleri
           </Text>
           <Text style={{ fontSize: 12, color: palette.textMuted }} numberOfLines={1}>
             Aktif: {activePacksLabel}

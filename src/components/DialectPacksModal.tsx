@@ -53,7 +53,7 @@ export function DialectPacksModal({
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: palette.text }]}>
-                Lehçe Paketleri
+                Sözlük Paketleri
               </Text>
               <Text style={{ fontSize: 12, color: palette.textMuted, marginTop: 2 }}>
                 Yalnızca ihtiyacınız olan lehçeleri indirip üst çubuğa ekleyin.
