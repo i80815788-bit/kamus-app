@@ -127,8 +127,9 @@ export function ArabicKeyboard({
               style={[
                 styles.secondaryHint,
                 {
-                  color: palette.textMuted,
+                  color: palette.textSecondary,
                   fontFamily: arFont.fontFamily,
+                  fontWeight: '700',
                 },
               ]}
             >
@@ -151,6 +152,132 @@ export function ArabicKeyboard({
     );
   };
 
+  const renderHarekeGlyph = (ch: string) => {
+    const isLower = ch === 'ِ' || ch === 'ٍ';
+    const bar = (
+      <View
+        style={{
+          width: 18,
+          height: 2,
+          borderRadius: 1,
+          backgroundColor: palette.text,
+        }}
+      />
+    );
+    let mark: React.ReactNode;
+    if (ch === 'َ' || ch === 'ِ') {
+      mark = (
+        <View
+          style={{
+            width: 11,
+            height: 2.5,
+            borderRadius: 1.5,
+            backgroundColor: palette.text,
+            transform: [{ rotate: '-28deg' }],
+          }}
+        />
+      );
+    } else if (ch === 'ً' || ch === 'ٍ') {
+      mark = (
+        <View style={{ gap: 2.5, alignItems: 'center' }}>
+          {[0, 1].map((i) => (
+            <View
+              key={i}
+              style={{
+                width: 11,
+                height: 2.2,
+                borderRadius: 1.5,
+                backgroundColor: palette.text,
+                transform: [{ rotate: '-28deg' }],
+              }}
+            />
+          ))}
+        </View>
+      );
+    } else if (ch === 'ْ') {
+      mark = (
+        <View
+          style={{
+            width: 9,
+            height: 9,
+            borderRadius: 5,
+            borderWidth: 2.2,
+            borderColor: palette.text,
+          }}
+        />
+      );
+    } else if (ch === 'ّ') {
+      mark = (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+          <View
+            style={{
+              width: 6.5,
+              height: 7.5,
+              borderLeftWidth: 2.2,
+              borderRightWidth: 2.2,
+              borderBottomWidth: 2.2,
+              borderColor: palette.text,
+              borderBottomLeftRadius: 4,
+              borderBottomRightRadius: 4,
+            }}
+          />
+          <View
+            style={{
+              width: 6.5,
+              height: 7.5,
+              marginLeft: -2.2,
+              borderLeftWidth: 2.2,
+              borderRightWidth: 2.2,
+              borderBottomWidth: 2.2,
+              borderColor: palette.text,
+              borderBottomLeftRadius: 4,
+              borderBottomRightRadius: 4,
+            }}
+          />
+        </View>
+      );
+    } else {
+      // Damme / Dammeteyn
+      mark = (
+        <Text
+          style={{
+            fontSize: ch === 'ٌ' ? 24 : 26,
+            fontWeight: '700',
+            lineHeight: 22,
+            color: palette.text,
+            includeFontPadding: false,
+            marginBottom: -12,
+            marginTop: -6,
+          }}
+        >
+          {ch}
+        </Text>
+      );
+    }
+
+    return (
+      <View
+        style={{
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: isLower ? 4 : 3,
+        }}
+      >
+        {isLower ? (
+          <>
+            {bar}
+            {mark}
+          </>
+        ) : (
+          <>
+            {mark}
+            {bar}
+          </>
+        )}
+      </View>
+    );
+  };
+
   return (
     <View
       style={[
@@ -161,7 +288,7 @@ export function ArabicKeyboard({
         },
       ]}
     >
-      {/* Sabit Hareke Satırı (kaydırmasız, tam genişlik) */}
+      {/* Sabit Hareke Satırı (düz çizgi üstünde/altında belirgin harekeler) */}
       <View style={styles.topStrip}>
         {TOP_STRIP_HAREKE.map((ch, idx) => (
           <TouchableOpacity
@@ -174,16 +301,7 @@ export function ArabicKeyboard({
               { backgroundColor: palette.card, borderColor: palette.border },
             ]}
           >
-            <Text
-              style={{
-                fontSize: 18,
-                fontFamily: arFont.fontFamily,
-                color: palette.text,
-                includeFontPadding: false,
-              }}
-            >
-              {'◌' + ch}
-            </Text>
+            {renderHarekeGlyph(ch)}
           </TouchableOpacity>
         ))}
       </View>
@@ -289,7 +407,7 @@ const styles = StyleSheet.create({
   },
   chipKey: {
     flex: 1,
-    height: 34,
+    height: 38,
     borderRadius: 6,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
@@ -305,25 +423,26 @@ const styles = StyleSheet.create({
   },
   key: {
     flex: 1,
-    height: 44,
+    height: 48,
     borderRadius: 6,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
   keyHasAlt: {
-    paddingTop: 9,
+    paddingTop: 13,
   },
   secondaryHint: {
     position: 'absolute',
-    top: 1,
+    top: 2,
     right: 3,
-    fontSize: 9.5,
-    lineHeight: 11,
+    fontSize: 12.5,
+    lineHeight: 13,
+    fontWeight: '700',
   },
   altPopup: {
     position: 'absolute',
-    bottom: 48,
+    bottom: 52,
     alignSelf: 'center',
     minWidth: 42,
     height: 46,
