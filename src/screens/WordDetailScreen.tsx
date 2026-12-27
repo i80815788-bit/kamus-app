@@ -212,20 +212,11 @@ export function WordDetailScreen({
       style={{ flex: 1, backgroundColor: palette.bg }}
       contentContainerStyle={styles.content}
     >
-      {/* Tek Birleşik Kelime & Fiil Kalıpları Kartı */}
-      <View
-        style={{
-          backgroundColor: palette.card,
-          borderColor: palette.border,
-          borderWidth: 1,
-          borderRadius: 20,
-          overflow: 'hidden',
-        }}
-      >
+      {/* Kutusuz Açık Kelime & Fiil Kalıpları Bölümü */}
+      <View>
         <View
           style={{
-            paddingHorizontal: 14,
-            paddingVertical: 11,
+            paddingBottom: 12,
             borderBottomWidth: StyleSheet.hairlineWidth,
             borderBottomColor: palette.border,
             flexDirection: 'row',
@@ -234,95 +225,97 @@ export function WordDetailScreen({
             gap: 8,
           }}
         >
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1 }}>
-            <View style={[styles.badge, { backgroundColor: palette.badgeBg }]}>
-              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.badgeText }}>
-                {entry.dialect}
-              </Text>
-            </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flex: 1 }}
+            contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+          >
+            <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.dialect}</Text>
             {(() => {
               const formattedRoot = formatRootDisplay(entry.root);
               if (!formattedRoot) return null;
-              return rootVerbEntry && onOpenEntry ? (
-                <TouchableOpacity
-                  onPress={() => onOpenEntry(rootVerbEntry.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${formattedRoot} kök fiiline git`}
-                  style={[
-                    styles.outlineBadge,
-                    {
-                      borderColor: palette.text,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                    },
-                  ]}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
-                    {formattedRoot}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: palette.textSecondary }}>›</Text>
-                </TouchableOpacity>
-              ) : (
-                <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
-                  <Text style={{ fontSize: 12, color: palette.textSecondary }}>
-                    {formattedRoot}
-                  </Text>
-                </View>
+              return (
+                <>
+                  <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
+                  {rootVerbEntry && onOpenEntry ? (
+                    <TouchableOpacity
+                      onPress={() => onOpenEntry(rootVerbEntry.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${formattedRoot} kök fiiline git`}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: '600',
+                          color: palette.text,
+                          textDecorationLine: 'underline',
+                        }}
+                      >
+                        {formattedRoot}
+                      </Text>
+                      <Text style={{ fontSize: 12, color: palette.textMuted }}>›</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={{ fontSize: 12.5, color: palette.textSecondary }}>
+                      {formattedRoot}
+                    </Text>
+                  )}
+                </>
               );
             })()}
-            <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
-              <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
-            </View>
+            <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
+            <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
             {!!babInfo && (
-              <View style={[styles.outlineBadge, { borderColor: palette.border }]}>
+              <>
+                <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
                 <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
                   {babInfo.bab}
                 </Text>
-              </View>
+              </>
             )}
             {hasVerified && (
-              <View style={{ justifyContent: 'center', paddingHorizontal: 2 }}>
-                <VerifiedSealIcon color={palette.text} size={17} />
+              <View style={{ justifyContent: 'center', paddingLeft: 2 }}>
+                <VerifiedSealIcon color={palette.text} size={15} />
               </View>
             )}
-          </View>
+          </ScrollView>
 
           {verbRows.length > 0 && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <TouchableOpacity
-                onPress={() => {
-                  if (!editingVerbForms) {
-                    setVfMazi(entry.arabic);
-                    setVfMuzari(entry.verbForms?.muzari ?? '');
-                    setVfMasdar(entry.verbForms?.masdar ?? '');
-                    setVfEmir(entry.verbForms?.emir ?? '');
-                    setVfMaziTr(entry.verbForms?.maziTr || trVerb?.mazi || '');
-                    setVfMuzariTr(entry.verbForms?.muzariTr || trVerb?.muzari || '');
-                    setVfMasdarTr(entry.verbForms?.masdarTr || trVerb?.masdar || '');
-                    setVfEmirTr(entry.verbForms?.emirTr || trVerb?.emir || '');
-                  }
-                  setEditingVerbForms((v) => !v);
+            <TouchableOpacity
+              onPress={() => {
+                if (!editingVerbForms) {
+                  setVfMazi(entry.arabic);
+                  setVfMuzari(entry.verbForms?.muzari ?? '');
+                  setVfMasdar(entry.verbForms?.masdar ?? '');
+                  setVfEmir(entry.verbForms?.emir ?? '');
+                  setVfMaziTr(entry.verbForms?.maziTr || trVerb?.mazi || '');
+                  setVfMuzariTr(entry.verbForms?.muzariTr || trVerb?.muzari || '');
+                  setVfMasdarTr(entry.verbForms?.masdarTr || trVerb?.masdar || '');
+                  setVfEmirTr(entry.verbForms?.emirTr || trVerb?.emir || '');
+                }
+                setEditingVerbForms((v) => !v);
+              }}
+              accessibilityLabel="Fiil kalıplarını ve anlamlarını düzenle"
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 999,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: editingVerbForms ? palette.invertedBg : 'transparent',
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 14,
+                  color: editingVerbForms ? palette.invertedText : palette.textMuted,
                 }}
-                accessibilityLabel="Fiil kalıplarını ve anlamlarını düzenle"
-                style={[
-                  styles.iconCircleBtn,
-                  {
-                    backgroundColor: editingVerbForms ? palette.invertedBg : 'transparent',
-                    borderColor: editingVerbForms ? palette.invertedBg : palette.border,
-                  },
-                ]}
               >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    color: editingVerbForms ? palette.invertedText : palette.text,
-                  }}
-                >
-                  ✎
-                </Text>
-              </TouchableOpacity>
-            </View>
+                ✎
+              </Text>
+            </TouchableOpacity>
           )}
         </View>
 
@@ -430,8 +423,9 @@ export function WordDetailScreen({
                       flexDirection: 'row',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      paddingHorizontal: 14,
-                      paddingVertical: 10,
+                      paddingHorizontal: 6,
+                      marginHorizontal: -6,
+                      paddingVertical: 11,
                       borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                       borderTopColor: palette.border,
                       backgroundColor: isSelected ? palette.badgeBg : 'transparent',
@@ -440,7 +434,7 @@ export function WordDetailScreen({
                     }}
                   >
                     <View style={{ gap: 1 }}>
-                      <Text style={{ fontSize: 14, fontWeight: '600', color: palette.text }}>
+                      <Text style={{ fontSize: 15, fontWeight: '500', color: palette.text }}>
                         {row.tr || row.label}
                       </Text>
                       <Text style={{ fontSize: 11, color: palette.textMuted }}>
@@ -466,7 +460,6 @@ export function WordDetailScreen({
                   style={{
                     fontSize: 12,
                     color: palette.textMuted,
-                    paddingHorizontal: 14,
                     paddingBottom: 10,
                   }}
                 >
@@ -486,8 +479,9 @@ export function WordDetailScreen({
               })
             }
             style={{
-              paddingHorizontal: 16,
-              paddingVertical: 16,
+              paddingHorizontal: 6,
+              marginHorizontal: -6,
+              paddingVertical: 22,
               alignItems: 'center',
               gap: 4,
               backgroundColor:
@@ -522,17 +516,17 @@ export function WordDetailScreen({
 
         <View
           style={{
-            paddingHorizontal: 14,
-            paddingVertical: 8,
+            paddingVertical: 10,
             borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: palette.border,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderColor: palette.border,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
             gap: 8,
           }}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <Text style={{ fontSize: 12, color: palette.textMuted }}>
               {entry.meanings.length} anlam
             </Text>
@@ -550,9 +544,7 @@ export function WordDetailScreen({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 5,
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 999,
+                paddingVertical: 2,
               }}
             >
               <CommentBubbleIcon color={palette.textMuted} size={15} />
@@ -561,18 +553,15 @@ export function WordDetailScreen({
               </Text>
             </TouchableOpacity>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <TouchableOpacity
               onPress={() =>
                 Alert.alert('Kopyalandı', formatArabicDisplay(entry.arabic, settings.showHareke))
               }
               accessibilityLabel="Kelimeyi kopyala"
-              style={[
-                styles.iconCircleBtn,
-                { width: 30, height: 30, borderColor: palette.border },
-              ]}
+              style={{ padding: 4 }}
             >
-              <Text style={{ fontSize: 13, color: palette.text }}>⧉</Text>
+              <Text style={{ fontSize: 14, color: palette.textMuted }}>⧉</Text>
             </TouchableOpacity>
             <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
               {totalVotesCount} oy
@@ -581,14 +570,14 @@ export function WordDetailScreen({
         </View>
       </View>
 
-      {/* Topluluk Anlamları */}
+      {/* Topluluk Anlamları (kutusuz) */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Anlamlar ({entry.meanings.length})
           </Text>
           <TouchableOpacity onPress={() => setShowMeaningForm((v) => !v)}>
-            <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+            <Text style={{ fontSize: 12, fontWeight: '500', color: palette.textSecondary, textDecorationLine: 'underline' }}>
               {showMeaningForm ? 'Vazgeç' : '+ Anlam Öner'}
             </Text>
           </TouchableOpacity>
@@ -596,10 +585,12 @@ export function WordDetailScreen({
 
         {showMeaningForm && (
           <View
-            style={[
-              styles.formBox,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}
+            style={{
+              paddingVertical: 12,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: palette.border,
+              gap: 8,
+            }}
           >
             <SmartTextInput
               keyboardMode="tr"
@@ -640,7 +631,8 @@ export function WordDetailScreen({
           </View>
         )}
 
-        {sortedMeanings.map((m) => {
+        <View>
+        {sortedMeanings.map((m, mIdx) => {
           const isEditing = editingMeaningId === m.id;
           const cleanNote = m.note && !isSourceMetaNote(m.note) ? m.note : '';
           const showAuthor = m.author && !isSourceAuthor(m.author);
@@ -657,13 +649,17 @@ export function WordDetailScreen({
                   text: m.text,
                 })
               }
-              style={[
-                styles.meaningCard,
-                {
-                  backgroundColor: isSelected ? palette.badgeBg : palette.card,
-                  borderColor: isSelected ? palette.text : palette.border,
-                },
-              ]}
+              style={{
+                paddingVertical: 12,
+                paddingHorizontal: 6,
+                marginHorizontal: -6,
+                gap: 4,
+                borderTopWidth: mIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+                borderTopColor: palette.border,
+                backgroundColor: isSelected ? palette.badgeBg : 'transparent',
+                borderLeftWidth: isSelected ? 2.5 : 0,
+                borderLeftColor: palette.text,
+              }}
             >
               {isEditing ? (
                 <>
@@ -736,9 +732,9 @@ export function WordDetailScreen({
                           setEditMeaningNote(cleanNote);
                         }}
                         accessibilityLabel="Anlamı düzenle"
-                        style={[styles.verifyPill, { borderColor: palette.border, paddingHorizontal: 8 }]}
+                        style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
                       >
-                        <Text style={{ fontSize: 11, color: palette.text }}>✎</Text>
+                        <Text style={{ fontSize: 13, color: palette.textMuted }}>✎</Text>
                       </TouchableOpacity>
                       {m.verified ? (
                         <TouchableOpacity
@@ -795,11 +791,21 @@ export function WordDetailScreen({
             </TouchableOpacity>
           );
         })}
+        </View>
       </View>
 
-      {/* Harf-i Cer ile Kullanım (yalnızca fiillerde) */}
+      {/* Harf-i Cer ile Kullanım (yalnızca fiillerde, kutusuz) */}
       {entry.pos === 'Fiil' && (
-        <View style={styles.section}>
+        <View
+          style={[
+            styles.section,
+            {
+              paddingTop: 22,
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderTopColor: palette.border,
+            },
+          ]}
+        >
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>
               {(entry.prepositions?.length ?? 0) > 0
@@ -807,7 +813,7 @@ export function WordDetailScreen({
                 : 'Harf-i Cer'}
             </Text>
             <TouchableOpacity onPress={() => setShowPrepForm((v) => !v)}>
-              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+              <Text style={{ fontSize: 12, fontWeight: '500', color: palette.textSecondary, textDecorationLine: 'underline' }}>
                 {showPrepForm ? 'Vazgeç' : '+ Ekle'}
               </Text>
             </TouchableOpacity>
@@ -815,10 +821,12 @@ export function WordDetailScreen({
 
           {showPrepForm && (
             <View
-              style={[
-                styles.formBox,
-                { backgroundColor: palette.surface, borderColor: palette.border },
-              ]}
+              style={{
+                paddingVertical: 12,
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: palette.border,
+                gap: 8,
+              }}
             >
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <SmartTextInput
@@ -862,13 +870,7 @@ export function WordDetailScreen({
           )}
 
           {(entry.prepositions?.length ?? 0) > 0 && (
-            <View
-              style={{
-                borderTopWidth: StyleSheet.hairlineWidth,
-                borderBottomWidth: StyleSheet.hairlineWidth,
-                borderColor: palette.border,
-              }}
-            >
+            <View>
               {entry.prepositions!.map((p, idx) => {
                 const isEditing = editingPrepId === p.id;
                 return (
@@ -986,9 +988,9 @@ export function WordDetailScreen({
                                 setEditingPrepId(p.id);
                               }}
                               accessibilityLabel="Harf-i cer kullanımını düzenle"
-                              style={[styles.iconCircleBtn, { borderColor: palette.border }]}
+                              style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
                             >
-                              <Text style={{ fontSize: 12, color: palette.textSecondary }}>✎</Text>
+                              <Text style={{ fontSize: 13, color: palette.textMuted }}>✎</Text>
                             </TouchableOpacity>
                           </View>
                         </TouchableOpacity>
@@ -1002,14 +1004,23 @@ export function WordDetailScreen({
         </View>
       )}
 
-      {/* Örnek Cümleler */}
-      <View style={styles.section}>
+      {/* Örnek Cümleler (kutusuz) */}
+      <View
+        style={[
+          styles.section,
+          {
+            paddingTop: 22,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: palette.border,
+          },
+        ]}
+      >
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Örnek Cümleler ({entry.examples.length})
           </Text>
           <TouchableOpacity onPress={() => setShowExampleForm((v) => !v)}>
-            <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+            <Text style={{ fontSize: 12, fontWeight: '500', color: palette.textSecondary, textDecorationLine: 'underline' }}>
               {showExampleForm ? 'Vazgeç' : '+ Örnek Ekle'}
             </Text>
           </TouchableOpacity>
@@ -1017,10 +1028,12 @@ export function WordDetailScreen({
 
         {showExampleForm && (
           <View
-            style={[
-              styles.formBox,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}
+            style={{
+              paddingVertical: 12,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: palette.border,
+              gap: 8,
+            }}
           >
             <SmartTextInput
               keyboardMode="ar"
@@ -1090,7 +1103,8 @@ export function WordDetailScreen({
           </View>
         )}
 
-        {sortedExamples.map((ex) => {
+        <View>
+        {sortedExamples.map((ex, exIdx) => {
           const rawKey = `example:${ex.id}`;
           const isSelected = activeTarget?.key === `${entry.id}|${rawKey}`;
           return (
@@ -1105,33 +1119,29 @@ export function WordDetailScreen({
                   tr: ex.turkish,
                 })
               }
-              style={[
-                styles.exampleCard,
-                {
-                  backgroundColor: isSelected ? palette.badgeBg : palette.surface,
-                  borderColor: isSelected ? palette.text : palette.border,
-                },
-              ]}
+              style={{
+                paddingVertical: 14,
+                paddingHorizontal: 6,
+                marginHorizontal: -6,
+                gap: 6,
+                borderTopWidth: exIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+                borderTopColor: palette.border,
+                backgroundColor: isSelected ? palette.badgeBg : 'transparent',
+                borderLeftWidth: isSelected ? 2.5 : 0,
+                borderLeftColor: palette.text,
+              }}
             >
               <View style={styles.sectionHeader}>
-                <View style={[styles.badge, { backgroundColor: palette.badgeBg }]}>
-                  <Text style={{ fontSize: 11, color: palette.badgeText }}>{ex.context}</Text>
-                </View>
+                <Text style={{ fontSize: 12, color: palette.textMuted }}>{ex.context}</Text>
                 <TouchableOpacity
                   onPress={() => onVoteExample(entry.id, ex.id)}
-                  style={[
-                    styles.verifyPill,
-                    {
-                      backgroundColor: ex.userVote === 1 ? palette.invertedBg : 'transparent',
-                      borderColor: ex.userVote === 1 ? palette.invertedBg : palette.border,
-                    },
-                  ]}
+                  style={{ paddingVertical: 2, paddingHorizontal: 4 }}
                 >
                   <Text
                     style={{
-                      fontSize: 11,
-                      fontWeight: '600',
-                      color: ex.userVote === 1 ? palette.invertedText : palette.text,
+                      fontSize: 12,
+                      fontWeight: ex.userVote === 1 ? '700' : '500',
+                      color: ex.userVote === 1 ? palette.text : palette.textMuted,
                     }}
                   >
                     ▲ {ex.votes}
@@ -1156,6 +1166,7 @@ export function WordDetailScreen({
             </TouchableOpacity>
           );
         })}
+        </View>
       </View>
 
     </ScrollView>
