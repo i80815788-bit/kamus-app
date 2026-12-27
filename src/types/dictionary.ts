@@ -86,6 +86,7 @@ export interface WordEntry {
   translit: string;
   root: string;
   pos: WordPos;
+  subType?: string;
   dialect: Dialect;
   createdAt: string;
   bab?: string;

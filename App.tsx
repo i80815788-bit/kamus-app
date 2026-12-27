@@ -230,6 +230,16 @@ export default function App() {
     );
   };
 
+  const handleEditSubType = (wordId: string, subType?: string) => {
+    commitEntries(
+      entries.map((entry) =>
+        entry.id === wordId
+          ? { ...entry, subType: subType?.trim() || undefined }
+          : entry,
+      ),
+    );
+  };
+
   const handleAddPreposition = (wordId: string, prep: string, meaning: string) => {
     commitEntries(
       entries.map((entry) => {
@@ -649,6 +659,7 @@ export default function App() {
             onEditMeaning={handleEditMeaning}
             onDeleteMeaning={handleDeleteMeaning}
             onEditVerbForms={handleEditVerbForms}
+            onEditSubType={handleEditSubType}
             onAddPreposition={handleAddPreposition}
             onEditPreposition={handleEditPreposition}
             onDeletePreposition={handleDeletePreposition}

@@ -633,6 +633,15 @@
     #app[data-theme="dark"] .detail-action-sheet {
       box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
     }
+    .fb-section-sep {
+      height: 8px;
+      background-color: #efefef;
+      margin-left: -1rem;
+      margin-right: -1rem;
+    }
+    #app[data-theme="dark"] .fb-section-sep {
+      background-color: #1c1c1c;
+    }
   </style>
 </head>
 <body>
@@ -2093,6 +2102,7 @@
     function sameEntryDynamic(a, b) {
       return (
         a.arabic === b.arabic &&
+        (a.subType || '') === (b.subType || '') &&
         JSON.stringify(a.verbForms || null) === JSON.stringify(b.verbForms || null) &&
         JSON.stringify(a.prepositions || null) === JSON.stringify(b.prepositions || null) &&
         JSON.stringify(a.meanings) === JSON.stringify(b.meanings) &&
@@ -2118,6 +2128,7 @@
         return ensureIndexed({
           ...seed,
           arabic: ov.arabic || seed.arabic,
+          subType: ov.subType !== undefined ? ov.subType : seed.subType,
           verbForms: ov.verbForms ? { ...ov.verbForms } : (seed.verbForms ? { ...seed.verbForms } : undefined),
           prepositions: Array.isArray(ov.prepositions)
             ? ov.prepositions.map(p => ({ ...p }))
@@ -2142,6 +2153,7 @@
         } else if (!sameEntryDynamic(entry, seed)) {
           overrides[entry.id] = {
             arabic: entry.arabic,
+            subType: entry.subType,
             verbForms: entry.verbForms,
             prepositions: entry.prepositions,
             meanings: entry.meanings,
@@ -2199,7 +2211,9 @@
       expandedThreads: {},
       editingMeaningId: null,
       editingPrepId: null,
-      editingVerbForms: false
+      editingVerbForms: false,
+      editingSubType: false,
+      showAllSameRoot: false
     };
 
     function saveEntries() {
@@ -2487,6 +2501,169 @@
 
       candidates.sort((a, b) => compareTuple(rank(a), rank(b)));
       return candidates[0];
+    }
+
+    const WORD_SUBTYPES = [
+      'Sülâsî Fiil', 'Mezîd Fiil',
+      'İsm-i Fâil', 'İsm-i Mef‘ûl', 'Sıfat-ı Müşebbehe', 'İsm-i Tafdîl',
+      'İsm-i Mekân / Zamân', 'İsm-i Âlet', 'Masdar', 'Mübalağa',
+      'Nispet İsmi', 'Câmîd İsim', 'Özel İsim',
+      'Zamir', 'İsm-i İşaret', 'İsm-i Mevsul', 'Soru İsmi', 'Zarf', 'Sayı İsmi',
+      'Harf-i Cer', 'Bağlaç', 'Olumsuzluk Edatı', 'Nida', 'Edat / Harf'
+    ];
+
+    const AR_PRONOUNS = new Set([
+      'أنا', 'انت', 'أنت', 'أنتما', 'أنتم', 'أنتن', 'هو', 'هي', 'هما', 'هم', 'هن',
+      'نحن', 'إياي', 'إياك', 'إياه', 'إياها', 'إيانا', 'إياكم', 'إياهم'
+    ]);
+    const AR_DEMONSTRATIVES = new Set([
+      'هذا', 'هذه', 'هذان', 'هاتان', 'هؤلاء', 'ذلك', 'تلك', 'أولئك',
+      'هنا', 'هناك', 'هنالك', 'ذا', 'ذان', 'تان'
+    ]);
+    const AR_RELATIVES = new Set([
+      'الذي', 'التي', 'اللذان', 'اللتان', 'الذين', 'اللاتي', 'اللائي', 'اللواتي'
+    ]);
+    const AR_PREPOSITIONS = new Set([
+      'في', 'من', 'إلى', 'على', 'عن', 'مع', 'حتى', 'منذ', 'مذ', 'رب', 'ب', 'ل', 'ك', 'نحو', 'عند'
+    ]);
+    const AR_INTERROGATIVES = new Set([
+      'أين', 'متى', 'كيف', 'لماذا', 'ماذا', 'كم', 'هل', 'أيان', 'أنى', 'أيهما'
+    ]);
+    const AR_NEGATIONS = new Set(['لا', 'لم', 'لن', 'ليس', 'ما', 'كلا']);
+    const AR_CONJUNCTIONS = new Set(['و', 'أو', 'ثم', 'لكن', 'بل', 'أم', 'ف', 'إما', 'حتى']);
+    const AR_ADVERBS = new Set([
+      'بعد', 'قبل', 'فوق', 'تحت', 'أمام', 'وراء', 'خلف', 'بين', 'حول', 'دون', 'غير', 'سوى',
+      'اليوم', 'أمس', 'غدا', 'دائما', 'أبدا', 'فقط', 'أيضا', 'هنا', 'هناك', 'الآن', 'قرب'
+    ]);
+    const AR_PARTICLES = new Set(['إن', 'أن', 'كأن', 'لعل', 'ليت', 'إذا', 'لو', 'لولا', 'يا', 'أيها', 'نعم']);
+
+    function normPlainSub(raw) {
+      return stripHareke(raw || '')
+        .replace(/[\u0640\u0670\s]/g, '')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ؤ/g, 'و')
+        .replace(/ئ/g, 'ي')
+        .replace(/ى/g, 'ي');
+    }
+
+    function normKeepHamzaSub(raw) {
+      return stripHareke(raw || '').replace(/[\u0640\u0670\s]/g, '').replace(/ٱ/g, 'ا');
+    }
+
+    function hasDiacriticBeforeLastLetter(vocalized, mark) {
+      const cleaned = vocalized.replace(/ة\u064B?|\u064C|\u064D|\u064B|\u064E|\u064F|\u0650/g, '').trim();
+      let lastIdx = -1;
+      let prevIdx = -1;
+      for (let i = cleaned.length - 1; i >= 0; i--) {
+        const ch = cleaned[i];
+        if (ch >= '\u0621' && ch <= '\u064A' && ch !== 'ة') {
+          if (lastIdx === -1) lastIdx = i;
+          else { prevIdx = i; break; }
+        }
+      }
+      if (prevIdx === -1) return false;
+      return cleaned.slice(prevIdx + 1, lastIdx).includes(mark);
+    }
+
+    function inferWordSubType(entry, babInfo) {
+      if (entry.subType && String(entry.subType).trim()) {
+        return { label: String(entry.subType).trim(), pattern: '', isCustom: true };
+      }
+
+      const keepHamza = normKeepHamzaSub(entry.arabic);
+      const plainBareRaw = normPlainSub(entry.arabic);
+      const plainBare = plainBareRaw.length > 4 && plainBareRaw.startsWith('ال') ? plainBareRaw.slice(2) : plainBareRaw;
+      const plainNoTa = plainBare.replace(/ة$/, '');
+      const rootKey = normalizeRootKey(entry.root);
+      const allMeanings = (entry.meanings || []).map(m => m.text).join(' ').toLocaleLowerCase('tr');
+
+      if (AR_PRONOUNS.has(keepHamza)) return { label: 'Zamir', pattern: '', isCustom: false };
+      if (AR_DEMONSTRATIVES.has(keepHamza)) return { label: 'İsm-i İşaret', pattern: '', isCustom: false };
+      if (AR_RELATIVES.has(keepHamza)) return { label: 'İsm-i Mevsul', pattern: '', isCustom: false };
+      if (AR_INTERROGATIVES.has(keepHamza) && entry.pos !== 'Fiil') return { label: 'Soru İsmi', pattern: '', isCustom: false };
+      if (AR_PREPOSITIONS.has(keepHamza) && entry.pos !== 'Fiil') return { label: 'Harf-i Cer', pattern: '', isCustom: false };
+      if (AR_NEGATIONS.has(keepHamza) && entry.pos === 'Harf') return { label: 'Olumsuzluk Edatı', pattern: '', isCustom: false };
+      if (AR_CONJUNCTIONS.has(keepHamza) && entry.pos === 'Harf') return { label: 'Bağlaç', pattern: '', isCustom: false };
+      if (AR_ADVERBS.has(keepHamza) && entry.pos !== 'Fiil') return { label: 'Zarf', pattern: '', isCustom: false };
+      if (AR_PARTICLES.has(keepHamza) && entry.pos === 'Harf') {
+        return { label: (keepHamza === 'يا' || keepHamza === 'أيها') ? 'Nida' : 'Edat / Harf', pattern: '', isCustom: false };
+      }
+
+      if (entry.pos === 'Fiil') {
+        if (babInfo && babInfo.bab) {
+          const isSimple = /^[1-6]\.Bab$/.test(babInfo.bab);
+          return { label: isSimple ? 'Sülâsî Fiil' : 'Mezîd Fiil', pattern: babInfo.bab, isCustom: false };
+        }
+        return { label: plainBare.length === 3 ? 'Sülâsî Fiil' : 'Mezîd Fiil', pattern: '', isCustom: false };
+      }
+
+      if (babInfo && babInfo.sourceVerb) {
+        return { label: 'Masdar', pattern: babInfo.bab, isCustom: false };
+      }
+
+      if (entry.pos === 'İsim' && rootKey.length === 3) {
+        const normRoot = normPlainSub(rootKey);
+        const nr = [...normRoot];
+        const p = [...plainNoTa];
+        const rawCore = String(entry.arabic || '').trim().replace(/^ال/, '').replace(/ة[\u064B-\u0652]*$/, '');
+        if (p.length === 4 && p[1] === 'ا' && p[0] === nr[0] && p[2] === nr[1] && p[3] === nr[2]) {
+          return { label: 'İsm-i Fâil', pattern: 'فَاعِل', isCustom: false };
+        }
+        if (p.length === 5 && p[0] === 'م' && p[3] === 'و' && p[1] === nr[0] && p[2] === nr[1] && p[4] === nr[2]) {
+          return { label: 'İsm-i Mef‘ûl', pattern: 'مَفْعُول', isCustom: false };
+        }
+        if (p.length === 4 && p[2] === 'ا' && rawCore.includes('\u0651') && p[0] === nr[0] && p[1] === nr[1] && p[3] === nr[2]) {
+          return { label: 'Mübalağa', pattern: 'فَعَّال', isCustom: false };
+        }
+        if (p.length === 5 && p[0] === 'م' && p[3] === 'ا' && rawCore.startsWith('م\u0650') && p[1] === nr[0] && p[2] === nr[1] && p[4] === nr[2]) {
+          return { label: 'İsm-i Âlet', pattern: 'مِفْعَال', isCustom: false };
+        }
+        if (rawCore.startsWith('م\u064F') && p.length >= 4) {
+          if (hasDiacriticBeforeLastLetter(rawCore, '\u0650')) return { label: 'İsm-i Fâil', pattern: 'مُفْعِل / مُفَعِّل', isCustom: false };
+          if (hasDiacriticBeforeLastLetter(rawCore, '\u064E')) return { label: 'İsm-i Mef‘ûl', pattern: 'مُفْعَل / مُفَعَّل', isCustom: false };
+        }
+        if (p.length === 4 && p[0] === 'م' && rawCore.startsWith('م\u064E') && p[1] === nr[0] && p[2] === nr[1] && p[3] === nr[2]) {
+          return { label: 'İsm-i Mekân / Zamân', pattern: 'مَفْعَل / مَفْعِل', isCustom: false };
+        }
+        if (p.length === 4 && keepHamza.startsWith('أ') && p[1] === nr[0] && p[2] === nr[1] && p[3] === nr[2] && /\b(daha|en\s)\b|^(daha|en)\s/.test(allMeanings)) {
+          return { label: 'İsm-i Tafdîl', pattern: 'أَفْعَل', isCustom: false };
+        }
+        if (p.length === 4 && p[2] === 'ي' && p[0] === nr[0] && p[1] === nr[1] && p[3] === nr[2] && !rawCore.includes('ت\u064E')) {
+          return { label: 'Sıfat-ı Müşebbehe', pattern: 'فَعِيل', isCustom: false };
+        }
+        if (p.length === 5 && p[3] === 'ا' && p[4] === 'ن' && p[0] === nr[0] && p[1] === nr[1] && p[2] === nr[2]) {
+          return { label: 'Sıfat-ı Müşebbehe', pattern: 'فَعْلَان', isCustom: false };
+        }
+      }
+
+      if (entry.pos === 'Harf') return { label: 'Edat / Harf', pattern: '', isCustom: false };
+      return { label: entry.pos, pattern: '', isCustom: false };
+    }
+
+    function findSameRootEntries(entry) {
+      const rootKey = normalizeRootKey(entry.root);
+      if (!rootKey || rootKey.length < 2) return [];
+      const rootVerb = findRootVerbEntry(entry);
+      const seen = new Set();
+      const matches = [];
+      for (const cand of state.entries) {
+        if (cand.id === entry.id) continue;
+        if (normalizeRootKey(cand.root) !== rootKey) continue;
+        const key = normPlainSub(cand.arabic);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        matches.push(cand);
+      }
+      matches.sort((a, b) => {
+        const aR = (rootVerb && a.id === rootVerb.id) ? 1 : 0;
+        const bR = (rootVerb && b.id === rootVerb.id) ? 1 : 0;
+        if (aR !== bR) return bR - aR;
+        const aV = a.pos === 'Fiil' ? 1 : 0;
+        const bV = b.pos === 'Fiil' ? 1 : 0;
+        if (aV !== bV) return bV - aV;
+        return totalVotes(b) - totalVotes(a);
+      });
+      return matches;
     }
 
     function normalizeWithInternalHareke(input) {
@@ -3042,7 +3219,7 @@
           const rightPx = (plainRight.includes(' ') || plainRight.length >= 9) ? Math.max(22, sz.wordPx - 2) : sz.wordPx;
 
           return `
-            <article data-word-id="${entry.id}" class="word-card py-4 px-0.5 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
+            <article data-word-id="${entry.id}" class="word-card py-4 px-4 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
               ${hasCounterpart ? `
                 <div class="flex items-stretch justify-between gap-3">
                   <div ${leftTargetId ? `data-jump-word-id="${leftTargetId}"` : ''} class="min-w-0 max-w-[52%] flex flex-col items-start justify-between text-left">
@@ -3102,8 +3279,8 @@
           </div>
 
           ${hasQuery ? `
-            <!-- Kelime Listesi (yalnızca ince yatay çizgi ayrımı) -->
-            <div class="${filtered.length > 0 ? 'divide-y hairline' : ''}">
+            <!-- Kelime Listesi (ekranı tam kaplayan ince yatay çizgi ayrımı) -->
+            <div class="-mx-4 ${filtered.length > 0 ? 'divide-y hairline' : ''}">
               ${listHtml}
             </div>
             ${filtered.length > 0 ? `
@@ -3225,7 +3402,8 @@
       const preps = Array.isArray(entry.prepositions) ? entry.prepositions : [];
       const prepPx = Math.max(20, sz.wordPx - 4);
       const prepsSectionHtml = entry.pos === 'Fiil' ? `
-        <section class="pt-6 border-t hairline space-y-2">
+        <div class="fb-section-sep" aria-hidden="true"></div>
+        <section class="py-4 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">${preps.length > 0 ? `Harf-i Cer ile Kullanım (${preps.length})` : 'Harf-i Cer'}</h2>
             <button id="toggleAddPrepBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddPrep ? 'Vazgeç' : '+ Ekle'}</button>
@@ -3351,11 +3529,69 @@
       const formattedRoot = formatRootDisplay(entry.root);
       const babInfo = resolveEntryBab(entry);
       const isArabicBab = babInfo && /[\u0600-\u06FF]/.test(babInfo.bab);
+      const subTypeInfo = inferWordSubType(entry, babInfo);
+      const subTypeSectionHtml = `
+        <div class="fb-section-sep" aria-hidden="true"></div>
+        <section class="py-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Kelimenin Türü</h2>
+            <button id="toggleEditSubTypeBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" style="color: var(--text-muted);" aria-label="Kelimenin türünü düzenle" title="Düzenle">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          </div>
+          ${state.editingSubType ? `
+            <form id="editSubTypeForm" class="space-y-2.5">
+              <select id="editSubTypeSelect" class="input-field w-full rounded-lg px-3 py-2 text-xs">
+                <option value="">Otomatik algıla</option>
+                ${WORD_SUBTYPES.map(st => `<option value="${escapeHtml(st)}" ${(entry.subType || '') === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')}
+              </select>
+              <div class="flex items-center gap-2">
+                <button type="submit" class="btn-primary flex-1 py-2 rounded-lg text-xs font-medium">Kaydet</button>
+                <button type="button" id="cancelEditSubTypeBtn" class="btn-ghost px-4 py-2 rounded-lg text-xs font-medium">İptal</button>
+              </div>
+            </form>
+          ` : `
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-[15px] font-medium" style="color: var(--text);">${escapeHtml(subTypeInfo.label)}</span>
+              ${subTypeInfo.pattern ? `<span class="text-xs ${/[\u0600-\u06FF]/.test(subTypeInfo.pattern) ? `ar-text ${arFontClass()}` : ''}" style="color: var(--text-muted);">${escapeHtml(subTypeInfo.pattern)}</span>` : ''}
+            </div>
+          `}
+        </section>
+      `;
+
+      const sameRootEntries = findSameRootEntries(entry);
+      const visibleSameRoot = state.showAllSameRoot ? sameRootEntries : sameRootEntries.slice(0, 6);
+      const sameRootSectionHtml = sameRootEntries.length > 0 ? `
+        <div class="fb-section-sep" aria-hidden="true"></div>
+        <section class="py-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Aynı Kökten Kelimeler (${sameRootEntries.length})</h2>
+            ${formattedRoot ? `<span class="ar-text text-xs" style="color: var(--text-muted);">${escapeHtml(formattedRoot)}</span>` : ''}
+          </div>
+          <div class="divide-y hairline">
+            ${visibleSameRoot.map(sr => {
+              const srTop = [...sr.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))[0];
+              const srTr = srTop ? getFirstMeaning(srTop.text) || srTop.text : '—';
+              return `
+                <button type="button" data-same-root-id="${sr.id}" class="w-full py-2.5 px-1.5 -mx-1.5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-75">
+                  <span class="text-sm min-w-0 flex-1 truncate" style="color: var(--text-secondary);">${escapeHtml(srTr)}</span>
+                  <span class="ar-text ${arFontClass()} shrink-0" dir="rtl" style="font-size: ${Math.max(19, sz.wordPx - 6)}px; color: var(--text);">${escapeHtml(displayArabic(sr.arabic))}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${sameRootEntries.length > 6 ? `
+            <button type="button" id="toggleAllSameRootBtn" class="pt-1 text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">
+              ${state.showAllSameRoot ? 'Daha az göster' : `Tümünü gör (${sameRootEntries.length})`}
+            </button>
+          ` : ''}
+        </section>
+      ` : '';
 
       main.innerHTML = `
-        <div class="space-y-6 fade-in">
+        <div class="fade-in">
           <!-- Kutusuz Açık Kelime & Fiil Kalıpları Bölümü -->
-          <section>
+          <section class="pb-4">
             <!-- Üst Satır: Çerçevesiz, Tek Satır -->
             <div class="pb-3 flex items-center justify-between gap-2 border-b hairline">
               <div class="flex items-center gap-2 flex-nowrap overflow-x-auto no-scrollbar min-w-0 text-xs" style="color: var(--text-secondary);">
@@ -3443,7 +3679,8 @@
           </section>
 
           <!-- Topluluk Anlamları (kutusuz) -->
-          <section class="pt-6 border-t hairline space-y-2">
+          <div class="fb-section-sep" aria-hidden="true"></div>
+          <section class="py-4 space-y-2">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-semibold">Anlamlar (${entry.meanings.length})</h2>
               <button id="toggleAddMeaningBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddMeaning ? 'Vazgeç' : '+ Anlam Öner'}</button>
@@ -3462,10 +3699,13 @@
             </div>
           </section>
 
+          ${subTypeSectionHtml}
+
           ${prepsSectionHtml}
 
           <!-- Örnek Cümleler (kutusuz) -->
-          <section class="pt-6 border-t hairline space-y-2">
+          <div class="fb-section-sep" aria-hidden="true"></div>
+          <section class="py-4 space-y-2">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-semibold">Örnek Cümleler (${entry.examples.length})</h2>
               <button id="toggleAddExampleBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddExample ? 'Vazgeç' : '+ Örnek Ekle'}</button>
@@ -3486,8 +3726,65 @@
               ${examplesHtml}
             </div>
           </section>
+
+          ${sameRootSectionHtml}
         </div>
       `;
+
+      const toggleEditSubTypeBtn = document.getElementById('toggleEditSubTypeBtn');
+      if (toggleEditSubTypeBtn) {
+        toggleEditSubTypeBtn.addEventListener('click', () => {
+          state.editingSubType = !state.editingSubType;
+          renderDetailView();
+        });
+      }
+      const cancelEditSubTypeBtn = document.getElementById('cancelEditSubTypeBtn');
+      if (cancelEditSubTypeBtn) {
+        cancelEditSubTypeBtn.addEventListener('click', () => {
+          state.editingSubType = false;
+          renderDetailView();
+        });
+      }
+      const editSubTypeForm = document.getElementById('editSubTypeForm');
+      if (editSubTypeForm) {
+        editSubTypeForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = document.getElementById('editSubTypeSelect').value.trim();
+          if (val) entry.subType = val;
+          else delete entry.subType;
+          state.editingSubType = false;
+          saveEntries();
+          showToast('Kelimenin türü güncellendi');
+          renderDetailView();
+        });
+      }
+      const toggleAllSameRootBtn = document.getElementById('toggleAllSameRootBtn');
+      if (toggleAllSameRootBtn) {
+        toggleAllSameRootBtn.addEventListener('click', () => {
+          state.showAllSameRoot = !state.showAllSameRoot;
+          renderDetailView();
+        });
+      }
+      main.querySelectorAll('[data-same-root-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.dataset.sameRootId;
+          if (!targetId) return;
+          state.detailHistory.push(entry.id);
+          state.editingMeaningId = null;
+          state.editingPrepId = null;
+          state.editingVerbForms = false;
+          state.editingSubType = false;
+          state.showAllSameRoot = false;
+          state.showAddMeaning = false;
+          state.showAddPrep = false;
+          state.showAddExample = false;
+          state.detailSelectedTarget = null;
+          state.commentContextTarget = null;
+          state.selectedWordId = targetId;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
 
       const rootJumpBtn = document.getElementById('rootJumpBtn');
       if (rootJumpBtn && rootVerbEntry) {
@@ -3496,6 +3793,8 @@
           state.editingMeaningId = null;
           state.editingPrepId = null;
           state.editingVerbForms = false;
+          state.editingSubType = false;
+          state.showAllSameRoot = false;
           state.showAddMeaning = false;
           state.showAddPrep = false;
           state.showAddExample = false;
@@ -4624,6 +4923,8 @@
       state.replyToCommentId = null;
       state.detailSelectedTarget = null;
       state.commentContextTarget = null;
+      state.editingSubType = false;
+      state.showAllSameRoot = false;
       state.selectedWordId = null;
       state.tab = 'search';
       render();
@@ -4648,6 +4949,8 @@
       } else if (state.selectedWordId) {
         state.editingMeaningId = null;
         state.editingVerbForms = false;
+        state.editingSubType = false;
+        state.showAllSameRoot = false;
         state.showAddMeaning = false;
         state.showAddExample = false;
         state.showCommentsPage = false;

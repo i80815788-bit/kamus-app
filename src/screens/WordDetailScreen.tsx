@@ -21,6 +21,11 @@ import { ThemePalette, getArabicFontSpec, getSizeSpec } from '../theme/tokens';
 import { findRootVerbEntry, formatArabicDisplay, formatRootDisplay } from '../utils/arabic';
 import { getVerbBabLabel, resolveEntryBab } from '../utils/verbBab';
 import { conjugateTurkishVerb } from '../utils/verbConjugation';
+import {
+  WORD_SUBTYPES,
+  findSameRootEntries,
+  inferWordSubType,
+} from '../utils/wordSubType';
 import { countAllComments, countCommentsForTarget } from './CommentsScreen';
 
 function VerifiedSealIcon({ color, size = 17 }: { color: string; size?: number }) {
@@ -99,6 +104,7 @@ interface WordDetailScreenProps {
       emirTr?: string;
     },
   ) => void;
+  onEditSubType?: (wordId: string, subType?: string) => void;
   onAddPreposition?: (wordId: string, prep: string, meaning: string) => void;
   onEditPreposition?: (wordId: string, prepId: string, prep: string, meaning: string) => void;
   onDeletePreposition?: (wordId: string, prepId: string) => void;
@@ -131,6 +137,7 @@ export function WordDetailScreen({
   onEditMeaning,
   onDeleteMeaning,
   onEditVerbForms,
+  onEditSubType,
   onAddPreposition,
   onEditPreposition,
   onDeletePreposition,
@@ -139,6 +146,8 @@ export function WordDetailScreen({
   onOpenComments,
 }: WordDetailScreenProps) {
   const [selectedTarget, setSelectedTarget] = useState<CommentTarget | null>(null);
+  const [editingSubType, setEditingSubType] = useState(false);
+  const [showAllSameRoot, setShowAllSameRoot] = useState(false);
   const [showMeaningForm, setShowMeaningForm] = useState(false);
   const [meaningText, setMeaningText] = useState('');
   const [meaningNote, setMeaningNote] = useState('');
@@ -206,14 +215,34 @@ export function WordDetailScreen({
       ].filter((r) => Boolean(r.ar))
     : [];
 
+  const subTypeInfo = useMemo(
+    () => inferWordSubType(entry, babInfo),
+    [entry, babInfo],
+  );
+  const sameRootEntries = useMemo(
+    () => (allEntries ? findSameRootEntries(entry, allEntries) : []),
+    [entry, allEntries],
+  );
+  const visibleSameRoot = showAllSameRoot ? sameRootEntries : sameRootEntries.slice(0, 6);
+  const isDarkPalette = palette.bg.toLowerCase() === '#0a0a0a';
+  const fbSep = (
+    <View
+      style={{
+        height: 8,
+        marginHorizontal: -16,
+        backgroundColor: isDarkPalette ? '#1C1C1C' : '#EFEFEF',
+      }}
+    />
+  );
+
   return (
     <>
     <ScrollView
       style={{ flex: 1, backgroundColor: palette.bg }}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { gap: 0 }]}
     >
       {/* Kutusuz Açık Kelime & Fiil Kalıpları Bölümü */}
-      <View>
+      <View style={{ paddingBottom: 16 }}>
         <View
           style={{
             paddingBottom: 12,
@@ -515,17 +544,10 @@ export function WordDetailScreen({
         )}
       </View>
 
+      {fbSep}
+
       {/* Topluluk Anlamları (kutusuz) */}
-      <View
-        style={[
-          styles.section,
-          {
-            paddingTop: 22,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: palette.border,
-          },
-        ]}
-      >
+      <View style={[styles.section, { paddingVertical: 16 }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Anlamlar ({entry.meanings.length})
@@ -743,18 +765,92 @@ export function WordDetailScreen({
         </View>
       </View>
 
+      {fbSep}
+
+      {/* Kelimenin Türü (kutusuz, düzenlenebilir) */}
+      <View style={[styles.section, { paddingVertical: 16 }]}>
+        <View style={styles.sectionHeader}>
+          <Text style={[styles.sectionTitle, { color: palette.text }]}>
+            Kelimenin Türü
+          </Text>
+          {onEditSubType && (
+            <TouchableOpacity
+              onPress={() => setEditingSubType((v) => !v)}
+              accessibilityLabel="Kelimenin türünü düzenle"
+              style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Text style={{ fontSize: 13, color: palette.textMuted }}>✎</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {editingSubType && onEditSubType ? (
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {['', ...WORD_SUBTYPES].map((st) => {
+                const active = (entry.subType ?? '') === st;
+                return (
+                  <TouchableOpacity
+                    key={st || 'auto'}
+                    onPress={() => {
+                      onEditSubType(entry.id, st || undefined);
+                      setEditingSubType(false);
+                    }}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      backgroundColor: active ? palette.invertedBg : 'transparent',
+                      borderColor: active ? palette.invertedBg : palette.border,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: active ? '600' : '500',
+                        color: active ? palette.invertedText : palette.textSecondary,
+                      }}
+                    >
+                      {st || 'Otomatik algıla'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TouchableOpacity onPress={() => setEditingSubType(false)}>
+              <Text style={{ fontSize: 12, color: palette.textMuted, textDecorationLine: 'underline' }}>
+                İptal
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <Text style={{ fontSize: 15, fontWeight: '500', color: palette.text }}>
+              {subTypeInfo.label}
+            </Text>
+            {!!subTypeInfo.pattern && (
+              <Text
+                style={{
+                  fontSize: /[\u0600-\u06FF]/.test(subTypeInfo.pattern) ? 14 : 12,
+                  fontFamily: /[\u0600-\u06FF]/.test(subTypeInfo.pattern)
+                    ? arFont.fontFamily
+                    : undefined,
+                  color: palette.textMuted,
+                }}
+              >
+                {subTypeInfo.pattern}
+              </Text>
+            )}
+          </View>
+        )}
+      </View>
+
       {/* Harf-i Cer ile Kullanım (yalnızca fiillerde, kutusuz) */}
       {entry.pos === 'Fiil' && (
-        <View
-          style={[
-            styles.section,
-            {
-              paddingTop: 22,
-              borderTopWidth: StyleSheet.hairlineWidth,
-              borderTopColor: palette.border,
-            },
-          ]}
-        >
+        <>
+        {fbSep}
+        <View style={[styles.section, { paddingVertical: 16 }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>
               {(entry.prepositions?.length ?? 0) > 0
@@ -951,19 +1047,13 @@ export function WordDetailScreen({
             </View>
           )}
         </View>
+        </>
       )}
 
+      {fbSep}
+
       {/* Örnek Cümleler (kutusuz) */}
-      <View
-        style={[
-          styles.section,
-          {
-            paddingTop: 22,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: palette.border,
-          },
-        ]}
-      >
+      <View style={[styles.section, { paddingVertical: 16 }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Örnek Cümleler ({entry.examples.length})
@@ -1116,6 +1206,90 @@ export function WordDetailScreen({
         })}
         </View>
       </View>
+
+      {sameRootEntries.length > 0 && (
+        <>
+          {fbSep}
+          <View style={[styles.section, { paddingVertical: 16 }]}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                Aynı Kökten Kelimeler ({sameRootEntries.length})
+              </Text>
+              {!!formatRootDisplay(entry.root) && (
+                <Text style={{ fontSize: 12.5, color: palette.textMuted }}>
+                  {formatRootDisplay(entry.root)}
+                </Text>
+              )}
+            </View>
+            <View>
+              {visibleSameRoot.map((sr, srIdx) => {
+                const srTop = [...sr.meanings].sort(
+                  (a, b) => Number(b.verified) - Number(a.verified) || b.votes - a.votes,
+                )[0]?.text ?? '—';
+                const srFirst = srTop.split(',')[0].trim() || srTop;
+                return (
+                  <TouchableOpacity
+                    key={sr.id}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      setSelectedTarget(null);
+                      setEditingSubType(false);
+                      setShowAllSameRoot(false);
+                      onOpenEntry?.(sr.id);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      paddingVertical: 10,
+                      borderTopWidth: srIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+                      borderTopColor: palette.border,
+                    }}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{ flex: 1, fontSize: 14, color: palette.textSecondary }}
+                    >
+                      {srFirst}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: Math.max(19, size.wordSize - 6),
+                        fontFamily: arFont.fontFamily,
+                        fontWeight: arFont.fontWeight,
+                        color: palette.text,
+                        writingDirection: 'rtl',
+                      }}
+                    >
+                      {formatArabicDisplay(sr.arabic, settings.showHareke)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {sameRootEntries.length > 6 && (
+              <TouchableOpacity
+                onPress={() => setShowAllSameRoot((v) => !v)}
+                style={{ paddingTop: 4 }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '500',
+                    color: palette.textSecondary,
+                    textDecorationLine: 'underline',
+                  }}
+                >
+                  {showAllSameRoot
+                    ? 'Daha az göster'
+                    : `Tümünü gör (${sameRootEntries.length})`}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </>
+      )}
 
     </ScrollView>
 

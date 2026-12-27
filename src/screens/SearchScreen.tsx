@@ -1042,7 +1042,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  listHeader: { gap: 10, paddingTop: 12, paddingBottom: 8 },
+  listHeader: { gap: 10, paddingTop: 12, paddingBottom: 8, paddingHorizontal: 16 },
   pillRow: { gap: 8, paddingVertical: 2 },
   pill: {
     borderWidth: 1,
@@ -1058,9 +1058,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  listContent: { paddingHorizontal: 16, paddingBottom: 92 },
+  listContent: { paddingBottom: 92 },
   card: {
     paddingVertical: 16,
+    paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
@@ -1071,6 +1072,7 @@ const styles = StyleSheet.create({
     padding: 24,
     alignItems: 'center',
     marginTop: 12,
+    marginHorizontal: 16,
   },
   primaryBtn: {
     marginTop: 14,
