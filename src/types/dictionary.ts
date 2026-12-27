@@ -43,11 +43,20 @@ export interface CommentReply {
   replies?: CommentReply[];
 }
 
+export interface CommentTarget {
+  key: string;
+  type: 'form' | 'word' | 'meaning' | 'prep' | 'example';
+  label: string;
+  text: string;
+  tr?: string;
+}
+
 export interface DiscussionComment {
   id: string;
   author: string;
   text: string;
   createdAt: string;
+  target?: CommentTarget;
   hypes?: number;
   hypedByMe?: boolean;
   likes?: number;

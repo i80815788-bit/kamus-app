@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
   AppSettings,
+  CommentTarget,
   Dialect,
   UsageContext,
   WordEntry,
@@ -58,6 +59,7 @@ export default function App() {
   const [selectedWordId, setSelectedWordId] = useState<string | null>(null);
   const [detailHistory, setDetailHistory] = useState<string[]>([]);
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentTarget, setCommentTarget] = useState<CommentTarget | null>(null);
   const [dialectModalVisible, setDialectModalVisible] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -337,7 +339,12 @@ export default function App() {
       return n;
     });
 
-  const handleAddComment = (wordId: string, text: string, parentCommentId?: string) => {
+  const handleAddComment = (
+    wordId: string,
+    text: string,
+    parentCommentId?: string,
+    target?: CommentTarget | null,
+  ) => {
     commitEntries(
       entries.map((entry) => {
         if (entry.id !== wordId) return entry;
@@ -372,6 +379,7 @@ export default function App() {
               author: 'Siz (Topluluk)',
               text,
               createdAt: 'Az önce',
+              ...(target ? { target } : {}),
               hypes: 0,
               hypedByMe: false,
               likes: 0,
@@ -618,6 +626,8 @@ export default function App() {
             settings={settings}
             palette={palette}
             isAuthority={isAuthority}
+            contextTarget={commentTarget}
+            onClearContextTarget={() => setCommentTarget(null)}
             onAddComment={handleAddComment}
             onToggleHypeComment={handleToggleHypeComment}
             onToggleLikeComment={handleToggleLikeComment}
@@ -628,7 +638,10 @@ export default function App() {
             allEntries={entries}
             settings={settings}
             palette={palette}
-            onOpenEntry={handleOpenEntry}
+            onOpenEntry={(id) => {
+              setCommentTarget(null);
+              handleOpenEntry(id);
+            }}
             onToggleHareke={() => updateSettings({ showHareke: !settings.showHareke })}
             onVoteMeaning={handleVoteMeaning}
             onToggleVerifyMeaning={handleToggleVerify}
@@ -641,7 +654,10 @@ export default function App() {
             onDeletePreposition={handleDeletePreposition}
             onVoteExample={handleVoteExample}
             onAddExample={handleAddExample}
-            onOpenComments={() => setCommentsOpen(true)}
+            onOpenComments={(target) => {
+              setCommentTarget(target ?? null);
+              setCommentsOpen(true);
+            }}
           />
         ) : tab === 'search' ? (
           <SearchScreen
@@ -650,6 +666,7 @@ export default function App() {
             palette={palette}
             onSelectWord={(id) => {
               setDetailHistory([]);
+              setCommentTarget(null);
               setCommentsOpen(false);
               setSelectedWordId(id);
             }}

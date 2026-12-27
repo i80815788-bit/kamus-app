@@ -614,6 +614,25 @@
       color: var(--inv-text);
       font-weight: 600;
     }
+    .detail-target-row {
+      cursor: pointer;
+      transition: background-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .detail-target-row:active {
+      background-color: var(--surface-subtle);
+    }
+    .detail-target-active {
+      background-color: var(--surface-subtle) !important;
+      box-shadow: inset 2.5px 0 0 var(--text);
+    }
+    .detail-action-sheet {
+      background-color: var(--surface);
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.08);
+    }
+    #app[data-theme="dark"] .detail-action-sheet {
+      box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
+    }
   </style>
 </head>
 <body>
@@ -711,6 +730,10 @@
 
       <!-- Yorum ve Tartışma Sayfası Alt Yazma Çubuğu -->
       <div id="commentsBottomDock" class="hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 border-t hairline" style="background-color: var(--bg);">
+        <div id="commentContextBanner" class="hidden px-4 py-1.5 border-b hairline flex items-center justify-between gap-2 text-xs" style="background-color: var(--surface); color: var(--text-secondary);">
+          <div id="commentContextText" class="min-w-0 truncate flex items-center gap-1.5"></div>
+          <button id="cancelCommentContextBtn" type="button" class="w-6 h-6 rounded-full btn-ghost flex items-center justify-center shrink-0" aria-label="Konuyu kaldır">×</button>
+        </div>
         <div id="replyBanner" class="hidden px-4 py-1.5 border-b hairline flex items-center justify-between gap-2 text-xs" style="background-color: var(--surface-subtle); color: var(--text-secondary);">
           <span id="replyBannerText" class="truncate"></span>
           <button id="cancelReplyBtn" type="button" class="w-6 h-6 rounded-full btn-ghost flex items-center justify-center shrink-0" aria-label="Yanıtı iptal et">×</button>
@@ -722,6 +745,29 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
           </button>
         </form>
+      </div>
+
+      <!-- Detay Sayfası Satır Seçim Alt Şeridi (Yorum yap · Kopyala) -->
+      <div id="detailActionSheet" class="hidden fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 detail-action-sheet px-3.5 py-3" role="region" aria-label="Seçili öğe işlemleri">
+        <div class="flex items-center justify-between gap-2.5">
+          <div class="min-w-0 flex-1">
+            <p id="detailSheetLabel" class="text-[11px] font-medium truncate leading-tight" style="color: var(--text-muted);"></p>
+            <p id="detailSheetText" class="text-sm font-medium truncate leading-normal pt-0.5" style="color: var(--text);"></p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="detailSheetCommentBtn" type="button" class="btn-primary inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>
+              <span id="detailSheetCommentLabel">Yorum yap</span>
+            </button>
+            <button id="detailSheetCopyBtn" type="button" class="btn-ghost inline-flex items-center gap-1 px-2.5 py-2 rounded-full text-xs font-medium border hairline whitespace-nowrap" aria-label="Kopyala">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+              <span>Kopyala</span>
+            </button>
+            <button id="detailSheetCloseBtn" type="button" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center shrink-0" aria-label="Kapat">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Tüm Sayfalarda Ortak İnce TR | ع Şeridi ve Yerleşik Arapça Klavye -->
@@ -2148,6 +2194,8 @@
       showAddExample: false,
       showCommentsPage: false,
       replyToCommentId: null,
+      detailSelectedTarget: null,
+      commentContextTarget: null,
       expandedThreads: {},
       editingMeaningId: null,
       editingPrepId: null,
@@ -2233,7 +2281,13 @@
       const bottomDock = document.getElementById('bottomDock');
       const addBottomDock = document.getElementById('addBottomDock');
       const commentsBottomDock = document.getElementById('commentsBottomDock');
+      const detailActionSheet = document.getElementById('detailActionSheet');
       const mainContent = document.getElementById('mainContent');
+      const onDetailView = Boolean(state.selectedWordId && !state.showCommentsPage);
+      if (!onDetailView) {
+        state.detailSelectedTarget = null;
+        if (detailActionSheet) detailActionSheet.classList.add('hidden');
+      }
       if (isHome) {
         bottomDock.classList.remove('hidden');
         if (addBottomDock) addBottomDock.classList.add('hidden');
@@ -2275,8 +2329,9 @@
         if (addBottomDock) addBottomDock.classList.add('hidden');
         if (commentsBottomDock) commentsBottomDock.classList.add('hidden');
         mainContent.style.paddingBottom = '';
-        mainContent.classList.remove('pb-28');
-        mainContent.classList.add('pb-10');
+        mainContent.classList.toggle('pb-28', Boolean(onDetailView && state.detailSelectedTarget));
+        mainContent.classList.toggle('pb-10', !Boolean(onDetailView && state.detailSelectedTarget));
+        if (onDetailView) syncDetailActionSheet();
       }
     }
 
@@ -2288,6 +2343,61 @@
     function countAllComments(entry) {
       if (!entry || !Array.isArray(entry.comments)) return 0;
       return entry.comments.reduce((sum, c) => sum + 1 + countNodeDescendants(c), 0);
+    }
+
+    function countCommentsForTarget(entry, targetKey) {
+      if (!entry || !targetKey || !Array.isArray(entry.comments)) return 0;
+      return entry.comments.reduce((sum, c) => {
+        if (c && c.target && c.target.key === targetKey) {
+          return sum + 1 + countNodeDescendants(c);
+        }
+        return sum;
+      }, 0);
+    }
+
+    function syncDetailActionSheet() {
+      const sheet = document.getElementById('detailActionSheet');
+      const labelEl = document.getElementById('detailSheetLabel');
+      const textEl = document.getElementById('detailSheetText');
+      const commentLblEl = document.getElementById('detailSheetCommentLabel');
+      const mainEl = document.getElementById('mainContent');
+      if (!sheet || !labelEl || !textEl || !commentLblEl) return;
+
+      const entry = state.entries.find(e => e.id === state.selectedWordId);
+      const target = state.detailSelectedTarget;
+      const show = Boolean(entry && !state.showCommentsPage && target);
+
+      document.querySelectorAll('[data-comment-target-key]').forEach(el => {
+        const isSel = show && el.dataset.commentTargetKey === target.key;
+        el.classList.toggle('detail-target-active', isSel);
+      });
+
+      if (!show) {
+        sheet.classList.add('hidden');
+        if (mainEl && state.selectedWordId && !state.showCommentsPage) {
+          mainEl.classList.remove('pb-28');
+          mainEl.classList.add('pb-10');
+        }
+        return;
+      }
+
+      const isAr = /[\u0600-\u06FF]/.test(target.text || '');
+      const displayTargetText = isAr ? displayArabic(target.text) : target.text;
+      labelEl.textContent = target.label;
+      textEl.textContent = displayTargetText;
+      textEl.className = isAr
+        ? `ar-text ${arFontClass()} text-base truncate leading-snug`
+        : 'text-sm font-medium truncate leading-snug';
+      textEl.setAttribute('dir', isAr ? 'rtl' : 'ltr');
+      textEl.style.textAlign = 'left';
+
+      const targetCount = countCommentsForTarget(entry, target.key);
+      commentLblEl.textContent = targetCount > 0 ? `Yorum yap (${targetCount})` : 'Yorum yap';
+      sheet.classList.remove('hidden');
+      if (mainEl) {
+        mainEl.classList.add('pb-28');
+        mainEl.classList.remove('pb-10');
+      }
     }
 
     function findCommentNodeById(nodes, targetId) {
@@ -3151,7 +3261,7 @@
                   `;
                 }
                 return `
-                  <div class="py-3 flex items-center justify-between gap-3">
+                  <div class="detail-target-row py-3 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3" data-comment-target-key="prep:${escapeHtml(p.id)}" data-comment-target-type="prep" data-comment-target-label="Harf-i Cer" data-comment-target-text="${escapeHtml(p.prep)}" data-comment-target-tr="${escapeHtml(p.meaning)}">
                     <p class="text-sm font-medium leading-snug min-w-0 flex-1">${escapeHtml(p.meaning)}</p>
                     <div class="flex items-center gap-2.5 shrink-0">
                       <span class="ar-text ${arFontClass()}" dir="rtl" style="font-size: ${prepPx}px; line-height: 1.3;">${escapeHtml(displayArabic(p.prep))}</span>
@@ -3172,7 +3282,7 @@
         const cleanNote = m.note && !isSourceMetaNote(m.note) ? m.note : '';
         const showAuthor = m.author && !isSourceAuthor(m.author);
         return `
-          <div class="card-surface rounded-2xl p-3.5 space-y-1.5">
+          <div class="card-surface rounded-2xl p-3.5 space-y-1.5 ${isEditing ? '' : 'detail-target-row'}" ${isEditing ? '' : `data-comment-target-key="meaning:${escapeHtml(m.id)}" data-comment-target-type="meaning" data-comment-target-label="Anlam" data-comment-target-text="${escapeHtml(m.text)}" data-comment-target-tr=""`}>
             ${isEditing ? `
               <form data-edit-meaning-form="${m.id}" class="space-y-2">
                 <input data-edit-m-text value="${escapeHtml(m.text)}" required placeholder="Türkçe anlam..." class="input-field w-full rounded-xl px-3 py-2 text-xs" />
@@ -3188,7 +3298,7 @@
                 <p class="text-sm font-semibold leading-snug">${escapeHtml(m.text)}</p>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button data-start-edit-meaning="${m.id}" class="edit-m-btn w-7 h-7 rounded-full btn-ghost flex items-center justify-center transition-colors" aria-label="Anlamı düzenle" title="Anlamı düzenle">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                   </button>
                   ${m.verified ? `
                     <button data-verify-meaning="${m.id}" class="verify-btn w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-70" aria-label="Doğrulandı" title="Doğrulama işaretini kaldır">
@@ -3211,7 +3321,7 @@
       const examplesHtml = entry.examples.length === 0 ? `
         <p class="text-xs py-2" style="color: var(--text-muted);">Henüz örnek cümle eklenmemiş. İlk kullanım örneğini siz paylaşın.</p>
       ` : [...entry.examples].sort((a, b) => b.votes - a.votes).map(ex => `
-        <div class="subtle-surface rounded-2xl p-3.5 space-y-2">
+        <div class="subtle-surface rounded-2xl p-3.5 space-y-2 detail-target-row" data-comment-target-key="example:${escapeHtml(ex.id)}" data-comment-target-type="example" data-comment-target-label="Örnek Cümle" data-comment-target-text="${escapeHtml(ex.arabic)}" data-comment-target-tr="${escapeHtml(ex.turkish)}">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs px-2 py-0.5 rounded-full" style="background-color: var(--badge-bg); color: var(--badge-text);">${escapeHtml(ex.context)}</span>
             <button data-vote-example="${ex.id}" class="vote-ex-btn text-xs px-2.5 py-1 rounded-full flex items-center gap-1 ${ex.userVote === 1 ? 'pill-active' : 'pill-inactive'}">
@@ -3310,7 +3420,7 @@
             ` : `
               <div class="divide-y hairline">
                 ${verbRows.map(row => `
-                  <div class="px-4 py-2.5 flex items-center justify-between gap-3">
+                  <div class="detail-target-row px-4 py-2.5 flex items-center justify-between gap-3" data-comment-target-key="form:${row.label.toLocaleLowerCase('tr')}" data-comment-target-type="form" data-comment-target-label="${escapeHtml(row.label)}" data-comment-target-text="${escapeHtml(row.ar)}" data-comment-target-tr="${escapeHtml(row.tr || '')}">
                     <div class="min-w-0">
                       <p class="text-sm font-medium leading-snug">${escapeHtml(row.tr || row.label)}</p>
                       <p class="text-[11px]" style="color: var(--text-muted);">${row.label}</p>
@@ -3321,7 +3431,7 @@
               </div>
               ${entry.translit ? `<p class="px-4 pb-2.5 pt-0.5 text-xs" style="color: var(--text-muted);">/${escapeHtml(entry.translit)}/</p>` : ''}
             `) : `
-              <div class="px-4 py-4 text-center space-y-1.5">
+              <div class="detail-target-row px-4 py-4 text-center space-y-1.5" data-comment-target-key="word:${escapeHtml(entry.id)}" data-comment-target-type="word" data-comment-target-label="Kelime" data-comment-target-text="${escapeHtml(entry.arabic)}" data-comment-target-tr="">
                 <div class="ar-text ${arFontClass()}" style="font-size: ${Math.min(sz.wordPx + 6, 36)}px;">
                   ${escapeHtml(displayArabic(entry.arabic))}
                 </div>
@@ -3670,12 +3780,35 @@
       const openCommentsBtn = document.getElementById('openCommentsBtn');
       if (openCommentsBtn) {
         openCommentsBtn.addEventListener('click', () => {
+          state.detailSelectedTarget = null;
+          state.commentContextTarget = null;
           state.showCommentsPage = true;
           state.replyToCommentId = null;
           render();
           window.scrollTo({ top: 0, behavior: 'instant' });
         });
       }
+
+      main.querySelectorAll('[data-comment-target-key]').forEach(rowEl => {
+        rowEl.addEventListener('click', (e) => {
+          if (e.target.closest('button, input, textarea, select, form, a')) return;
+          const key = rowEl.dataset.commentTargetKey || '';
+          if (state.detailSelectedTarget && state.detailSelectedTarget.key === key) {
+            state.detailSelectedTarget = null;
+          } else {
+            state.detailSelectedTarget = {
+              key,
+              type: rowEl.dataset.commentTargetType || 'word',
+              label: rowEl.dataset.commentTargetLabel || '',
+              text: rowEl.dataset.commentTargetText || '',
+              tr: rowEl.dataset.commentTargetTr || ''
+            };
+          }
+          syncDetailActionSheet();
+        });
+      });
+
+      syncDetailActionSheet();
     }
 
     function commentAvatarInitial(author) {
@@ -3782,6 +3915,11 @@
                   <span aria-hidden="true">·</span>
                   <span class="shrink-0">${escapeHtml(node.createdAt || 'Az önce')}</span>
                 </div>
+                ${depth === 0 && node.target ? (() => {
+                  const tIsAr = /[\u0600-\u06FF]/.test(node.target.text || '');
+                  const tTxt = tIsAr ? displayArabic(node.target.text) : node.target.text;
+                  return `<p class="text-[11px] mt-0.5 flex items-center gap-1 flex-wrap" style="color: var(--text-muted);"><span aria-hidden="true">↳</span><span>${escapeHtml(node.target.label)} ·</span><span class="${tIsAr ? `ar-text ${arFontClass()} text-xs` : 'font-medium'}" dir="${tIsAr ? 'rtl' : 'ltr'}" style="color: var(--text-secondary);">${escapeHtml(tTxt)}</span></p>`;
+                })() : ''}
                 <p class="text-[13px] leading-relaxed mt-0.5 break-words" style="color: var(--text);">${escapeHtml(node.text)}</p>
                 <!-- Buton Sıralaması: Hype · Beğen (sadece yetkili) · Cevap ver (yalnızca ikon + uygunsa sayı) -->
                 <div class="flex items-center gap-5 mt-1.5 -ml-1">
@@ -3805,7 +3943,24 @@
         `;
       };
 
-      const threadHtml = entry.comments.map(c => renderNode(c, 0)).join('');
+      const activeCtx = state.commentContextTarget;
+      const matchingComments = activeCtx
+        ? entry.comments.filter(c => c && c.target && c.target.key === activeCtx.key)
+        : [];
+      const otherComments = activeCtx
+        ? entry.comments.filter(c => !(c && c.target && c.target.key === activeCtx.key))
+        : entry.comments;
+
+      const threadHtml = activeCtx && matchingComments.length > 0 && otherComments.length > 0 ? `
+        <div class="space-y-4">
+          <p class="text-[11px] font-medium" style="color: var(--text-muted);">Bu bölümle ilgili (${matchingComments.length})</p>
+          <div class="space-y-5">${matchingComments.map(c => renderNode(c, 0)).join('')}</div>
+        </div>
+        <div class="pt-4 mt-4 border-t hairline space-y-4">
+          <p class="text-[11px] font-medium" style="color: var(--text-muted);">Diğer yorumlar (${otherComments.length})</p>
+          <div class="space-y-5">${otherComments.map(c => renderNode(c, 0)).join('')}</div>
+        </div>
+      ` : [...matchingComments, ...otherComments].map(c => renderNode(c, 0)).join('');
 
       main.innerHTML = `
         <div class="space-y-4 fade-in">
@@ -3825,16 +3980,33 @@
         </div>
       `;
 
-      // Reply banner sync
+      // Context topic banner sync
+      const ctxBanner = document.getElementById('commentContextBanner');
+      const ctxTextEl = document.getElementById('commentContextText');
       const replyBanner = document.getElementById('replyBanner');
       const replyBannerText = document.getElementById('replyBannerText');
       const dockInput = document.getElementById('commentsDockInput');
       const replyTarget = state.replyToCommentId ? findCommentNodeById(entry.comments, state.replyToCommentId) : null;
+
+      if (ctxBanner && ctxTextEl) {
+        if (activeCtx && !replyTarget) {
+          const ctxIsAr = /[\u0600-\u06FF]/.test(activeCtx.text || '');
+          const ctxTxt = ctxIsAr ? displayArabic(activeCtx.text) : activeCtx.text;
+          ctxTextEl.innerHTML = `<span class="ar-text ${arFontClass()} text-xs shrink-0" dir="rtl" style="color: var(--text);">${escapeHtml(displayArabic(entry.arabic))}</span><span aria-hidden="true">·</span><span class="shrink-0">${escapeHtml(activeCtx.label)}:</span><span class="${ctxIsAr ? `ar-text ${arFontClass()} text-xs` : 'font-medium'} truncate" dir="${ctxIsAr ? 'rtl' : 'ltr'}" style="color: var(--text);">${escapeHtml(ctxTxt)}</span>`;
+          ctxBanner.classList.remove('hidden');
+        } else {
+          ctxBanner.classList.add('hidden');
+        }
+      }
+
       if (replyBanner && replyBannerText && dockInput) {
         if (replyTarget) {
           replyBanner.classList.remove('hidden');
           replyBannerText.textContent = `${replyTarget.author} kişisine yanıt veriliyor`;
           dockInput.placeholder = 'Yanıt yazın...';
+        } else if (activeCtx) {
+          replyBanner.classList.add('hidden');
+          dockInput.placeholder = 'Bu bölüm hakkında yorum yazın...';
         } else {
           replyBanner.classList.add('hidden');
           dockInput.placeholder = 'Yorum yazın...';
@@ -3900,6 +4072,64 @@
       });
     }
 
+    const cancelCommentContextBtn = document.getElementById('cancelCommentContextBtn');
+    if (cancelCommentContextBtn) {
+      cancelCommentContextBtn.addEventListener('click', () => {
+        state.commentContextTarget = null;
+        renderCommentsView();
+      });
+    }
+
+    const detailSheetCommentBtn = document.getElementById('detailSheetCommentBtn');
+    if (detailSheetCommentBtn) {
+      detailSheetCommentBtn.addEventListener('click', () => {
+        const target = state.detailSelectedTarget;
+        if (!target || !state.selectedWordId) return;
+        state.commentContextTarget = { ...target };
+        state.detailSelectedTarget = null;
+        state.replyToCommentId = null;
+        state.showCommentsPage = true;
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    }
+
+    const detailSheetCopyBtn = document.getElementById('detailSheetCopyBtn');
+    if (detailSheetCopyBtn) {
+      detailSheetCopyBtn.addEventListener('click', () => {
+        const target = state.detailSelectedTarget;
+        if (!target) return;
+        const isAr = /[\u0600-\u06FF]/.test(target.text || '');
+        const copyTxt = isAr ? displayArabic(target.text) : target.text;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(copyTxt).then(() => showToast('Kopyalandı')).catch(() => showToast('Kopyalandı'));
+        } else {
+          showToast('Kopyalandı');
+        }
+        state.detailSelectedTarget = null;
+        syncDetailActionSheet();
+      });
+    }
+
+    const detailSheetCloseBtn = document.getElementById('detailSheetCloseBtn');
+    if (detailSheetCloseBtn) {
+      detailSheetCloseBtn.addEventListener('click', () => {
+        state.detailSelectedTarget = null;
+        syncDetailActionSheet();
+      });
+    }
+
+    // Detay sayfasında boş bir alana dokunulunca alt şeridi kapat
+    document.addEventListener('click', (e) => {
+      if (!state.selectedWordId || state.showCommentsPage || !state.detailSelectedTarget) return;
+      const t = e.target;
+      if (t.closest('#detailActionSheet')) return;
+      if (t.closest('[data-comment-target-key]')) return;
+      if (t.closest('button, input, textarea, select, form, header')) return;
+      state.detailSelectedTarget = null;
+      syncDetailActionSheet();
+    });
+
     const commentsDockForm = document.getElementById('commentsDockForm');
     if (commentsDockForm) {
       commentsDockForm.addEventListener('submit', (e) => {
@@ -3928,7 +4158,7 @@
           }
           state.replyToCommentId = null;
         } else {
-          entry.comments.push({
+          const newComment = {
             id: uid('c'),
             author: 'Siz (Topluluk)',
             text,
@@ -3938,7 +4168,17 @@
             likes: 0,
             likedByMe: false,
             replies: []
-          });
+          };
+          if (state.commentContextTarget) {
+            newComment.target = {
+              key: state.commentContextTarget.key,
+              type: state.commentContextTarget.type,
+              label: state.commentContextTarget.label,
+              text: state.commentContextTarget.text,
+              tr: state.commentContextTarget.tr || ''
+            };
+          }
+          entry.comments.push(newComment);
         }
         inp.value = '';
         saveEntries();
@@ -4394,6 +4634,8 @@
       state.detailHistory = [];
       state.showCommentsPage = false;
       state.replyToCommentId = null;
+      state.detailSelectedTarget = null;
+      state.commentContextTarget = null;
       state.selectedWordId = null;
       state.tab = 'search';
       render();
@@ -4412,6 +4654,7 @@
       if (state.selectedWordId && state.showCommentsPage) {
         state.showCommentsPage = false;
         state.replyToCommentId = null;
+        state.commentContextTarget = null;
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });
       } else if (state.selectedWordId) {
@@ -4421,6 +4664,8 @@
         state.showAddExample = false;
         state.showCommentsPage = false;
         state.replyToCommentId = null;
+        state.detailSelectedTarget = null;
+        state.commentContextTarget = null;
         if (state.detailHistory.length > 0) {
           state.selectedWordId = state.detailHistory.pop();
         } else {

@@ -10,7 +10,13 @@ import {
   View,
 } from 'react-native';
 import { SmartTextInput } from '../components/SmartTextInput';
-import { AppSettings, CommentReply, DiscussionComment, WordEntry } from '../types/dictionary';
+import {
+  AppSettings,
+  CommentReply,
+  CommentTarget,
+  DiscussionComment,
+  WordEntry,
+} from '../types/dictionary';
 import { ThemePalette, getArabicFontSpec } from '../theme/tokens';
 import { formatArabicDisplay } from '../utils/arabic';
 
@@ -22,7 +28,14 @@ interface CommentsScreenProps {
   palette: ThemePalette;
   /** Yalnızca yetkililerin beğeni butonuna basabilmesi için. */
   isAuthority?: boolean;
-  onAddComment: (wordId: string, text: string, parentCommentId?: string) => void;
+  contextTarget?: CommentTarget | null;
+  onClearContextTarget?: () => void;
+  onAddComment: (
+    wordId: string,
+    text: string,
+    parentCommentId?: string,
+    target?: CommentTarget | null,
+  ) => void;
   onToggleHypeComment: (wordId: string, commentId: string) => void;
   onToggleLikeComment: (wordId: string, commentId: string) => void;
 }
@@ -34,6 +47,15 @@ export function countCommentDescendants(node: AnyCommentNode): number {
 
 export function countAllComments(entry: WordEntry): number {
   return entry.comments.reduce((sum, c) => sum + 1 + countCommentDescendants(c), 0);
+}
+
+export function countCommentsForTarget(entry: WordEntry, targetKey: string): number {
+  return entry.comments.reduce((sum, c) => {
+    if (c.target?.key === targetKey) {
+      return sum + 1 + countCommentDescendants(c);
+    }
+    return sum;
+  }, 0);
 }
 
 export function findCommentById(
@@ -60,6 +82,8 @@ export function CommentsScreen({
   settings,
   palette,
   isAuthority = false,
+  contextTarget = null,
+  onClearContextTarget,
   onAddComment,
   onToggleHypeComment,
   onToggleLikeComment,
@@ -80,8 +104,10 @@ export function CommentsScreen({
     if (!text) return;
     if (replyTo) {
       setExpanded((prev) => ({ ...prev, [replyTo.id]: true }));
+      onAddComment(entry.id, text, replyTo.id);
+    } else {
+      onAddComment(entry.id, text, undefined, contextTarget);
     }
-    onAddComment(entry.id, text, replyTo?.id);
     setDraft('');
     setReplyTo(null);
   };
@@ -103,6 +129,8 @@ export function CommentsScreen({
     const hypes = node.hypes ?? 0;
     const likes = node.likes ?? 0;
     const indentCap = Math.min(depth, 2);
+    const nodeTarget = depth === 0 && 'target' in node ? node.target : undefined;
+    const targetIsArabic = Boolean(nodeTarget && /[\u0600-\u06FF]/.test(nodeTarget.text));
 
     return (
       <View key={node.id} style={{ marginTop: depth === 0 ? 0 : 2 }}>
@@ -143,6 +171,24 @@ export function CommentsScreen({
               <Text style={{ fontSize: 11, color: palette.textMuted }}>·</Text>
               <Text style={{ fontSize: 11, color: palette.textMuted }}>{node.createdAt}</Text>
             </View>
+
+            {nodeTarget && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                <Text style={{ fontSize: 11, color: palette.textMuted }}>↳ {nodeTarget.label} ·</Text>
+                <Text
+                  style={{
+                    fontSize: targetIsArabic ? 12.5 : 11,
+                    fontFamily: targetIsArabic ? arFont.fontFamily : undefined,
+                    fontWeight: targetIsArabic ? arFont.fontWeight : '600',
+                    color: palette.textSecondary,
+                  }}
+                >
+                  {targetIsArabic
+                    ? formatArabicDisplay(nodeTarget.text, settings.showHareke)
+                    : nodeTarget.text}
+                </Text>
+              </View>
+            )}
 
             <Text style={{ fontSize: 13.5, lineHeight: 19, color: palette.text }}>
               {node.text}
@@ -345,27 +391,63 @@ export function CommentsScreen({
         </View>
 
         {/* YouTube Tarzı Açık Yorum Akışı */}
-        {entry.comments.length === 0 ? (
-          <View style={styles.emptyBox}>
-            <Text style={{ fontSize: 13, fontWeight: '600', color: palette.text }}>
-              Henüz yorum yok
-            </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                color: palette.textMuted,
-                marginTop: 4,
-                textAlign: 'center',
-              }}
-            >
-              Köken, telaffuz veya kullanım hakkında ilk yorumu siz yazın.
-            </Text>
-          </View>
-        ) : (
-          <View style={{ gap: 18 }}>
-            {entry.comments.map((c) => renderNode(c, 0))}
-          </View>
-        )}
+        {(() => {
+          if (entry.comments.length === 0) {
+            return (
+              <View style={styles.emptyBox}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: palette.text }}>
+                  Henüz yorum yok
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: palette.textMuted,
+                    marginTop: 4,
+                    textAlign: 'center',
+                  }}
+                >
+                  Köken, telaffuz veya kullanım hakkında ilk yorumu siz yazın.
+                </Text>
+              </View>
+            );
+          }
+          const matching = contextTarget
+            ? entry.comments.filter((c) => c.target?.key === contextTarget.key)
+            : [];
+          const others = contextTarget
+            ? entry.comments.filter((c) => c.target?.key !== contextTarget.key)
+            : entry.comments;
+          if (contextTarget && matching.length > 0 && others.length > 0) {
+            return (
+              <View style={{ gap: 18 }}>
+                <View style={{ gap: 14 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: palette.textMuted }}>
+                    Bu bölümle ilgili ({matching.length})
+                  </Text>
+                  {matching.map((c) => renderNode(c, 0))}
+                </View>
+                <View
+                  style={{
+                    borderTopWidth: StyleSheet.hairlineWidth,
+                    borderTopColor: palette.border,
+                    paddingTop: 14,
+                    gap: 14,
+                  }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: palette.textMuted }}>
+                    Diğer yorumlar ({others.length})
+                  </Text>
+                  {others.map((c) => renderNode(c, 0))}
+                </View>
+              </View>
+            );
+          }
+          return (
+            <View style={{ gap: 18 }}>
+              {[...matching, ...others].map((c) => renderNode(c, 0))}
+            </View>
+          );
+        })()}
       </ScrollView>
 
       {/* Alta Sabit Yorum Yazma Çubuğu */}
@@ -375,6 +457,56 @@ export function CommentsScreen({
           { backgroundColor: palette.bg, borderTopColor: palette.border },
         ]}
       >
+        {contextTarget && !replyTo && (
+          <View
+            style={[
+              styles.replyBanner,
+              { backgroundColor: palette.surface, borderBottomColor: palette.border },
+            ]}
+          >
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontFamily: arFont.fontFamily,
+                  fontWeight: arFont.fontWeight,
+                  color: palette.text,
+                }}
+              >
+                {formatArabicDisplay(entry.arabic, settings.showHareke)}
+              </Text>
+              <Text style={{ fontSize: 11, color: palette.textMuted }}>·</Text>
+              <Text style={{ fontSize: 11.5, color: palette.textSecondary }}>
+                {contextTarget.label}:
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{
+                  flexShrink: 1,
+                  fontSize: /[\u0600-\u06FF]/.test(contextTarget.text) ? 12.5 : 11.5,
+                  fontFamily: /[\u0600-\u06FF]/.test(contextTarget.text)
+                    ? arFont.fontFamily
+                    : undefined,
+                  fontWeight: '600',
+                  color: palette.text,
+                }}
+              >
+                {/[\u0600-\u06FF]/.test(contextTarget.text)
+                  ? formatArabicDisplay(contextTarget.text, settings.showHareke)
+                  : contextTarget.text}
+              </Text>
+            </View>
+            {onClearContextTarget && (
+              <TouchableOpacity
+                onPress={onClearContextTarget}
+                accessibilityLabel="Konuyu kaldır"
+                style={{ paddingHorizontal: 6, paddingVertical: 2 }}
+              >
+                <Text style={{ fontSize: 16, color: palette.textMuted }}>×</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
         {replyTo && (
           <View
             style={[
@@ -404,7 +536,13 @@ export function CommentsScreen({
             keyboardMode="tr"
             value={draft}
             onChangeText={setDraft}
-            placeholder={replyTo ? 'Yanıt yazın...' : 'Yorum yazın...'}
+            placeholder={
+              replyTo
+                ? 'Yanıt yazın...'
+                : contextTarget
+                  ? 'Bu bölüm hakkında yorum yazın...'
+                  : 'Yorum yazın...'
+            }
             placeholderTextColor={palette.textMuted}
             onSubmitEditing={handleSubmit}
             style={[
