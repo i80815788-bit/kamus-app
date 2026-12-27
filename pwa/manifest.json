@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Kâmûs — Arapça Türkçe Sözlük",
   "short_name": "Kâmûs",
-  "description": "Minimalist, çevrimdışı çalışan topluluk tabanlı Arapça–Türkçe sözlük.",
+  "description": "Minimalist, çevrimdışı çalışan Arapça–Türkçe sözlük.",
   "lang": "tr",
   "dir": "ltr",
   "start_url": "./",

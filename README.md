@@ -1,4 +1,4 @@
-# Kâmûs — Topluluk Tabanlı Arapça Sözlük (iOS / Android)
+# Kâmûs — Arapça Sözlük (iOS / Android)
 
 Hem Fasih Arapça hem de günlük konuşma lehçelerini (Mısır, Şam, Körfez, Mağrip) destekleyen, çevrimdışı çalışabilen ve minimalist siyah-beyaz (açık / koyu tema) tasarıma sahip mobil uygulama projesi.
 
