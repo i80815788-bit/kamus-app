@@ -235,9 +235,9 @@ export function WordDetailScreen({
   const fbSep = (
     <View
       style={{
-        height: 8,
+        height: 3,
         marginHorizontal: -16,
-        backgroundColor: isDarkPalette ? '#1C1C1C' : '#EFEFEF',
+        backgroundColor: isDarkPalette ? '#3A3A3A' : '#B2B2B2',
       }}
     />
   );
@@ -560,7 +560,7 @@ export function WordDetailScreen({
       {fbSep}
 
       {/* Topluluk Anlamları (kutusuz) */}
-      <View style={[styles.section, { paddingVertical: 16 }]}>
+      <View style={[styles.section, { paddingVertical: 12 }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Anlamlar ({entry.meanings.length})
@@ -781,7 +781,7 @@ export function WordDetailScreen({
       {fbSep}
 
       {/* Kelimenin Türü (kutusuz, düzenlenebilir) */}
-      <View style={[styles.section, { paddingVertical: 16 }]}>
+      <View style={[styles.section, { paddingVertical: 12 }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Kelimenin Türü
@@ -863,7 +863,7 @@ export function WordDetailScreen({
       {entry.pos === 'Fiil' && (
         <>
         {fbSep}
-        <View style={[styles.section, { paddingVertical: 16 }]}>
+        <View style={[styles.section, { paddingVertical: 12 }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>
               {(entry.prepositions?.length ?? 0) > 0
@@ -1066,7 +1066,7 @@ export function WordDetailScreen({
       {fbSep}
 
       {/* Örnek Cümleler (kutusuz) */}
-      <View style={[styles.section, { paddingVertical: 16 }]}>
+      <View style={[styles.section, { paddingVertical: 12 }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Örnek Cümleler ({entry.examples.length})
@@ -1223,7 +1223,7 @@ export function WordDetailScreen({
       {relatedEntries.length > 0 && (
         <>
           {fbSep}
-          <View style={[styles.section, { paddingVertical: 16 }]}>
+          <View style={[styles.section, { paddingVertical: 12 }]}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: palette.text }]}>
                 İlişkili Olduğu Kelimeler ({relatedEntries.length})
@@ -1303,7 +1303,7 @@ export function WordDetailScreen({
       {sameRootEntries.length > 0 && (
         <>
           {fbSep}
-          <View style={[styles.section, { paddingVertical: 16 }]}>
+          <View style={[styles.section, { paddingVertical: 12 }]}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: palette.text }]}>
                 Aynı Kökten Kelimeler ({sameRootEntries.length})

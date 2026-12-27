@@ -634,13 +634,13 @@
       box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
     }
     .fb-section-sep {
-      height: 8px;
-      background-color: #efefef;
+      height: 3px;
+      background-color: #b2b2b2;
       margin-left: -1rem;
       margin-right: -1rem;
     }
     #app[data-theme="dark"] .fb-section-sep {
-      background-color: #1c1c1c;
+      background-color: #3a3a3a;
     }
   </style>
 </head>
@@ -3767,7 +3767,7 @@
       const prepPx = Math.max(20, sz.wordPx - 4);
       const prepsSectionHtml = entry.pos === 'Fiil' ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-4 space-y-2">
+        <section class="py-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">${preps.length > 0 ? `Harf-i Cer ile Kullanım (${preps.length})` : 'Harf-i Cer'}</h2>
             <button id="toggleAddPrepBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddPrep ? 'Vazgeç' : '+ Ekle'}</button>
@@ -3896,7 +3896,7 @@
       const subTypeInfo = inferWordSubType(entry, babInfo);
       const subTypeSectionHtml = `
         <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-4 space-y-2">
+        <section class="py-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">Kelimenin Türü</h2>
             <button id="toggleEditSubTypeBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" style="color: var(--text-muted);" aria-label="Kelimenin türünü düzenle" title="Düzenle">
@@ -3927,7 +3927,7 @@
       const visibleRelated = state.showAllRelated ? relatedEntries : relatedEntries.slice(0, 6);
       const relatedSectionHtml = relatedEntries.length > 0 ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-4 space-y-2">
+        <section class="py-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">İlişkili Olduğu Kelimeler (${relatedEntries.length})</h2>
           </div>
@@ -3955,7 +3955,7 @@
       const visibleSameRoot = state.showAllSameRoot ? sameRootEntries : sameRootEntries.slice(0, 6);
       const sameRootSectionHtml = sameRootEntries.length > 0 ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-4 space-y-2">
+        <section class="py-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">Aynı Kökten Kelimeler (${sameRootEntries.length})</h2>
             ${formattedRoot ? `<span class="ar-text text-xs" style="color: var(--text-muted);">${escapeHtml(formattedRoot)}</span>` : ''}
@@ -4072,7 +4072,7 @@
 
           <!-- Topluluk Anlamları (kutusuz) -->
           <div class="fb-section-sep" aria-hidden="true"></div>
-          <section class="py-4 space-y-2">
+          <section class="py-3 space-y-2">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-semibold">Anlamlar (${entry.meanings.length})</h2>
               <button id="toggleAddMeaningBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddMeaning ? 'Vazgeç' : '+ Anlam Öner'}</button>
@@ -4097,7 +4097,7 @@
 
           <!-- Örnek Cümleler (kutusuz) -->
           <div class="fb-section-sep" aria-hidden="true"></div>
-          <section class="py-4 space-y-2">
+          <section class="py-3 space-y-2">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-semibold">Örnek Cümleler (${entry.examples.length})</h2>
               <button id="toggleAddExampleBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddExample ? 'Vazgeç' : '+ Örnek Ekle'}</button>
