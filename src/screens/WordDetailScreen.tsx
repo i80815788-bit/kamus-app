@@ -513,65 +513,19 @@ export function WordDetailScreen({
             )}
           </TouchableOpacity>
         )}
-
-        <View
-          style={{
-            paddingVertical: 10,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderColor: palette.border,
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Text style={{ fontSize: 12, color: palette.textMuted }}>
-              {entry.meanings.length} anlam
-            </Text>
-            <Text style={{ fontSize: 12, color: palette.textMuted }}>
-              {entry.examples.length} örnek
-            </Text>
-            <TouchableOpacity
-              onPress={() => {
-                setSelectedTarget(null);
-                onOpenComments(null);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Yorum ve tartışma sayfasını aç"
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 5,
-                paddingVertical: 2,
-              }}
-            >
-              <CommentBubbleIcon color={palette.textMuted} size={15} />
-              <Text style={{ fontSize: 12, fontWeight: '600', color: palette.textMuted }}>
-                {countAllComments(entry)}
-              </Text>
-            </TouchableOpacity>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <TouchableOpacity
-              onPress={() =>
-                Alert.alert('Kopyalandı', formatArabicDisplay(entry.arabic, settings.showHareke))
-              }
-              accessibilityLabel="Kelimeyi kopyala"
-              style={{ padding: 4 }}
-            >
-              <Text style={{ fontSize: 14, color: palette.textMuted }}>⧉</Text>
-            </TouchableOpacity>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: palette.text }}>
-              {totalVotesCount} oy
-            </Text>
-          </View>
-        </View>
       </View>
 
       {/* Topluluk Anlamları (kutusuz) */}
-      <View style={styles.section}>
+      <View
+        style={[
+          styles.section,
+          {
+            paddingTop: 22,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: palette.border,
+          },
+        ]}
+      >
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Anlamlar ({entry.meanings.length})
@@ -779,11 +733,6 @@ export function WordDetailScreen({
                   {!!cleanNote && (
                     <Text style={{ fontSize: 12, color: palette.textSecondary, lineHeight: 18 }}>
                       {cleanNote}
-                    </Text>
-                  )}
-                  {!!showAuthor && (
-                    <Text style={{ fontSize: 11, color: palette.textMuted }}>
-                      {m.author} · {m.createdAt}
                     </Text>
                   )}
                 </>
@@ -1162,7 +1111,6 @@ export function WordDetailScreen({
                 {formatArabicDisplay(ex.arabic, settings.showHareke)}
               </Text>
               <Text style={{ fontSize: 13, color: palette.textSecondary }}>{ex.turkish}</Text>
-              <Text style={{ fontSize: 11, color: palette.textMuted }}>{ex.author}</Text>
             </TouchableOpacity>
           );
         })}

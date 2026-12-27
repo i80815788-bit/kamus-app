@@ -3312,7 +3312,6 @@
                 </div>
               </div>
               ${cleanNote ? `<p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(cleanNote)}</p>` : ''}
-              ${showAuthor ? `<p class="text-xs" style="color: var(--text-muted);">${escapeHtml(m.author)} · ${escapeHtml(m.createdAt || 'Bugün')}</p>` : ''}
             `}
           </div>
         `;
@@ -3331,7 +3330,6 @@
           </div>
           <p class="ar-text ${arFontClass()} text-right" style="font-size: ${sz.bodyPx}px;">${escapeHtml(displayArabic(ex.arabic))}</p>
           <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(ex.turkish)}</p>
-          <p class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(ex.author)}</p>
         </div>
       `).join('');
 
@@ -3442,27 +3440,10 @@
                 ${entry.translit ? `<p class="text-xs font-medium" style="color: var(--text-muted);">/${escapeHtml(entry.translit)}/</p>` : ''}
               </div>
             `}
-
-            <div class="py-2.5 border-t border-b hairline flex items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
-              <div class="flex items-center gap-3 min-w-0">
-                <span>${entry.meanings.length} anlam</span>
-                <span>${entry.examples.length} örnek</span>
-                <button id="openCommentsBtn" type="button" class="inline-flex items-center gap-1 py-0.5 transition-opacity hover:opacity-75" aria-label="Yorum ve tartışma sayfasını aç" title="Yorumlar">
-                  ${commentBubbleSvg(15)}
-                  <span class="font-medium">${countAllComments(entry)}</span>
-                </button>
-              </div>
-              <div class="flex items-center gap-3 shrink-0">
-                <button id="copyWordBtn" type="button" class="w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-75" aria-label="Kelimeyi kopyala" title="Kelimeyi kopyala">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                </button>
-                <span class="font-semibold" style="color: var(--text);">${votes} oy</span>
-              </div>
-            </div>
           </section>
 
           <!-- Topluluk Anlamları (kutusuz) -->
-          <section class="space-y-2">
+          <section class="pt-6 border-t hairline space-y-2">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-semibold">Anlamlar (${entry.meanings.length})</h2>
               <button id="toggleAddMeaningBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddMeaning ? 'Vazgeç' : '+ Anlam Öner'}</button>
@@ -3596,11 +3577,14 @@
         });
       });
 
-      document.getElementById('copyWordBtn').addEventListener('click', () => {
-        const text = displayArabic(entry.arabic);
-        navigator.clipboard?.writeText(text).catch(() => {});
-        showToast(`“${text}” panoya kopyalandı`);
-      });
+      const copyWordBtn = document.getElementById('copyWordBtn');
+      if (copyWordBtn) {
+        copyWordBtn.addEventListener('click', () => {
+          const text = displayArabic(entry.arabic);
+          navigator.clipboard?.writeText(text).catch(() => {});
+          showToast(`“${text}” panoya kopyalandı`);
+        });
+      }
 
       const toggleEditVfBtn = document.getElementById('toggleEditVerbFormsBtn');
       if (toggleEditVfBtn) {
