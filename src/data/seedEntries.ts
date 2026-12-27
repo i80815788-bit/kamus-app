@@ -859,7 +859,7 @@ const FAMILY_RELATED_GROUP: string[] = [
   'w_ibn',         // اِبْنٌ - Oğul
   'wf_f3490798',   // اِبْنَة - Kız evlat
   'wp2_99504d6d',  // أبْنَاء - Çocuklar
-  'wf_53a1c1bb',   // زَوَّجَ - Eş, kocam
+  'w_zawj',        // زَوْجٌ - Eş, kocam
   'wf_bfcd017b',   // زَوْجَة - Eş, karım
   'wf_e52b749c',   // حَفِيد - Torun
 ];
@@ -870,15 +870,288 @@ const RELATED_ROOT_FILLS: Record<string, string> = {
   wf_6442e53c: 'خ-و-ل',
   wf_f3490798: 'ب-ن-ي',
   wp2_99504d6d: 'ب-ن-ي',
-  wf_53a1c1bb: 'ز-و-ج',
   wf_bfcd017b: 'ز-و-ج',
 };
 
 const RELATED_MEANING_PREPENDS: Record<string, string> = {
   wp2_99504d6d: 'Çocuklar, halk',
-  wf_53a1c1bb: 'Eş, kocam, çift, eş (çiftin teki), partner',
   wf_bfcd017b: 'Eş, karım, karı, zevce, cins, sınıf, tip',
 };
+
+function applyZawjEntries(entries: WordEntry[]): WordEntry[] {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+
+  // 1. زَوْجٌ (İsim) — eski wf_53a1c1bb kaydındaki tüm isim anlamları buraya taşınır
+  if (!byId.has('w_zawj')) {
+    const zawjNoun: WordEntry = {
+      id: 'w_zawj',
+      arabic: 'زَوْجٌ',
+      translit: 'zevc',
+      root: 'ز-و-ج',
+      pos: 'İsim',
+      subType: 'Câmîd İsim',
+      dialect: 'Fasih',
+      plurals: ['أَزْوَاج'],
+      createdAt: '2026-12-27',
+      meanings: [
+        {
+          id: 'w_zawj_m1',
+          text: 'Eş, kocam, çift, eş (çiftin teki), partner',
+          note: 'Çoğulu: أَزْوَاج (ezvâc). Fiil olan زَوَّجَ (evlendirmek) ile karıştırılmamalıdır.',
+          author: 'Kâmûs Editör',
+          votes: 12,
+          userVote: 0,
+          verified: true,
+          createdAt: '2026-12-27',
+        },
+      ],
+      examples: [
+        {
+          id: 'w_zawj_e1',
+          arabic: 'زَوْجِي يَعْمَلُ مُهَنْدِسًا.',
+          turkish: 'Eşim (kocam) mühendis olarak çalışıyor.',
+          context: 'Günlük',
+          author: 'Kâmûs Editör',
+          votes: 9,
+          userVote: 0,
+        },
+      ],
+      comments: [],
+    };
+    entries.push(zawjNoun);
+    byId.set(zawjNoun.id, zawjNoun);
+  }
+
+  // 2. زَوَّجَ (Fiil, Tef‘îl babı) — yanlışlıkla İsim kaydedilmiş wf_53a1c1bb düzeltilir
+  const zawwaja = byId.get('wf_53a1c1bb');
+  if (zawwaja) {
+    zawwaja.arabic = 'زَوَّجَ';
+    zawwaja.translit = 'zevvece';
+    zawwaja.root = 'ز-و-ج';
+    zawwaja.pos = 'Fiil';
+    zawwaja.bab = 'تفعيل';
+    zawwaja.subType = 'Mezîd Fiil';
+    zawwaja.plurals = undefined;
+    zawwaja.verbForms = {
+      muzari: 'يُزَوِّجُ',
+      masdar: 'تَزْوِيج',
+      emir: 'زَوِّجْ',
+      maziTr: 'Evlendirdi',
+      muzariTr: 'Evlendiriyor',
+      masdarTr: 'Evlendirmek',
+      emirTr: 'Evlendir',
+    };
+    zawwaja.meanings = [
+      {
+        id: 'wf_53a1c1bb_m1',
+        text: 'Evlendirmek, eşleştirmek, çiftleştirmek, birleştirmek, bağlamak',
+        note: 'Tef‘îl babı (ز-و-ج kökü). Kızını/oğlunu nikâhlamak; hayvan, bitki veya iki şeyi bir araya getirmek; mecazî ve belâğî kullanımda bağlamak. Fıkıh ve belâgat metinlerinde أَنْكَحَ ile yakın anlamlıdır; modern Arapçada بَيْنَ ile iki fikri/ekolü uzlaştırmak anlamı öne çıkar. Kısa kıyas: زَوَّجَ (evlendirmek, etken-ettirgen) · تَزَوَّجَ بِ (evlenmek, dönüşlü) · اِزْدَوَجَ (çiftleşmek, ikilenmek).',
+        author: 'Kâmûs Editör',
+        votes: 18,
+        userVote: 0,
+        verified: true,
+        createdAt: '2026-12-27',
+      },
+    ];
+    zawwaja.prepositions = [
+      { id: 'wf_53a1c1bb_p1', prep: 'بِ', meaning: 'Birini ... ile evlendirmek / nikâhlamak' },
+      { id: 'wf_53a1c1bb_p2', prep: 'مِنْ', meaning: 'Birini ... ile evlendirmek / nikâhlamak' },
+      { id: 'wf_53a1c1bb_p3', prep: 'بَيْنَ', meaning: 'İki kişi veya şey arasında eşleştirme yapmak, bağdaştırmak' },
+      { id: 'wf_53a1c1bb_p4', prep: 'لِ', meaning: 'Birine eş/çift tahsis etmek (kıraat/tefsir bağlamı)' },
+    ];
+    zawwaja.examples = [
+      {
+        id: 'wf_53a1c1bb_e1',
+        arabic: 'زَوَّجَ الرَّجُلُ ابْنَتَهُ.',
+        turkish: 'Adam kızını evlendirdi. (doğrudan nesne)',
+        context: 'Günlük',
+        author: 'Kâmûs Editör',
+        votes: 14,
+        userVote: 0,
+      },
+      {
+        id: 'wf_53a1c1bb_e2',
+        arabic: 'زَوَّجَ الْأَبُ ابْنَهُ فَتَاةً صَالِحَةً.',
+        turkish: 'Baba oğlunu saliha bir kızla evlendirdi. (iki nesneli)',
+        context: 'Günlük',
+        author: 'Kâmûs Editör',
+        votes: 13,
+        userVote: 0,
+      },
+      {
+        id: 'wf_53a1c1bb_e3',
+        arabic: 'زَوَّجَ الشَّيْخُ الشَّابَّ بِابْنَةِ عَمِّهِ.',
+        turkish: 'Hoca genci amcasının kızıyla nikâhladı.',
+        context: 'Günlük',
+        author: 'Kâmûs Editör',
+        votes: 12,
+        userVote: 0,
+      },
+      {
+        id: 'wf_53a1c1bb_e4',
+        arabic: 'يُحَاوِلُ الْبَاحِثُ أَنْ يُزَوِّجَ بَيْنَ الْمَنْهَجَيْنِ.',
+        turkish: 'Araştırmacı iki yöntemi bağdaştırmaya çalışıyor.',
+        context: 'Akademik',
+        author: 'Kâmûs Editör',
+        votes: 11,
+        userVote: 0,
+      },
+      {
+        id: 'wf_53a1c1bb_e5',
+        arabic: 'زَوَّجْنَاهُمْ لِحُورٍ عِينٍ.',
+        turkish: 'Onları ceylan gözlü hurilerle eşleştirdik. (örnek kalıp)',
+        context: 'Edebi',
+        author: 'Kâmûs Editör',
+        votes: 10,
+        userVote: 0,
+      },
+    ];
+    zawwaja.relatedIds = ['w_zaja', 'we_72515fe5', 'w_izdawaja', 'w_zawj', 'wf_bfcd017b'];
+  }
+
+  // 3. زَاجَ (Kök Fiil, Sülâsî ز-و-ج)
+  if (!byId.has('w_zaja')) {
+    const zajaVerb: WordEntry = {
+      id: 'w_zaja',
+      arabic: 'زَاجَ',
+      translit: 'zâce',
+      root: 'ز-و-ج',
+      pos: 'Fiil',
+      bab: '1.Bab',
+      subType: 'Sülâsî Fiil',
+      dialect: 'Fasih',
+      createdAt: '2026-12-27',
+      verbForms: {
+        muzari: 'يَزُوجُ',
+        masdar: 'زَوْج',
+        emir: 'زُجْ',
+        maziTr: 'Karıştı',
+        muzariTr: 'Karışıyor',
+        masdarTr: 'Karışmak',
+        emirTr: 'Karış',
+      },
+      meanings: [
+        {
+          id: 'w_zaja_m1',
+          text: 'Karışmak, birbirine girmek, karıştırmak, bozulmak, bulanmak',
+          note: "Klasik sözlüklerde (ör. Lisânü'l-Arab, el-Kāmûsu'l-Muhît) زَاجَ (يَزُوجُ) sülâsî fiili 'karışmak, birbirine girmek, bozulmak/bulanmak' anlamlarını taşır; evlilik ve eşlik anlamı ise pratikte daha çok nadir kullanılan زَوِجَ (eş olmak, birleşmek) çizgisi ile تَزَوَّجَ / اِزْدَوَجَ türevlerinde görünür.",
+          author: 'Kâmûs Editör',
+          votes: 14,
+          userVote: 0,
+          verified: true,
+          createdAt: '2026-12-27',
+        },
+      ],
+      prepositions: [
+        { id: 'w_zaja_p1', prep: 'بِ', meaning: 'Bir şeyle karışmak, birbirine girmek' },
+        { id: 'w_zaja_p2', prep: 'بَيْنَ', meaning: 'İki şeyin arasını bozmak / karıştırmak' },
+      ],
+      examples: [
+        {
+          id: 'w_zaja_e1',
+          arabic: 'زَاجَ الْمَاءُ بِاللَّبَنِ.',
+          turkish: 'Su sütle karıştı. (geçişsiz sözlük örneği)',
+          context: 'Edebi',
+          author: 'Kâmûs Editör',
+          votes: 10,
+          userVote: 0,
+        },
+        {
+          id: 'w_zaja_e2',
+          arabic: 'زَاجَ الْعَطَّارُ الطِّيبَ.',
+          turkish: 'Aktar kokuyu (başka maddeyle) karıştırdı.',
+          context: 'Edebi',
+          author: 'Kâmûs Editör',
+          votes: 9,
+          userVote: 0,
+        },
+        {
+          id: 'w_zaja_e3',
+          arabic: 'زَاجَ النَّمَّامُ بَيْنَ الصَّدِيقَيْنِ.',
+          turkish: 'Kovucu iki dostun arasını karıştırdı.',
+          context: 'Edebi',
+          author: 'Kâmûs Editör',
+          votes: 9,
+          userVote: 0,
+        },
+        {
+          id: 'w_zaja_e4',
+          arabic: 'زَوِجَ الْقَوْمُ.',
+          turkish: 'Kavim eşleşti / bir araya geldi. (nadir klasik kullanım: زَوِجَ)',
+          context: 'Edebi',
+          author: 'Kâmûs Editör',
+          votes: 8,
+          userVote: 0,
+        },
+      ],
+      relatedIds: ['wf_53a1c1bb', 'we_72515fe5', 'w_izdawaja', 'w_zawj'],
+      comments: [],
+    };
+    entries.push(zajaVerb);
+    byId.set(zajaVerb.id, zajaVerb);
+  }
+
+  // 4. اِزْدَوَجَ (İfti‘âl babı — kıyas fiili)
+  if (!byId.has('w_izdawaja')) {
+    const izdawaja: WordEntry = {
+      id: 'w_izdawaja',
+      arabic: 'اِزْدَوَجَ',
+      translit: 'izdevece',
+      root: 'ز-و-ج',
+      pos: 'Fiil',
+      bab: 'افتعال',
+      subType: 'Mezîd Fiil',
+      dialect: 'Fasih',
+      createdAt: '2026-12-27',
+      verbForms: {
+        muzari: 'يَزْدَوِجُ',
+        masdar: 'اِزْدِوَاج',
+        emir: 'اِزْدَوِجْ',
+        maziTr: 'Çiftleşti',
+        muzariTr: 'Çiftleşiyor',
+        masdarTr: 'Çiftleşmek',
+        emirTr: 'Çiftleş',
+      },
+      meanings: [
+        {
+          id: 'w_izdawaja_m1',
+          text: 'Çiftleşmek, ikilenmek',
+          note: 'İfti‘âl babı (karşılıklı/dönüşlü). Kısa kıyas: زَوَّجَ (evlendirmek) · تَزَوَّجَ بِ (evlenmek) · اِزْدَوَجَ (çiftleşmek, ikilenmek).',
+          author: 'Kâmûs Editör',
+          votes: 10,
+          userVote: 0,
+          verified: true,
+          createdAt: '2026-12-27',
+        },
+      ],
+      examples: [],
+      relatedIds: ['wf_53a1c1bb', 'we_72515fe5', 'w_zaja', 'w_zawj'],
+      comments: [],
+    };
+    entries.push(izdawaja);
+    byId.set(izdawaja.id, izdawaja);
+  }
+
+  // 5. Mevcut تَزَوَّجَ fiiline بِ harf-i ceri ve kıyas bağlantıları eklenir
+  const tazawwaja = byId.get('we_72515fe5');
+  if (tazawwaja) {
+    if (!tazawwaja.prepositions) tazawwaja.prepositions = [];
+    if (!tazawwaja.prepositions.some((p) => p.prep === 'بِ')) {
+      tazawwaja.prepositions.push({
+        id: 'we_72515fe5_p1',
+        prep: 'بِ',
+        meaning: 'Biriyle evlenmek (dönüşlü kullanım)',
+      });
+    }
+    const existingRel = Array.isArray(tazawwaja.relatedIds) ? [...tazawwaja.relatedIds] : [];
+    for (const rid of ['wf_53a1c1bb', 'w_zaja', 'w_izdawaja', 'w_zawj', 'wf_bfcd017b']) {
+      if (!existingRel.includes(rid)) existingRel.push(rid);
+    }
+    tazawwaja.relatedIds = existingRel;
+  }
+
+  return entries;
+}
 
 function applyRelatedWordGroups(entries: WordEntry[]): WordEntry[] {
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -911,5 +1184,5 @@ function applyRelatedWordGroups(entries: WordEntry[]): WordEntry[] {
 const PDF_MERGED_ENTRIES: WordEntry[] = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
 const YDS_MERGED_ENTRIES: WordEntry[] = mergeWithYdsWords(PDF_MERGED_ENTRIES);
 export const SEED_ENTRIES: WordEntry[] = applyRelatedWordGroups(
-  mergeWithYdsPdfExtra(YDS_MERGED_ENTRIES),
+  applyZawjEntries(mergeWithYdsPdfExtra(YDS_MERGED_ENTRIES)),
 );
