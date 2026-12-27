@@ -92,6 +92,7 @@ export interface WordEntry {
   bab?: string;
   verbForms?: VerbForms;
   plurals?: string[];
+  relatedIds?: string[];
   prepositions?: VerbPreposition[];
   meanings: MeaningEntry[];
   examples: ExampleSentence[];

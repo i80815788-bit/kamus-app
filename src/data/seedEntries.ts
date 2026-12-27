@@ -847,6 +847,69 @@ function mergeWithYdsPdfExtra(baseEntries: WordEntry[]): WordEntry[] {
   return entries;
 }
 
+const FAMILY_RELATED_GROUP: string[] = [
+  'w_ab',          // أَبٌ - Baba
+  'w_umm',         // أُمٌّ - Anne
+  'w_akh',         // أَخٌ - Erkek kardeş
+  'w_ukht',        // أُخْتٌ - Kız kardeş
+  'wf_9fb88aa8',   // جَدّ - Dede
+  'wf_7a1c0096',   // جَدَّة - Nine
+  'wf_60af83df',   // عَمّْ - Amca
+  'wf_6442e53c',   // خالة - Teyze
+  'w_ibn',         // اِبْنٌ - Oğul
+  'wf_f3490798',   // اِبْنَة - Kız evlat
+  'wp2_99504d6d',  // أبْنَاء - Çocuklar
+  'wf_53a1c1bb',   // زَوَّجَ - Eş, kocam
+  'wf_bfcd017b',   // زَوْجَة - Eş, karım
+  'wf_e52b749c',   // حَفِيد - Torun
+];
+
+const RELATED_ROOT_FILLS: Record<string, string> = {
+  wf_9fb88aa8: 'ج-د-د',
+  wf_60af83df: 'ع-م-م',
+  wf_6442e53c: 'خ-و-ل',
+  wf_f3490798: 'ب-ن-ي',
+  wp2_99504d6d: 'ب-ن-ي',
+  wf_53a1c1bb: 'ز-و-ج',
+  wf_bfcd017b: 'ز-و-ج',
+};
+
+const RELATED_MEANING_PREPENDS: Record<string, string> = {
+  wp2_99504d6d: 'Çocuklar, halk',
+  wf_53a1c1bb: 'Eş, kocam, çift, eş (çiftin teki), partner',
+  wf_bfcd017b: 'Eş, karım, karı, zevce, cins, sınıf, tip',
+};
+
+function applyRelatedWordGroups(entries: WordEntry[]): WordEntry[] {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const presentIds = FAMILY_RELATED_GROUP.filter((id) => byId.has(id));
+
+  for (const id of presentIds) {
+    const entry = byId.get(id)!;
+    const fillRoot = RELATED_ROOT_FILLS[id];
+    if (fillRoot && (!entry.root || entry.root === '—')) {
+      entry.root = fillRoot;
+    }
+    const prependText = RELATED_MEANING_PREPENDS[id];
+    if (prependText && entry.meanings.length > 0) {
+      const first = entry.meanings[0];
+      if (!first.text.toLocaleLowerCase('tr').startsWith(prependText.split(',')[0].toLocaleLowerCase('tr'))) {
+        entry.meanings = [{ ...first, text: prependText }, ...entry.meanings.slice(1)];
+      }
+    }
+    const existing = Array.isArray(entry.relatedIds) ? entry.relatedIds : [];
+    const merged = [...existing];
+    for (const rid of presentIds) {
+      if (rid !== id && !merged.includes(rid)) merged.push(rid);
+    }
+    entry.relatedIds = merged;
+  }
+
+  return entries;
+}
+
 const PDF_MERGED_ENTRIES: WordEntry[] = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
 const YDS_MERGED_ENTRIES: WordEntry[] = mergeWithYdsWords(PDF_MERGED_ENTRIES);
-export const SEED_ENTRIES: WordEntry[] = mergeWithYdsPdfExtra(YDS_MERGED_ENTRIES);
+export const SEED_ENTRIES: WordEntry[] = applyRelatedWordGroups(
+  mergeWithYdsPdfExtra(YDS_MERGED_ENTRIES),
+);

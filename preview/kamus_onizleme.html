@@ -1569,6 +1569,66 @@
       return entries;
     }
 
+    const FAMILY_RELATED_GROUP = [
+      'w_ab',          // أَبٌ - Baba
+      'w_umm',         // أُمٌّ - Anne
+      'w_akh',         // أَخٌ - Erkek kardeş
+      'w_ukht',        // أُخْتٌ - Kız kardeş
+      'wf_9fb88aa8',   // جَدّ - Dede
+      'wf_7a1c0096',   // جَدَّة - Nine
+      'wf_60af83df',   // عَمّْ - Amca
+      'wf_6442e53c',   // خالة - Teyze
+      'w_ibn',         // اِبْنٌ - Oğul
+      'wf_f3490798',   // اِبْنَة - Kız evlat
+      'wp2_99504d6d',  // أبْنَاء - Çocuklar
+      'wf_53a1c1bb',   // زَوَّجَ - Eş, kocam
+      'wf_bfcd017b',   // زَوْجَة - Eş, karım
+      'wf_e52b749c'    // حَفِيد - Torun
+    ];
+
+    const RELATED_ROOT_FILLS = {
+      wf_9fb88aa8: 'ج-د-د',
+      wf_60af83df: 'ع-م-م',
+      wf_6442e53c: 'خ-و-ل',
+      wf_f3490798: 'ب-ن-ي',
+      wp2_99504d6d: 'ب-ن-ي',
+      wf_53a1c1bb: 'ز-و-ج',
+      wf_bfcd017b: 'ز-و-ج'
+    };
+
+    const RELATED_MEANING_PREPENDS = {
+      wp2_99504d6d: 'Çocuklar, halk',
+      wf_53a1c1bb: 'Eş, kocam, çift, eş (çiftin teki), partner',
+      wf_bfcd017b: 'Eş, karım, karı, zevce, cins, sınıf, tip'
+    };
+
+    function applyRelatedWordGroups(entries) {
+      const byId = new Map(entries.map(e => [e.id, e]));
+      const presentIds = FAMILY_RELATED_GROUP.filter(id => byId.has(id));
+      for (const id of presentIds) {
+        const entry = byId.get(id);
+        const fillRoot = RELATED_ROOT_FILLS[id];
+        if (fillRoot && (!entry.root || entry.root === '—')) {
+          entry.root = fillRoot;
+        }
+        const prependText = RELATED_MEANING_PREPENDS[id];
+        if (prependText && entry.meanings && entry.meanings.length > 0) {
+          const first = entry.meanings[0];
+          const firstHead = prependText.split(',')[0].toLocaleLowerCase('tr');
+          if (!(first.text || '').toLocaleLowerCase('tr').startsWith(firstHead)) {
+            entry.meanings = [{ ...first, text: prependText }, ...entry.meanings.slice(1)];
+          }
+        }
+        const existing = Array.isArray(entry.relatedIds) ? entry.relatedIds : [];
+        const merged = [...existing];
+        for (const rid of presentIds) {
+          if (rid !== id && !merged.includes(rid)) merged.push(rid);
+        }
+        entry.relatedIds = merged;
+      }
+      return entries;
+    }
+
     const PDF_MERGED_ENTRIES = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
     const SEED_ENTRIES = mergeWithYdsWords(PDF_MERGED_ENTRIES);
     const SEED_BY_ID = new Map(SEED_ENTRIES.map(e => [e.id, e]));
@@ -1982,6 +2042,7 @@
         ...seed,
         verbForms: seed.verbForms ? { ...seed.verbForms } : undefined,
         plurals: Array.isArray(seed.plurals) ? [...seed.plurals] : undefined,
+        relatedIds: Array.isArray(seed.relatedIds) ? [...seed.relatedIds] : undefined,
         prepositions: Array.isArray(seed.prepositions) ? seed.prepositions.map(p => ({ ...p })) : undefined,
         meanings: seed.meanings.map(m => ({ ...m })),
         examples: seed.examples.map(ex => ({ ...ex })),
@@ -2058,6 +2119,8 @@
         entries.forEach(e => SEED_BY_ID.set(e.id, e));
       }
     })(SEED_ENTRIES);
+
+    applyRelatedWordGroups(SEED_ENTRIES);
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
     SEED_ENTRIES.forEach(ensureIndexed);
@@ -2213,7 +2276,8 @@
       editingPrepId: null,
       editingVerbForms: false,
       editingSubType: false,
-      showAllSameRoot: false
+      showAllSameRoot: false,
+      showAllRelated: false
     };
 
     function saveEntries() {
@@ -2664,6 +2728,22 @@
         return totalVotes(b) - totalVotes(a);
       });
       return matches;
+    }
+
+    function findRelatedEntries(entry) {
+      const ids = entry && entry.relatedIds;
+      if (!Array.isArray(ids) || ids.length === 0) return [];
+      const byId = new Map(state.entries.map(e => [e.id, e]));
+      const seen = new Set();
+      const out = [];
+      for (const rid of ids) {
+        if (rid === entry.id || seen.has(rid)) continue;
+        const hit = byId.get(rid);
+        if (!hit) continue;
+        seen.add(rid);
+        out.push(hit);
+      }
+      return out;
     }
 
     function normalizeWithInternalHareke(input) {
@@ -3559,6 +3639,34 @@
         </section>
       `;
 
+      const relatedEntries = findRelatedEntries(entry);
+      const visibleRelated = state.showAllRelated ? relatedEntries : relatedEntries.slice(0, 6);
+      const relatedSectionHtml = relatedEntries.length > 0 ? `
+        <div class="fb-section-sep" aria-hidden="true"></div>
+        <section class="py-4 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">İlişkili Olduğu Kelimeler (${relatedEntries.length})</h2>
+          </div>
+          <div class="divide-y hairline">
+            ${visibleRelated.map(rel => {
+              const relTop = [...rel.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))[0];
+              const relTr = relTop ? getFirstMeaning(relTop.text) || relTop.text : '—';
+              return `
+                <button type="button" data-related-id="${rel.id}" class="w-full py-2.5 px-1.5 -mx-1.5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-75">
+                  <span class="text-sm min-w-0 flex-1 truncate" style="color: var(--text-secondary);">${escapeHtml(relTr)}</span>
+                  <span class="ar-text ${arFontClass()} shrink-0" dir="rtl" style="font-size: ${Math.max(19, sz.wordPx - 6)}px; color: var(--text);">${escapeHtml(displayArabic(rel.arabic))}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${relatedEntries.length > 6 ? `
+            <button type="button" id="toggleAllRelatedBtn" class="pt-1 text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">
+              ${state.showAllRelated ? 'Daha az göster' : `Tümünü gör (${relatedEntries.length})`}
+            </button>
+          ` : ''}
+        </section>
+      ` : '';
+
       const sameRootEntries = findSameRootEntries(entry);
       const visibleSameRoot = state.showAllSameRoot ? sameRootEntries : sameRootEntries.slice(0, 6);
       const sameRootSectionHtml = sameRootEntries.length > 0 ? `
@@ -3727,6 +3835,8 @@
             </div>
           </section>
 
+          ${relatedSectionHtml}
+
           ${sameRootSectionHtml}
         </div>
       `;
@@ -3758,6 +3868,34 @@
           renderDetailView();
         });
       }
+      const toggleAllRelatedBtn = document.getElementById('toggleAllRelatedBtn');
+      if (toggleAllRelatedBtn) {
+        toggleAllRelatedBtn.addEventListener('click', () => {
+          state.showAllRelated = !state.showAllRelated;
+          renderDetailView();
+        });
+      }
+      main.querySelectorAll('[data-related-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.dataset.relatedId;
+          if (!targetId) return;
+          state.detailHistory.push(entry.id);
+          state.editingMeaningId = null;
+          state.editingPrepId = null;
+          state.editingVerbForms = false;
+          state.editingSubType = false;
+          state.showAllSameRoot = false;
+          state.showAllRelated = false;
+          state.showAddMeaning = false;
+          state.showAddPrep = false;
+          state.showAddExample = false;
+          state.detailSelectedTarget = null;
+          state.commentContextTarget = null;
+          state.selectedWordId = targetId;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
       const toggleAllSameRootBtn = document.getElementById('toggleAllSameRootBtn');
       if (toggleAllSameRootBtn) {
         toggleAllSameRootBtn.addEventListener('click', () => {
@@ -3775,6 +3913,7 @@
           state.editingVerbForms = false;
           state.editingSubType = false;
           state.showAllSameRoot = false;
+          state.showAllRelated = false;
           state.showAddMeaning = false;
           state.showAddPrep = false;
           state.showAddExample = false;
@@ -3795,6 +3934,7 @@
           state.editingVerbForms = false;
           state.editingSubType = false;
           state.showAllSameRoot = false;
+          state.showAllRelated = false;
           state.showAddMeaning = false;
           state.showAddPrep = false;
           state.showAddExample = false;
@@ -4925,6 +5065,7 @@
       state.commentContextTarget = null;
       state.editingSubType = false;
       state.showAllSameRoot = false;
+      state.showAllRelated = false;
       state.selectedWordId = null;
       state.tab = 'search';
       render();
@@ -4951,6 +5092,7 @@
         state.editingVerbForms = false;
         state.editingSubType = false;
         state.showAllSameRoot = false;
+        state.showAllRelated = false;
         state.showAddMeaning = false;
         state.showAddExample = false;
         state.showCommentsPage = false;

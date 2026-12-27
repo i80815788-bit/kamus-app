@@ -253,3 +253,19 @@ export function findSameRootEntries(entry: WordEntry, allEntries: WordEntry[]): 
 
   return matches;
 }
+
+export function findRelatedEntries(entry: WordEntry, allEntries: WordEntry[]): WordEntry[] {
+  const ids = entry.relatedIds;
+  if (!ids || ids.length === 0) return [];
+  const byId = new Map(allEntries.map((e) => [e.id, e]));
+  const seen = new Set<string>();
+  const out: WordEntry[] = [];
+  for (const rid of ids) {
+    if (rid === entry.id || seen.has(rid)) continue;
+    const hit = byId.get(rid);
+    if (!hit) continue;
+    seen.add(rid);
+    out.push(hit);
+  }
+  return out;
+}

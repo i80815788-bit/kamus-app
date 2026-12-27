@@ -23,6 +23,7 @@ import { getVerbBabLabel, resolveEntryBab } from '../utils/verbBab';
 import { conjugateTurkishVerb } from '../utils/verbConjugation';
 import {
   WORD_SUBTYPES,
+  findRelatedEntries,
   findSameRootEntries,
   inferWordSubType,
 } from '../utils/wordSubType';
@@ -148,6 +149,7 @@ export function WordDetailScreen({
   const [selectedTarget, setSelectedTarget] = useState<CommentTarget | null>(null);
   const [editingSubType, setEditingSubType] = useState(false);
   const [showAllSameRoot, setShowAllSameRoot] = useState(false);
+  const [showAllRelated, setShowAllRelated] = useState(false);
   const [showMeaningForm, setShowMeaningForm] = useState(false);
   const [meaningText, setMeaningText] = useState('');
   const [meaningNote, setMeaningNote] = useState('');
@@ -224,6 +226,11 @@ export function WordDetailScreen({
     [entry, allEntries],
   );
   const visibleSameRoot = showAllSameRoot ? sameRootEntries : sameRootEntries.slice(0, 6);
+  const relatedEntries = useMemo(
+    () => (allEntries ? findRelatedEntries(entry, allEntries) : []),
+    [entry, allEntries],
+  );
+  const visibleRelated = showAllRelated ? relatedEntries : relatedEntries.slice(0, 6);
   const isDarkPalette = palette.bg.toLowerCase() === '#0a0a0a';
   const fbSep = (
     <View
@@ -269,7 +276,13 @@ export function WordDetailScreen({
                   <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
                   {rootVerbEntry && onOpenEntry ? (
                     <TouchableOpacity
-                      onPress={() => onOpenEntry(rootVerbEntry.id)}
+                      onPress={() => {
+                        setSelectedTarget(null);
+                        setEditingSubType(false);
+                        setShowAllSameRoot(false);
+                        setShowAllRelated(false);
+                        onOpenEntry(rootVerbEntry.id);
+                      }}
                       accessibilityRole="button"
                       accessibilityLabel={`${formattedRoot} kök fiiline git`}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
@@ -1207,6 +1220,86 @@ export function WordDetailScreen({
         </View>
       </View>
 
+      {relatedEntries.length > 0 && (
+        <>
+          {fbSep}
+          <View style={[styles.section, { paddingVertical: 16 }]}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: palette.text }]}>
+                İlişkili Olduğu Kelimeler ({relatedEntries.length})
+              </Text>
+            </View>
+            <View>
+              {visibleRelated.map((rel, relIdx) => {
+                const relTop = [...rel.meanings].sort(
+                  (a, b) => Number(b.verified) - Number(a.verified) || b.votes - a.votes,
+                )[0]?.text ?? '—';
+                const relFirst = relTop.split(',')[0].trim() || relTop;
+                return (
+                  <TouchableOpacity
+                    key={rel.id}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      setSelectedTarget(null);
+                      setEditingSubType(false);
+                      setShowAllSameRoot(false);
+                      setShowAllRelated(false);
+                      onOpenEntry?.(rel.id);
+                    }}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      paddingVertical: 10,
+                      borderTopWidth: relIdx === 0 ? 0 : StyleSheet.hairlineWidth,
+                      borderTopColor: palette.border,
+                    }}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{ flex: 1, fontSize: 14, color: palette.textSecondary }}
+                    >
+                      {relFirst}
+                    </Text>
+                    <Text
+                      style={{
+                        fontSize: Math.max(19, size.wordSize - 6),
+                        fontFamily: arFont.fontFamily,
+                        fontWeight: arFont.fontWeight,
+                        color: palette.text,
+                        writingDirection: 'rtl',
+                      }}
+                    >
+                      {formatArabicDisplay(rel.arabic, settings.showHareke)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {relatedEntries.length > 6 && (
+              <TouchableOpacity
+                onPress={() => setShowAllRelated((v) => !v)}
+                style={{ paddingTop: 4 }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '500',
+                    color: palette.textSecondary,
+                    textDecorationLine: 'underline',
+                  }}
+                >
+                  {showAllRelated
+                    ? 'Daha az göster'
+                    : `Tümünü gör (${relatedEntries.length})`}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </>
+      )}
+
       {sameRootEntries.length > 0 && (
         <>
           {fbSep}
@@ -1235,6 +1328,7 @@ export function WordDetailScreen({
                       setSelectedTarget(null);
                       setEditingSubType(false);
                       setShowAllSameRoot(false);
+                      setShowAllRelated(false);
                       onOpenEntry?.(sr.id);
                     }}
                     style={{
