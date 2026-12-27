@@ -1060,7 +1060,8 @@ const styles = StyleSheet.create({
   },
   listContent: { paddingBottom: 92 },
   card: {
-    paddingVertical: 16,
+    paddingTop: 8,
+    paddingBottom: 14,
     paddingHorizontal: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },

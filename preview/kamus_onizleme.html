@@ -3583,7 +3583,7 @@
           const rightPx = (plainRight.includes(' ') || plainRight.length >= 9) ? Math.max(22, sz.wordPx - 2) : sz.wordPx;
 
           return `
-            <article data-word-id="${entry.id}" class="word-card py-4 px-4 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
+            <article data-word-id="${entry.id}" class="word-card pt-2 pb-3.5 px-4 cursor-pointer transition-opacity hover:opacity-80 active:opacity-65 fade-in">
               ${hasCounterpart ? `
                 <div class="flex items-stretch justify-between gap-3">
                   <div ${leftTargetId ? `data-jump-word-id="${leftTargetId}"` : ''} class="min-w-0 max-w-[52%] flex flex-col items-start justify-between text-left">
