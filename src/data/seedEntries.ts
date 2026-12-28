@@ -1181,8 +1181,144 @@ function applyRelatedWordGroups(entries: WordEntry[]): WordEntry[] {
   return entries;
 }
 
+function applyUserMedicalBatch(entries: WordEntry[]): WordEntry[] {
+  const byId = new Map<string, WordEntry>(entries.map((e) => [e.id, e]));
+
+  const mergePrepend = (existingText: string, incomingText: string): string => {
+    const seen = new Set<string>();
+    const parts: string[] = [];
+    for (const src of [incomingText, existingText]) {
+      for (const raw of String(src || '').split(',')) {
+        const p = raw.trim();
+        if (!p) continue;
+        const key = p.toLocaleLowerCase('tr');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        parts.push(p);
+      }
+    }
+    if (parts.length === 0) return '';
+    const first = parts[0].charAt(0).toLocaleUpperCase('tr') + parts[0].slice(1);
+    const rest = parts.slice(1).map((x) =>
+      x.startsWith('...') ? x : x.charAt(0).toLocaleLowerCase('tr') + x.slice(1),
+    );
+    return [first, ...rest].join(', ');
+  };
+
+  const newRows: Array<[string, string, string, string, 'İsim' | 'Fiil' | 'Harf', string, string]> = [
+    ['w_ub_taafi', 'تَعَافٍ', 'te‘âfî', 'ع-ف-و', 'İsim', 'Masdar', 'İyileşme, sağlığına kavuşma'],
+    ['w_ub_tashkhis', 'تَشْخِيصٌ', 'teşhîs', 'ش-خ-ص', 'İsim', 'Masdar', 'Teşhis, tanı koyma'],
+    ['w_ub_wiqaya', 'وِقَايَةٌ', 'vikâye', 'و-ق-ي', 'İsim', 'Masdar', 'Korunma, önleme'],
+    ['w_ub_istishfa', 'اِسْتِشْفَاءٌ', 'istişfâ', 'ش-ف-ي', 'İsim', 'Masdar', 'Şifa arama, tedavi yoluyla iyileşme'],
+    ['w_ub_inhisar', 'اِنْحِسَارٌ', 'inhisâr', 'ح-س-ر', 'İsim', 'Masdar', 'Gerileme, azalma, çekilme'],
+    ['w_ub_istisal', 'اِسْتِئْصَالٌ', 'isti’sâl', 'أ-ص-ل', 'İsim', 'Masdar', 'Cerrahi olarak çıkarma, kökünü kazıma, tamamen ortadan kaldırma'],
+    ['w_ub_tathbit', 'تَثْبِيطٌ', 'tesbît', 'ث-ب-ط', 'İsim', 'Masdar', 'Baskılama, engelleme, yavaşlatma'],
+    ['w_ub_istijaba', 'اِسْتِجَابَةٌ', 'isticâbe', 'ج-و-ب', 'İsim', 'Masdar', 'Yanıt verme, tepki gösterme'],
+    ['w_ub_naqaha', 'نَقَاهَةٌ', 'nekâhe', 'ن-ق-ه', 'İsim', '', 'Nekahat, hastalık sonrası toparlanma dönemi'],
+    ['w_ub_muqawama_n', 'مُقَاوَمَةٌ', 'mukâveme', 'ق-و-م', 'İsim', 'Masdar', 'Direnç, direnme, karşı koyma'],
+    ['w_ub_intikasa', 'اِنْتِكَاسَةٌ', 'intikâse', 'ن-ك-س', 'İsim', 'Masdar', 'Nüksetme, hastalığın yeniden kötüleşmesi'],
+    ['w_ub_tafra', 'طَفْرَةٌ', 'tafra', 'ط-ف-ر', 'İsim', '', 'Mutasyon, ani değişim, sıçrama'],
+    ['w_ub_tanshit', 'تَنْشِيطٌ', 'tenşît', 'ن-ش-ط', 'İsim', 'Masdar', 'Etkinleştirme, canlandırma, aktive etme'],
+    ['w_ub_takhathur_n', 'تَخَثُّرٌ', 'tehassür', 'خ-ث-ر', 'İsim', 'Masdar', 'Pıhtılaşma'],
+    ['w_ub_istiqlab', 'اِسْتِقْلَابٌ', 'istiklâb', 'ق-ل-ب', 'İsim', 'Masdar', 'Metabolizma, madde değişimi'],
+    ['w_ub_tahallul_n', 'تَحَلُّلٌ', 'tehallül', 'ح-ل-ل', 'İsim', 'Masdar', 'Ayrışma, parçalanma, çözünme'],
+    ['w_ub_tazeez', 'تَعْزِيزٌ', 'ta‘zîz', 'ع-ز-ز', 'İsim', 'Masdar', 'Güçlendirme, destekleme, pekiştirme'],
+    ['w_ub_istithara', 'اِسْتِثَارَةٌ', 'istisâre', 'ث-و-ر', 'İsim', 'Masdar', 'Uyarma, harekete geçirme, tetikleme'],
+    ['w_ub_sakta_dim', 'سَكْتَةٌ دِمَاغِيَّةٌ', 'sekte dimâğıyye', '—', 'İsim', '', 'İnme, felç'],
+    ['w_ub_sara_n', 'صَرْعٌ', 'sar‘', 'ص-ر-ع', 'İsim', 'Masdar', 'Epilepsi, sara hastalığı'],
+    ['w_ub_kharaf', 'خَرَفٌ', 'haref', 'خ-ر-ف', 'İsim', '', 'Demans, bunama'],
+    ['w_ub_iltihab_sahaya', 'اِلْتِهَابُ السَّحَايَا', 'iltihâbü’s-sehâyâ', '—', 'İsim', '', 'Menenjit, beyin ve omurilik zarlarının iltihaplanması'],
+    ['w_ub_baidan_an', 'بَعِيدًا عَنْ', 'ba‘îden ‘an', '—', 'İsim', '', '...den uzak, ...den uzak durarak'],
+    ['w_ub_naqla_nawiyya', 'نَقْلَةٌ نَوْعِيَّةٌ', 'nakle nev‘iyye', '—', 'İsim', '', 'Niteliksel sıçrama, önemli ilerleme, köklü gelişme'],
+    ['w_ub_kahana_shawadha', 'الْكَهَانَةُ وَالشَّعْوَذَةُ', 'el-kehânetü ve’ş-şa‘veze', '—', 'İsim', '', 'Kehanet ve büyücülük'],
+    ['w_ub_dalilan', 'دَلِيلًا', 'delîlen', 'د-ل-ل', 'İsim', '', 'Delil, kanıt, rehber'],
+    ['w_ub_baidan', 'بَعِيدًا', 'ba‘îden', 'ب-ع-د', 'İsim', '', 'Uzak, uzakta'],
+    ['w_ub_rafian', 'رَفِيعًا', 'refî‘an', 'ر-ف-ع', 'İsim', '', 'Yüksek, üstün, seçkin'],
+    ['w_ub_haziyyan', 'حَظِيًّا', 'hazıyyen', 'ح-ظ-و', 'İsim', '', 'İtibarlı, gözde, talihli'],
+    ['w_ub_sadidan', 'سَدِيدًا', 'sedîden', 'س-د-د', 'İsim', '', 'Doğru, isabetli, yerinde'],
+    ['w_ub_takhallufan', 'تَخَلُّفًا', 'tehallüfen', 'خ-ل-ف', 'İsim', 'Masdar', 'Geri kalma, geride kalma'],
+    ['w_ub_almukhallifa', 'الْمُخَلِّفَةُ', 'el-muhallife', 'خ-ل-ف', 'İsim', 'İsm-i Fâil', 'Geride bırakan'],
+    ['w_ub_mukhallafat', 'مُخَلَّفَاتٌ', 'muhallefât', 'خ-ل-ف', 'İsim', '', 'Kalıntılar, atıklar'],
+    ['w_ub_mukhallifatan', 'مُخَلِّفَةً', 'muhallifeten', 'خ-ل-ف', 'İsim', 'İsm-i Fâil', 'Geride bırakarak'],
+  ];
+
+  for (const [id, arabic, translit, root, pos, subType, meaning] of newRows) {
+    if (byId.has(id)) continue;
+    const entry: WordEntry = {
+      id,
+      arabic,
+      translit,
+      root,
+      pos,
+      dialect: 'Fasih',
+      createdAt: '2026-12-28',
+      meanings: [
+        {
+          id: `${id}_m1`,
+          text: meaning,
+          note: '',
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0,
+          verified: false,
+          createdAt: '2026-12-28',
+        },
+      ],
+      examples: [],
+      comments: [],
+    };
+    if (subType) entry.subType = subType;
+    entries.push(entry);
+    byId.set(id, entry);
+  }
+
+  const enrichments: Array<[string, string, string]> = [
+    ['we_ad5d6ef4', 'Hafifletme, azaltma', 'خ-ف-ف'],
+    ['wy_a32f36', 'Yayılma, salgın hâlinde yaygınlaşma', 'ف-ش-و'],
+    ['we_e50c8025', 'Kontrol altına alma, sınırlama, kapsama', 'ح-و-ي'],
+    ['wy_67616e', 'Uyarma, teşvik etme', 'ح-ف-ز'],
+    ['we_462eed90', 'Uyuşturma, anestezi', 'خ-د-ر'],
+    ['we_fcb21cb7', 'Süzme, filtrasyon, aday gösterme', ''],
+    ['we_6cd1edcc', 'Salgılama, salgı', 'ف-ر-ز'],
+    ['we_c53dd382', 'Fibrozis, dokunun lifleşmesi', ''],
+    ['we_552ccfa1', 'Emilim, emme, soğurma', 'م-ص-ص'],
+    ['wy_3a193f', 'Akış, akma, akıp gelme', 'د-ف-ق'],
+    ['wf_b4fac09a', 'Migren', 'ش-ق-ق'],
+    ['we_dff95f86', 'Geri kaldı, geride kaldı', ''],
+  ];
+
+  for (const [id, addMeaning, fillRoot] of enrichments) {
+    const target = byId.get(id);
+    if (!target) continue;
+    if (fillRoot && (!target.root || target.root === '—')) {
+      target.root = fillRoot;
+    }
+    if (target.meanings.length > 0) {
+      target.meanings = [
+        { ...target.meanings[0], text: mergePrepend(target.meanings[0].text, addMeaning) },
+        ...target.meanings.slice(1),
+      ];
+    } else {
+      target.meanings = [
+        {
+          id: `${id}_m1`,
+          text: addMeaning,
+          note: '',
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0,
+          verified: false,
+          createdAt: '2026-12-28',
+        },
+      ];
+    }
+  }
+
+  return entries;
+}
+
 const PDF_MERGED_ENTRIES: WordEntry[] = mergeWithPdfVerbs(BASE_SEED_ENTRIES);
 const YDS_MERGED_ENTRIES: WordEntry[] = mergeWithYdsWords(PDF_MERGED_ENTRIES);
-export const SEED_ENTRIES: WordEntry[] = applyRelatedWordGroups(
-  applyZawjEntries(mergeWithYdsPdfExtra(YDS_MERGED_ENTRIES)),
+export const SEED_ENTRIES: WordEntry[] = applyUserMedicalBatch(
+  applyRelatedWordGroups(applyZawjEntries(mergeWithYdsPdfExtra(YDS_MERGED_ENTRIES))),
 );
