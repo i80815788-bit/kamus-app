@@ -1,9 +1,10 @@
-const CACHE_NAME = 'kamus-pwa-v2';
+const CACHE_NAME = 'kamus-pwa-v3';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './tailwindcss.min.js',
+  './supabase.min.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

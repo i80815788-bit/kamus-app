@@ -748,7 +748,7 @@
           <button id="cancelReplyBtn" type="button" class="w-6 h-6 rounded-full btn-ghost flex items-center justify-center shrink-0" aria-label="Yanıtı iptal et">×</button>
         </div>
         <form id="commentsDockForm" class="px-3.5 pt-2.5 pb-4 flex items-center gap-2">
-          <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0" style="background-color: var(--inv-bg); color: var(--inv-text);" aria-hidden="true">S</div>
+          <div id="commentsDockAvatar" class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0" style="background-color: var(--inv-bg); color: var(--inv-text);" aria-hidden="true">G</div>
           <input id="commentsDockInput" type="text" autocomplete="off" placeholder="Yorum yazın..." class="input-field flex-1 rounded-full px-4 py-2 text-xs" />
           <button id="commentsDockSendBtn" type="submit" class="btn-primary w-9 h-9 rounded-full flex items-center justify-center shrink-0" aria-label="Gönder">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
@@ -794,6 +794,31 @@
         </div>
         <div id="arabicKeyboardPanel" class="ar-kbd-panel hidden" role="group" aria-label="Arapça klavye"></div>
         <div id="arabicKeyboardHoldSpacer" class="ar-kbd-hold-spacer hidden" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- Google ile Giriş Penceresi -->
+    <div id="authModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4" style="background-color: var(--overlay);" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+      <div class="card-surface w-full max-w-sm rounded-2xl p-5 space-y-4 fade-in" style="box-shadow: 0 12px 36px rgba(0,0,0,0.28);">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h3 id="authModalTitle" class="text-base font-semibold">Google ile Giriş Yap</h3>
+            <p id="authModalReason" class="text-xs mt-1 leading-relaxed" style="color: var(--text-muted);">Yorum yazmak, yanıtlamak, Hype ve Beğeni için Google hesabınızla devam edin. Sözlüğü okumak için giriş gerekmez.</p>
+          </div>
+          <button id="closeAuthModalBtn" type="button" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center shrink-0 text-lg leading-none" aria-label="Kapat">×</button>
+        </div>
+        <div class="space-y-2">
+          <button id="googleSignInModalBtn" type="button" class="btn-primary w-full py-2.5 px-4 rounded-xl text-sm font-medium flex items-center justify-center gap-2.5">
+            <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M21.8 12.23c0-.7-.06-1.4-.18-2.06H12v3.9h5.5a4.7 4.7 0 0 1-2.04 3.09v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.49Z"/>
+              <path fill="currentColor" d="M12 22c2.76 0 5.07-.91 6.76-2.48l-3.3-2.56c-.91.61-2.08.98-3.46.98-2.66 0-4.91-1.8-5.72-4.21H2.87v2.64A10 10 0 0 0 12 22Z"/>
+              <path fill="currentColor" d="M6.28 13.73A6 6 0 0 1 5.96 12c0-.6.11-1.18.32-1.73V7.63H2.87a10 10 0 0 0 0 8.74l3.41-2.64Z"/>
+              <path fill="currentColor" d="M12 6.06c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.06 2.99 14.75 2 12 2a10 10 0 0 0-9.13 5.63l3.41 2.64C7.09 7.86 9.34 6.06 12 6.06Z"/>
+            </svg>
+            <span>Google ile Devam Et</span>
+          </button>
+          <button id="cancelAuthModalBtn" type="button" class="w-full py-2 rounded-xl text-xs font-medium" style="color: var(--text-muted);">Şimdilik girişsiz devam et</button>
+        </div>
       </div>
     </div>
 
@@ -2561,8 +2586,539 @@
       editingVerbForms: false,
       editingSubType: false,
       showAllSameRoot: false,
-      showAllRelated: false
+      showAllRelated: false,
+      authUser: null,
+      authProfile: null,
+      remoteCommentsByWord: {},
+      remoteCommentCountByWord: {},
+      commentsLoadingWordId: null
     };
+
+    /* === Supabase: Google ile Giriş & Ortak Canlı Yorumlar === */
+    const SUPABASE_URL = 'https://iiwivdjlhqkfxltheoth.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_K-lCBs_N1nxwrPtryex2RQ_Y9bP7S9E';
+    const REMOTE_COMMENTS_CACHE_KEY = 'kamus_remote_comments_cache_v1';
+    const RETURN_STATE_KEY = 'kamus_oauth_return_state_v1';
+
+    let supabaseClient = null;
+    let activeCommentChannel = null;
+    let activeSubscribedWordId = null;
+    let realtimeRefreshTimer = null;
+
+    function initSupabaseClient() {
+      if (supabaseClient) return supabaseClient;
+      if (typeof window.supabase === 'undefined' || typeof window.supabase.createClient !== 'function') {
+        return null;
+      }
+      try {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+          auth: {
+            flowType: 'pkce',
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true
+          }
+        });
+      } catch {
+        supabaseClient = null;
+      }
+      return supabaseClient;
+    }
+
+    function loadRemoteCommentsCache() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(REMOTE_COMMENTS_CACHE_KEY) || '{}');
+        if (raw && typeof raw === 'object') {
+          state.remoteCommentsByWord = raw;
+          Object.keys(raw).forEach(wid => {
+            state.remoteCommentCountByWord[wid] = countTreeNodes(raw[wid]);
+          });
+        }
+      } catch {}
+    }
+
+    function saveRemoteCommentsCache() {
+      try {
+        const keys = Object.keys(state.remoteCommentsByWord);
+        const trimmed = {};
+        keys.slice(-60).forEach(k => { trimmed[k] = state.remoteCommentsByWord[k]; });
+        localStorage.setItem(REMOTE_COMMENTS_CACHE_KEY, JSON.stringify(trimmed));
+      } catch {}
+    }
+
+    function countTreeNodes(nodes) {
+      if (!Array.isArray(nodes)) return 0;
+      return nodes.reduce((sum, n) => sum + 1 + countNodeDescendants(n), 0);
+    }
+
+    function isUserSignedIn() {
+      return Boolean(state.authUser && state.authUser.id);
+    }
+
+    function isUserAuthority() {
+      const role = state.authProfile && state.authProfile.role;
+      return role === 'expert' || role === 'moderator' || role === 'admin';
+    }
+
+    function getUserDisplayName() {
+      if (state.authProfile && state.authProfile.display_name) return state.authProfile.display_name;
+      if (state.authUser) {
+        const md = state.authUser.user_metadata || {};
+        if (md.full_name) return md.full_name;
+        if (md.name) return md.name;
+        if (state.authUser.email) return String(state.authUser.email).split('@')[0];
+      }
+      return 'Misafir';
+    }
+
+    function getUserRoleLabel() {
+      const role = state.authProfile && state.authProfile.role;
+      if (role === 'admin') return 'Yönetici';
+      if (role === 'moderator') return 'Yetkili';
+      if (role === 'expert') return 'Uzman';
+      return 'Üye';
+    }
+
+    function formatRelativeTr(isoStr) {
+      if (!isoStr) return 'Az önce';
+      const ts = new Date(isoStr).getTime();
+      if (!Number.isFinite(ts)) return String(isoStr);
+      const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (diffSec < 60) return 'Az önce';
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin} dk`;
+      const diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return `${diffHr} sa`;
+      const diffDay = Math.floor(diffHr / 24);
+      if (diffDay < 30) return `${diffDay} gün`;
+      try {
+        return new Date(ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+      } catch {
+        return isoStr.slice(0, 10);
+      }
+    }
+
+    function syncCommentsDockAvatar() {
+      const av = document.getElementById('commentsDockAvatar');
+      if (!av) return;
+      if (isUserSignedIn()) {
+        av.textContent = commentAvatarInitial(getUserDisplayName());
+      } else {
+        av.textContent = '?';
+      }
+    }
+
+    function openAuthModal(reasonText) {
+      const modal = document.getElementById('authModal');
+      const reasonEl = document.getElementById('authModalReason');
+      if (!modal) return;
+      if (reasonEl && reasonText) {
+        reasonEl.textContent = reasonText;
+      }
+      modal.classList.remove('hidden');
+    }
+
+    function closeAuthModal() {
+      const modal = document.getElementById('authModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function signInWithGoogle() {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Canlı giriş yalnızca yayınlanan sitede aktiftir');
+        closeAuthModal();
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('Giriş için internet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        sessionStorage.setItem(RETURN_STATE_KEY, JSON.stringify({
+          selectedWordId: state.selectedWordId,
+          showCommentsPage: state.showCommentsPage,
+          tab: state.tab,
+          commentContextTarget: state.commentContextTarget
+        }));
+      } catch {}
+      const redirectTo = window.location.origin + window.location.pathname;
+      const { error } = await sb.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo }
+      });
+      if (error) {
+        showToast('Google girişi başlatılamadı');
+      }
+    }
+
+    async function signOutSupabase() {
+      const sb = initSupabaseClient();
+      if (sb) {
+        try { await sb.auth.signOut(); } catch {}
+      }
+      state.authUser = null;
+      state.authProfile = null;
+      state.replyToCommentId = null;
+      syncCommentsDockAvatar();
+      if (state.selectedWordId) {
+        loadWordComments(state.selectedWordId, true);
+      }
+      render();
+      showToast('Çıkış yapıldı');
+    }
+
+    async function fetchMyProfile() {
+      const sb = initSupabaseClient();
+      if (!sb || !state.authUser) {
+        state.authProfile = null;
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('profiles')
+          .select('id, display_name, role, badge')
+          .eq('id', state.authUser.id)
+          .maybeSingle();
+        if (!error && data) {
+          state.authProfile = data;
+        }
+      } catch {}
+      syncCommentsDockAvatar();
+    }
+
+    async function refreshCommentCountsForWord(wordId) {
+      const sb = initSupabaseClient();
+      if (!sb || !wordId) return;
+      try {
+        const { count, error } = await sb
+          .from('comments')
+          .select('id', { count: 'exact', head: true })
+          .eq('word_id', wordId);
+        if (!error && typeof count === 'number') {
+          state.remoteCommentCountByWord[wordId] = count;
+          const cur = state.entries.find(e => e.id === state.selectedWordId);
+          if (cur && cur.id === wordId) {
+            if (!state.showCommentsPage) syncDetailActionSheet();
+            else applyThemeAndHeader();
+          }
+        }
+      } catch {}
+    }
+
+    function buildCommentTree(rows, hypeRows, likeRows) {
+      const myId = state.authUser ? state.authUser.id : null;
+      const hypeCount = new Map();
+      const hypeMine = new Set();
+      (hypeRows || []).forEach(h => {
+        hypeCount.set(h.comment_id, (hypeCount.get(h.comment_id) || 0) + 1);
+        if (myId && h.user_id === myId) hypeMine.add(h.comment_id);
+      });
+      const likeCount = new Map();
+      const likeMine = new Set();
+      (likeRows || []).forEach(l => {
+        likeCount.set(l.comment_id, (likeCount.get(l.comment_id) || 0) + 1);
+        if (myId && l.user_id === myId) likeMine.add(l.comment_id);
+      });
+
+      const byId = new Map();
+      const roots = [];
+      (rows || []).forEach(row => {
+        const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+        const node = {
+          id: row.id,
+          parentId: row.parent_id || null,
+          authorId: row.author_id,
+          author: (prof && prof.display_name) ? prof.display_name : 'Üye',
+          authorRole: (prof && prof.role) ? prof.role : 'member',
+          authorBadge: (prof && prof.badge) ? prof.badge : null,
+          text: row.body,
+          createdAt: formatRelativeTr(row.created_at),
+          createdIso: row.created_at,
+          hypes: hypeCount.get(row.id) || 0,
+          hypedByMe: hypeMine.has(row.id),
+          likes: likeCount.get(row.id) || 0,
+          likedByMe: likeMine.has(row.id),
+          replies: []
+        };
+        if (row.target_key && row.target_label && row.target_text) {
+          node.target = {
+            key: row.target_key,
+            type: 'section',
+            label: row.target_label,
+            text: row.target_text,
+            tr: row.target_tr || ''
+          };
+        }
+        byId.set(node.id, node);
+      });
+
+      byId.forEach(node => {
+        if (node.parentId && byId.has(node.parentId)) {
+          byId.get(node.parentId).replies.push(node);
+        } else {
+          roots.push(node);
+        }
+      });
+
+      return roots;
+    }
+
+    async function loadWordComments(wordId, silent) {
+      const sb = initSupabaseClient();
+      if (!sb || !wordId) return;
+      if (!silent) {
+        state.commentsLoadingWordId = wordId;
+        if (state.showCommentsPage && state.selectedWordId === wordId) renderCommentsView();
+      }
+      try {
+        const { data: rows, error } = await sb
+          .from('comments')
+          .select('id, word_id, parent_id, author_id, body, target_key, target_label, target_text, target_tr, created_at, profiles(display_name, role, badge)')
+          .eq('word_id', wordId)
+          .order('created_at', { ascending: true });
+        if (error) throw error;
+
+        const ids = (rows || []).map(r => r.id);
+        let hypeRows = [];
+        let likeRows = [];
+        if (ids.length > 0) {
+          const [hRes, lRes] = await Promise.all([
+            sb.from('comment_hypes').select('comment_id, user_id').in('comment_id', ids),
+            sb.from('comment_likes').select('comment_id, user_id').in('comment_id', ids)
+          ]);
+          if (!hRes.error && hRes.data) hypeRows = hRes.data;
+          if (!lRes.error && lRes.data) likeRows = lRes.data;
+        }
+
+        const tree = buildCommentTree(rows || [], hypeRows, likeRows);
+        state.remoteCommentsByWord[wordId] = tree;
+        state.remoteCommentCountByWord[wordId] = (rows || []).length;
+        saveRemoteCommentsCache();
+      } catch {
+        // Çevrimdışıysa son önbellek gösterilir
+      } finally {
+        if (state.commentsLoadingWordId === wordId) state.commentsLoadingWordId = null;
+        if (state.selectedWordId === wordId && state.showCommentsPage) {
+          applyThemeAndHeader();
+          renderCommentsView();
+        } else if (state.selectedWordId === wordId) {
+          syncDetailActionSheet();
+        }
+      }
+    }
+
+    function unsubscribeWordComments() {
+      if (activeCommentChannel && supabaseClient) {
+        try { supabaseClient.removeChannel(activeCommentChannel); } catch {}
+      }
+      activeCommentChannel = null;
+      activeSubscribedWordId = null;
+    }
+
+    function scheduleRealtimeRefresh(wordId) {
+      clearTimeout(realtimeRefreshTimer);
+      realtimeRefreshTimer = setTimeout(() => {
+        if (state.selectedWordId === wordId && state.showCommentsPage) {
+          loadWordComments(wordId, true);
+        }
+      }, 220);
+    }
+
+    function subscribeWordComments(wordId) {
+      const sb = initSupabaseClient();
+      if (!sb || !wordId) return;
+      if (activeSubscribedWordId === wordId && activeCommentChannel) return;
+      unsubscribeWordComments();
+      activeSubscribedWordId = wordId;
+
+      try {
+        activeCommentChannel = sb
+          .channel(`kamus-comments-${wordId}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'comments', filter: `word_id=eq.${wordId}` },
+            () => scheduleRealtimeRefresh(wordId)
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'comment_hypes' },
+            () => scheduleRealtimeRefresh(wordId)
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'comment_likes' },
+            () => scheduleRealtimeRefresh(wordId)
+          )
+          .subscribe();
+      } catch {}
+    }
+
+    function getActiveComments(entry) {
+      if (!entry) return [];
+      const sb = initSupabaseClient();
+      if (sb && Array.isArray(state.remoteCommentsByWord[entry.id])) {
+        return state.remoteCommentsByWord[entry.id];
+      }
+      return Array.isArray(entry.comments) ? entry.comments : [];
+    }
+
+    async function postSupabaseComment(wordId, text, parentId, target) {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Canlı yorumlar yalnızca yayınlanan sitede aktiftir');
+        return false;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Yorum yazmak ve yanıt vermek için Google hesabınızla giriş yapın.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Yorum göndermek için internet bağlantısı gerekiyor');
+        return false;
+      }
+      const payload = {
+        word_id: wordId,
+        parent_id: parentId || null,
+        author_id: state.authUser.id,
+        body: text,
+        target_key: target ? target.key : null,
+        target_label: target ? target.label : null,
+        target_text: target ? target.text : null,
+        target_tr: target ? (target.tr || null) : null
+      };
+      const { error } = await sb.from('comments').insert(payload);
+      if (error) {
+        showToast('Yorum gönderilemedi, tekrar deneyin');
+        return false;
+      }
+      if (parentId) state.expandedThreads[parentId] = true;
+      await loadWordComments(wordId, true);
+      showToast('Yorumunuz paylaşıldı');
+      return true;
+    }
+
+    async function toggleSupabaseHype(wordId, commentId, currentlyHyped) {
+      const sb = initSupabaseClient();
+      if (!sb) return false;
+      if (!isUserSignedIn()) {
+        openAuthModal('Hype bırakmak için Google hesabınızla giriş yapın.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Bu işlem için internet bağlantısı gerekiyor');
+        return false;
+      }
+      const res = currentlyHyped
+        ? await sb.from('comment_hypes').delete().eq('comment_id', commentId).eq('user_id', state.authUser.id)
+        : await sb.from('comment_hypes').insert({ comment_id: commentId, user_id: state.authUser.id });
+      if (res.error) {
+        showToast('Hype güncellenemedi');
+        return false;
+      }
+      await loadWordComments(wordId, true);
+      return true;
+    }
+
+    async function toggleSupabaseLike(wordId, commentId, currentlyLiked) {
+      const sb = initSupabaseClient();
+      if (!sb) return false;
+      if (!isUserSignedIn()) {
+        openAuthModal('Beğeni için Google hesabınızla giriş yapın. (Yalnızca yetkililer beğenebilir.)');
+        return false;
+      }
+      if (!isUserAuthority()) {
+        showToast('Beğeni butonuna yalnızca yetkililer basabilir');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Bu işlem için internet bağlantısı gerekiyor');
+        return false;
+      }
+      const res = currentlyLiked
+        ? await sb.from('comment_likes').delete().eq('comment_id', commentId).eq('user_id', state.authUser.id)
+        : await sb.from('comment_likes').insert({ comment_id: commentId, user_id: state.authUser.id });
+      if (res.error) {
+        showToast('Beğeni güncellenemedi');
+        return false;
+      }
+      await loadWordComments(wordId, true);
+      return true;
+    }
+
+    async function deleteSupabaseComment(wordId, commentId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn()) return;
+      if (!navigator.onLine) {
+        showToast('Silmek için internet bağlantısı gerekiyor');
+        return;
+      }
+      const { error } = await sb.from('comments').delete().eq('id', commentId);
+      if (error) {
+        showToast('Yorum silinemedi');
+        return;
+      }
+      await loadWordComments(wordId, true);
+      showToast('Yorum silindi');
+    }
+
+    async function bootstrapSupabase() {
+      loadRemoteCommentsCache();
+      const sb = initSupabaseClient();
+      if (!sb) {
+        syncCommentsDockAvatar();
+        return;
+      }
+      try {
+        const { data } = await sb.auth.getSession();
+        state.authUser = (data && data.session && data.session.user) ? data.session.user : null;
+        if (state.authUser) {
+          await fetchMyProfile();
+        }
+      } catch {}
+      syncCommentsDockAvatar();
+
+      // OAuth dönüşünde kaldığı sayfaya otomatik dön
+      try {
+        const rawReturn = sessionStorage.getItem(RETURN_STATE_KEY);
+        if (rawReturn) {
+          sessionStorage.removeItem(RETURN_STATE_KEY);
+          const ret = JSON.parse(rawReturn);
+          if (ret && ret.selectedWordId && state.entries.some(e => e.id === ret.selectedWordId)) {
+            state.selectedWordId = ret.selectedWordId;
+            state.showCommentsPage = Boolean(ret.showCommentsPage);
+            state.commentContextTarget = ret.commentContextTarget || null;
+          } else if (ret && ret.tab) {
+            state.tab = ret.tab;
+          }
+          render();
+        }
+      } catch {}
+
+      if (state.selectedWordId) {
+        loadWordComments(state.selectedWordId, true);
+        if (state.showCommentsPage) subscribeWordComments(state.selectedWordId);
+      }
+
+      sb.auth.onAuthStateChange(async (event, session) => {
+        state.authUser = (session && session.user) ? session.user : null;
+        if (state.authUser) {
+          await fetchMyProfile();
+        } else {
+          state.authProfile = null;
+        }
+        syncCommentsDockAvatar();
+        if (event === 'SIGNED_IN') {
+          closeAuthModal();
+          showToast(`Hoş geldin, ${getUserDisplayName()}`);
+        }
+        if (state.selectedWordId && state.showCommentsPage) {
+          loadWordComments(state.selectedWordId, true);
+        } else if (state.tab === 'settings') {
+          renderSettingsTab();
+        }
+      });
+    }
 
     function saveEntries() {
       try {
@@ -2703,13 +3259,15 @@
     }
 
     function countAllComments(entry) {
-      if (!entry || !Array.isArray(entry.comments)) return 0;
-      return entry.comments.reduce((sum, c) => sum + 1 + countNodeDescendants(c), 0);
+      if (!entry) return 0;
+      const list = getActiveComments(entry);
+      return list.reduce((sum, c) => sum + 1 + countNodeDescendants(c), 0);
     }
 
     function countCommentsForTarget(entry, targetKey) {
-      if (!entry || !targetKey || !Array.isArray(entry.comments)) return 0;
-      return entry.comments.reduce((sum, c) => {
+      if (!entry || !targetKey) return 0;
+      const list = getActiveComments(entry);
+      return list.reduce((sum, c) => {
         if (c && c.target && c.target.key === targetKey) {
           return sum + 1 + countNodeDescendants(c);
         }
@@ -4531,15 +5089,26 @@
       const main = document.getElementById('mainContent');
       const entry = state.entries.find(e => e.id === state.selectedWordId);
       if (!entry) {
+        unsubscribeWordComments();
         state.showCommentsPage = false;
         state.selectedWordId = null;
         render();
         return;
       }
 
-      const isAuthority = Boolean(state.settings && state.settings.isAuthority);
+      const sbActive = Boolean(initSupabaseClient());
+      if (sbActive && activeSubscribedWordId !== entry.id) {
+        subscribeWordComments(entry.id);
+        loadWordComments(entry.id, Array.isArray(state.remoteCommentsByWord[entry.id]));
+      }
+
+      const isAuthority = sbActive ? isUserAuthority() : Boolean(state.settings && state.settings.isAuthority);
+      const myUserId = state.authUser ? state.authUser.id : null;
+      const commentsList = getActiveComments(entry);
+      const isLoadingRemote = sbActive && state.commentsLoadingWordId === entry.id && commentsList.length === 0;
       const topMeaning = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))[0];
       const totalC = countAllComments(entry);
+      syncCommentsDockAvatar();
 
       // İkonlar (yalnızca simge, renksiz monokrom, sıfır mavi!)
       const hypeSvg = (filled) => filled
@@ -4552,7 +5121,13 @@
 
       const replySvg = () => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>`;
 
-      const emptyStateHtml = `
+      const trashSvg = () => `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+
+      const emptyStateHtml = isLoadingRemote ? `
+        <div class="py-12 px-6 text-center">
+          <p class="text-xs" style="color: var(--text-muted);">Yorumlar yükleniyor...</p>
+        </div>
+      ` : `
         <div class="py-14 px-6 text-center space-y-2">
           <div class="w-12 h-12 rounded-full mx-auto flex items-center justify-center border hairline" style="color: var(--text-muted);">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>
@@ -4578,6 +5153,10 @@
         const elbowHeight = Math.floor(childAvSize / 2) + 1;
         const elbowWidth = depth === 0 ? 16 : 14;
         const childRowPad = elbowWidth + 4;
+        const canDelete = sbActive && myUserId && (node.authorId === myUserId || isAuthority);
+        const roleTag = (node.authorRole === 'admin' || node.authorRole === 'moderator' || node.authorRole === 'expert')
+          ? (node.authorBadge || (node.authorRole === 'expert' ? 'Uzman' : 'Yetkili'))
+          : '';
 
         const childrenHtml = hasReplies ? (
           isExpanded ? `
@@ -4623,6 +5202,7 @@
               <div class="min-w-0 flex-1 ${hasReplies ? 'pb-1' : ''}">
                 <div class="flex items-center gap-1.5 text-xs" style="color: var(--text-muted);">
                   <span class="font-medium truncate">${escapeHtml(node.author)}</span>
+                  ${roleTag ? `<span class="shrink-0 font-semibold" style="color: var(--text);" aria-label="${escapeHtml(roleTag)}">✓</span>` : ''}
                   <span aria-hidden="true">·</span>
                   <span class="shrink-0">${escapeHtml(node.createdAt || 'Az önce')}</span>
                 </div>
@@ -4634,11 +5214,11 @@
                 <p class="text-[13px] leading-relaxed mt-0.5 break-words" style="color: var(--text);">${escapeHtml(node.text)}</p>
                 <!-- Buton Sıralaması: Hype · Beğen (sadece yetkili) · Cevap ver (yalnızca ikon + uygunsa sayı) -->
                 <div class="flex items-center gap-5 mt-1.5 -ml-1">
-                  <button type="button" data-hype-id="${node.id}" class="inline-flex items-center gap-1 px-1 py-0.5 text-xs transition-opacity hover:opacity-75" style="color: ${hyped ? 'var(--text)' : 'var(--text-muted)'}; font-weight: ${hyped ? '700' : '500'};" aria-label="Hype" title="Hype">
+                  <button type="button" data-hype-id="${node.id}" data-hyped="${hyped ? '1' : '0'}" class="inline-flex items-center gap-1 px-1 py-0.5 text-xs transition-opacity hover:opacity-75" style="color: ${hyped ? 'var(--text)' : 'var(--text-muted)'}; font-weight: ${hyped ? '700' : '500'};" aria-label="Hype" title="Hype">
                     ${hypeSvg(hyped)}
                     ${hypes > 0 ? `<span>${hypes}</span>` : ''}
                   </button>
-                  <button type="button" data-like-id="${node.id}" class="inline-flex items-center gap-1 px-1 py-0.5 text-xs transition-opacity ${isAuthority ? 'hover:opacity-75' : 'opacity-60'}" style="color: ${liked ? 'var(--text)' : 'var(--text-muted)'}; font-weight: ${liked ? '700' : '500'};" aria-label="Beğen" aria-disabled="${!isAuthority}" title="${isAuthority ? 'Beğen' : 'Yalnızca yetkililer beğenebilir'}">
+                  <button type="button" data-like-id="${node.id}" data-liked="${liked ? '1' : '0'}" class="inline-flex items-center gap-1 px-1 py-0.5 text-xs transition-opacity ${isAuthority ? 'hover:opacity-75' : 'opacity-60'}" style="color: ${liked ? 'var(--text)' : 'var(--text-muted)'}; font-weight: ${liked ? '700' : '500'};" aria-label="Beğen" aria-disabled="${!isAuthority}" title="${isAuthority ? 'Beğen' : 'Yalnızca yetkililer beğenebilir'}">
                     ${thumbSvg(liked)}
                     ${likes > 0 ? `<span>${likes}</span>` : ''}
                   </button>
@@ -4646,6 +5226,11 @@
                     ${replySvg()}
                     ${descCount > 0 ? `<span>${descCount}</span>` : ''}
                   </button>
+                  ${canDelete ? `
+                    <button type="button" data-delete-comment-id="${node.id}" class="ml-auto inline-flex items-center px-1 py-0.5 text-xs transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Yorumu sil" title="Sil">
+                      ${trashSvg()}
+                    </button>
+                  ` : ''}
                 </div>
               </div>
             </div>
@@ -4656,11 +5241,11 @@
 
       const activeCtx = state.commentContextTarget;
       const matchingComments = activeCtx
-        ? entry.comments.filter(c => c && c.target && c.target.key === activeCtx.key)
+        ? commentsList.filter(c => c && c.target && c.target.key === activeCtx.key)
         : [];
       const otherComments = activeCtx
-        ? entry.comments.filter(c => !(c && c.target && c.target.key === activeCtx.key))
-        : entry.comments;
+        ? commentsList.filter(c => !(c && c.target && c.target.key === activeCtx.key))
+        : commentsList;
 
       const threadHtml = activeCtx && matchingComments.length > 0 && otherComments.length > 0 ? `
         <div class="space-y-4">
@@ -4686,7 +5271,7 @@
 
           <!-- YouTube Tarzı Kutusuz Açık Yorum Ağacı -->
           <div class="space-y-5 pt-1">
-            ${entry.comments.length === 0 ? emptyStateHtml : threadHtml}
+            ${commentsList.length === 0 ? emptyStateHtml : threadHtml}
           </div>
         </div>
       `;
@@ -4697,7 +5282,7 @@
       const replyBanner = document.getElementById('replyBanner');
       const replyBannerText = document.getElementById('replyBannerText');
       const dockInput = document.getElementById('commentsDockInput');
-      const replyTarget = state.replyToCommentId ? findCommentNodeById(entry.comments, state.replyToCommentId) : null;
+      const replyTarget = state.replyToCommentId ? findCommentNodeById(commentsList, state.replyToCommentId) : null;
 
       if (ctxBanner && ctxTextEl) {
         if (activeCtx && !replyTarget) {
@@ -4711,22 +5296,27 @@
       }
 
       if (replyBanner && replyBannerText && dockInput) {
+        const needsLoginHint = sbActive && !isUserSignedIn();
         if (replyTarget) {
           replyBanner.classList.remove('hidden');
           replyBannerText.textContent = `${replyTarget.author} kişisine yanıt veriliyor`;
-          dockInput.placeholder = 'Yanıt yazın...';
+          dockInput.placeholder = needsLoginHint ? 'Yanıt için Google ile giriş yapın...' : 'Yanıt yazın...';
         } else if (activeCtx) {
           replyBanner.classList.add('hidden');
-          dockInput.placeholder = 'Bu bölüm hakkında yorum yazın...';
+          dockInput.placeholder = needsLoginHint ? 'Yorum için Google ile giriş yapın...' : 'Bu bölüm hakkında yorum yazın...';
         } else {
           replyBanner.classList.add('hidden');
-          dockInput.placeholder = 'Yorum yazın...';
+          dockInput.placeholder = needsLoginHint ? 'Yorum için Google ile giriş yapın...' : 'Yorum yazın...';
         }
       }
 
-      // Hype buttons (herkes basabilir)
+      // Hype buttons (herkes basabilir; canlıda Google girişi şart)
       main.querySelectorAll('[data-hype-id]').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (sbActive) {
+            toggleSupabaseHype(entry.id, btn.dataset.hypeId, btn.dataset.hyped === '1');
+            return;
+          }
           const node = findCommentNodeById(entry.comments, btn.dataset.hypeId);
           if (!node) return;
           node.hypedByMe = !node.hypedByMe;
@@ -4739,6 +5329,10 @@
       // Like buttons (yalnızca yetkililer basabilir, renksiz)
       main.querySelectorAll('[data-like-id]').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (sbActive) {
+            toggleSupabaseLike(entry.id, btn.dataset.likeId, btn.dataset.liked === '1');
+            return;
+          }
           if (!isAuthority) {
             showToast('Beğeni butonuna yalnızca yetkililer basabilir');
             return;
@@ -4752,9 +5346,13 @@
         });
       });
 
-      // Reply buttons (her derinlikte yanıt ağacı destekli)
+      // Reply buttons (canlıda Google girişi şart)
       main.querySelectorAll('[data-reply-id]').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (sbActive && !isUserSignedIn()) {
+            openAuthModal('Bir yoruma yanıt vermek için Google hesabınızla giriş yapın.');
+            return;
+          }
           state.replyToCommentId = btn.dataset.replyId;
           renderCommentsView();
           const inp = document.getElementById('commentsDockInput');
@@ -4762,11 +5360,18 @@
         });
       });
 
+      // Delete own comment (or authority)
+      main.querySelectorAll('[data-delete-comment-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          deleteSupabaseComment(entry.id, btn.dataset.deleteCommentId);
+        });
+      });
+
       // Expand/collapse thread toggles
       main.querySelectorAll('[data-toggle-thread]').forEach(btn => {
         btn.addEventListener('click', () => {
           const id = btn.dataset.toggleThread;
-          const node = findCommentNodeById(entry.comments, id);
+          const node = findCommentNodeById(commentsList, id);
           const defaultExp = node && Array.isArray(node.replies) ? node.replies.length <= 1 : false;
           const cur = state.expandedThreads[id] !== undefined ? state.expandedThreads[id] : defaultExp;
           state.expandedThreads[id] = !cur;
@@ -4841,15 +5446,49 @@
       syncDetailActionSheet();
     });
 
+    const closeAuthModalBtn = document.getElementById('closeAuthModalBtn');
+    const cancelAuthModalBtn = document.getElementById('cancelAuthModalBtn');
+    const googleSignInModalBtn = document.getElementById('googleSignInModalBtn');
+    const authModalEl = document.getElementById('authModal');
+    if (closeAuthModalBtn) closeAuthModalBtn.addEventListener('click', closeAuthModal);
+    if (cancelAuthModalBtn) cancelAuthModalBtn.addEventListener('click', closeAuthModal);
+    if (googleSignInModalBtn) googleSignInModalBtn.addEventListener('click', signInWithGoogle);
+    if (authModalEl) {
+      authModalEl.addEventListener('click', (e) => {
+        if (e.target === authModalEl) closeAuthModal();
+      });
+    }
+
     const commentsDockForm = document.getElementById('commentsDockForm');
     if (commentsDockForm) {
-      commentsDockForm.addEventListener('submit', (e) => {
+      commentsDockForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const entry = state.entries.find(x => x.id === state.selectedWordId);
         const inp = document.getElementById('commentsDockInput');
         if (!entry || !inp) return;
+        const sbActive = Boolean(initSupabaseClient());
+        if (sbActive && !isUserSignedIn()) {
+          openAuthModal('Yorum yazmak ve yanıt vermek için Google hesabınızla giriş yapın.');
+          return;
+        }
         const text = inp.value.trim();
         if (!text) return;
+        if (sbActive) {
+          const sendBtn = document.getElementById('commentsDockSendBtn');
+          if (sendBtn) sendBtn.disabled = true;
+          const ok = await postSupabaseComment(
+            entry.id,
+            text,
+            state.replyToCommentId || null,
+            state.replyToCommentId ? null : (state.commentContextTarget || null)
+          );
+          if (sendBtn) sendBtn.disabled = false;
+          if (ok) {
+            inp.value = '';
+            state.replyToCommentId = null;
+          }
+          return;
+        }
         if (state.replyToCommentId) {
           const parent = findCommentNodeById(entry.comments, state.replyToCommentId);
           if (parent) {
@@ -5135,15 +5774,40 @@
       main.innerHTML = `
         <div class="space-y-4 fade-in">
           <!-- Profil Kartı -->
-          <section class="card-surface rounded-2xl p-4 flex items-center gap-3.5">
-            <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--inv-bg); color: var(--inv-text);">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
-            </div>
-            <div class="min-w-0 flex-1">
-              <p class="text-sm font-semibold">Topluluk Üyesi</p>
-              <p class="text-xs mt-0.5" style="color: var(--text-muted);">${myWords} kelime katkısı · ${myComments} yorum</p>
-            </div>
-          </section>
+          ${(() => {
+            const signedIn = isUserSignedIn();
+            const dName = getUserDisplayName();
+            const roleTxt = getUserRoleLabel();
+            const subLine = signedIn
+              ? `${escapeHtml(state.authUser.email || '')}${isUserAuthority() ? ` · ${roleTxt}` : ''}`
+              : 'Yorum, Hype ve Beğeni için Google ile giriş yapın';
+            return `
+              <section class="card-surface rounded-2xl p-4 space-y-3">
+                <div class="flex items-center gap-3.5">
+                  <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0 font-bold text-base" style="background-color: var(--inv-bg); color: var(--inv-text);">
+                    ${signedIn ? escapeHtml(commentAvatarInitial(dName)) : `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>`}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-sm font-semibold truncate">${signedIn ? escapeHtml(dName) : 'Misafir'}</p>
+                    <p class="text-xs mt-0.5 truncate" style="color: var(--text-muted);">${subLine}</p>
+                  </div>
+                </div>
+                ${signedIn ? `
+                  <button id="profileSignOutBtn" type="button" class="btn-ghost w-full py-2 rounded-xl text-xs font-medium">Çıkış Yap</button>
+                ` : `
+                  <button id="profileGoogleSignInBtn" type="button" class="btn-primary w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2">
+                    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="currentColor" d="M21.8 12.23c0-.7-.06-1.4-.18-2.06H12v3.9h5.5a4.7 4.7 0 0 1-2.04 3.09v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.49Z"/>
+                      <path fill="currentColor" d="M12 22c2.76 0 5.07-.91 6.76-2.48l-3.3-2.56c-.91.61-2.08.98-3.46.98-2.66 0-4.91-1.8-5.72-4.21H2.87v2.64A10 10 0 0 0 12 22Z"/>
+                      <path fill="currentColor" d="M6.28 13.73A6 6 0 0 1 5.96 12c0-.6.11-1.18.32-1.73V7.63H2.87a10 10 0 0 0 0 8.74l3.41-2.64Z"/>
+                      <path fill="currentColor" d="M12 6.06c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.06 2.99 14.75 2 12 2a10 10 0 0 0-9.13 5.63l3.41 2.64C7.09 7.86 9.34 6.06 12 6.06Z"/>
+                    </svg>
+                    <span>Google ile Giriş Yap</span>
+                  </button>
+                `}
+              </section>
+            `;
+          })()}
 
           <h2 class="text-xs font-semibold uppercase tracking-wider px-1 pt-1" style="color: var(--text-muted);">Ayarlar</h2>
 
@@ -5239,6 +5903,14 @@
         </div>
       `;
 
+      const profileGoogleSignInBtn = document.getElementById('profileGoogleSignInBtn');
+      if (profileGoogleSignInBtn) {
+        profileGoogleSignInBtn.addEventListener('click', signInWithGoogle);
+      }
+      const profileSignOutBtn = document.getElementById('profileSignOutBtn');
+      if (profileSignOutBtn) {
+        profileSignOutBtn.addEventListener('click', signOutSupabase);
+      }
       document.getElementById('themeSwitch').addEventListener('click', () => {
         state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
         saveSettings();
@@ -5342,6 +6014,7 @@
 
     /* Üst satır gezinme olayları */
     function goHome() {
+      unsubscribeWordComments();
       state.detailHistory = [];
       state.showCommentsPage = false;
       state.replyToCommentId = null;
@@ -5366,12 +6039,14 @@
       if (now - lastBackAt < 350) return;
       lastBackAt = now;
       if (state.selectedWordId && state.showCommentsPage) {
+        unsubscribeWordComments();
         state.showCommentsPage = false;
         state.replyToCommentId = null;
         state.commentContextTarget = null;
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });
       } else if (state.selectedWordId) {
+        unsubscribeWordComments();
         state.editingMeaningId = null;
         state.editingVerbForms = false;
         state.editingSubType = false;
@@ -6352,11 +7027,13 @@
         }
         if (!attachMenu.classList.contains('hidden')) closeAttachMenu();
         if (state.tab === 'dialects') closeDialectModal();
+        closeAuthModal();
       }
     });
 
     /* İlk yükleme */
     render();
+    bootstrapSupabase();
   </script>
 </body>
 </html>
