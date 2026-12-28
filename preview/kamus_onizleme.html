@@ -5326,7 +5326,7 @@
       const meanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
 
       const isVerbWithForms = entry.pos === 'Fiil' && entry.verbForms && (entry.verbForms.muzari || entry.verbForms.masdar || entry.verbForms.emir);
-      const trVerb = isVerbWithForms ? conjugateTurkishVerb(meanings[0] ? meanings[0].text : '') : null;
+      const trVerb = isVerbWithForms ? (meanings.map(m => conjugateTurkishVerb(m.text)).find(Boolean) || null) : null;
       const verbRows = isVerbWithForms ? [
         { label: 'Mazi', ar: entry.arabic, tr: entry.verbForms.maziTr || (trVerb ? trVerb.mazi : '') },
         { label: 'Muzari', ar: entry.verbForms.muzari || '', tr: entry.verbForms.muzariTr || (trVerb ? trVerb.muzari : '') },
