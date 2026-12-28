@@ -2591,7 +2591,14 @@
       authProfile: null,
       remoteCommentsByWord: {},
       remoteCommentCountByWord: {},
-      commentsLoadingWordId: null
+      commentsLoadingWordId: null,
+      showInviteRedeem: false,
+      inviteRole: 'expert',
+      inviteTtlMinutes: 15,
+      inviteBadgeDraft: '',
+      lastGeneratedInvite: null,
+      recentInviteCodes: [],
+      inviteBusy: false
     };
 
     /* === Supabase: Google ile Giriş & Ortak Canlı Yorumlar === */
@@ -2658,6 +2665,121 @@
     function isUserAuthority() {
       const role = state.authProfile && state.authProfile.role;
       return role === 'expert' || role === 'moderator' || role === 'admin';
+    }
+
+    function isUserAdmin() {
+      return Boolean(state.authProfile && state.authProfile.role === 'admin');
+    }
+
+    function formatInviteStatus(item) {
+      if (!item) return '';
+      if (item.used_at) {
+        return item.used_by_name ? `Kullanıldı · ${item.used_by_name}` : 'Kullanıldı';
+      }
+      const expTs = new Date(item.expires_at).getTime();
+      const diffMin = Math.ceil((expTs - Date.now()) / 60000);
+      if (!Number.isFinite(diffMin) || diffMin <= 0) return 'Süresi doldu';
+      if (diffMin < 60) return `Aktif · ${diffMin} dk`;
+      const diffHr = Math.ceil(diffMin / 60);
+      return `Aktif · ${diffHr} sa`;
+    }
+
+    async function loadRecentInviteCodes() {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserAdmin()) return;
+      try {
+        const { data, error } = await sb.rpc('list_recent_invite_codes');
+        if (!error && Array.isArray(data)) {
+          state.recentInviteCodes = data;
+          if (state.tab === 'settings' && !state.selectedWordId) renderSettingsTab();
+        }
+      } catch {}
+    }
+
+    async function createExpertInviteCode(badgeText, roleValue, ttlMinutes) {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Kod üretimi canlı sitede aktiftir');
+        return null;
+      }
+      if (!isUserAdmin()) {
+        showToast('Bu işlem yalnızca yöneticiye açıktır');
+        return null;
+      }
+      if (!navigator.onLine) {
+        showToast('İnternet bağlantısı gerekiyor');
+        return null;
+      }
+      state.inviteBusy = true;
+      renderSettingsTab();
+      try {
+        const { data, error } = await sb.rpc('create_invite_code', {
+          p_badge: badgeText ? badgeText.trim() : null,
+          p_role: roleValue === 'moderator' ? 'moderator' : 'expert',
+          p_ttl_minutes: Number(ttlMinutes) || 15
+        });
+        if (error || !data || !data.code) {
+          showToast('Kod üretilemedi (SQL kurulumunu kontrol edin)');
+          return null;
+        }
+        state.lastGeneratedInvite = data;
+        state.inviteBadgeDraft = '';
+        await loadRecentInviteCodes();
+        showToast('Tek kullanımlık kod üretildi');
+        return data;
+      } finally {
+        state.inviteBusy = false;
+        if (state.tab === 'settings' && !state.selectedWordId) renderSettingsTab();
+      }
+    }
+
+    async function redeemExpertInviteCode(rawCode) {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Kod doğrulama canlı sitede aktiftir');
+        return false;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Uzman kodunu kullanmak için önce Google ile giriş yapın.');
+        return false;
+      }
+      const cleaned = String(rawCode || '').trim().toUpperCase();
+      if (!cleaned) {
+        showToast('Lütfen kodu yazın');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('İnternet bağlantısı gerekiyor');
+        return false;
+      }
+      state.inviteBusy = true;
+      renderSettingsTab();
+      try {
+        const { data, error } = await sb.rpc('redeem_invite_code', { p_code: cleaned });
+        if (error || !data) {
+          showToast('Kod kontrol edilemedi, tekrar deneyin');
+          return false;
+        }
+        if (!data.ok) {
+          const msgMap = {
+            expired: 'Bu kodun süresi dolmuş',
+            already_used: 'Bu kod daha önce kullanılmış',
+            rate_limited: 'Çok fazla hatalı deneme, 15 dk sonra tekrar deneyin',
+            not_authenticated: 'Önce Google ile giriş yapın',
+            invalid: 'Geçersiz uzman kodu'
+          };
+          showToast(msgMap[data.error] || 'Geçersiz uzman kodu');
+          return false;
+        }
+        await fetchMyProfile();
+        state.showInviteRedeem = false;
+        const badgeLabel = data.badge ? ` (${data.badge})` : '';
+        showToast(`Yetkiniz aktif edildi${badgeLabel}`);
+        return true;
+      } finally {
+        state.inviteBusy = false;
+        if (state.tab === 'settings' && !state.selectedWordId) renderSettingsTab();
+      }
     }
 
     function getUserDisplayName() {
@@ -2760,6 +2882,9 @@
       state.authUser = null;
       state.authProfile = null;
       state.replyToCommentId = null;
+      state.showInviteRedeem = false;
+      state.lastGeneratedInvite = null;
+      state.recentInviteCodes = [];
       syncCommentsDockAvatar();
       if (state.selectedWordId) {
         loadWordComments(state.selectedWordId, true);
@@ -2782,6 +2907,9 @@
           .maybeSingle();
         if (!error && data) {
           state.authProfile = data;
+          if (data.role === 'admin') {
+            loadRecentInviteCodes();
+          }
         }
       } catch {}
       syncCommentsDockAvatar();
@@ -5202,7 +5330,7 @@
               <div class="min-w-0 flex-1 ${hasReplies ? 'pb-1' : ''}">
                 <div class="flex items-center gap-1.5 text-xs" style="color: var(--text-muted);">
                   <span class="font-medium truncate">${escapeHtml(node.author)}</span>
-                  ${roleTag ? `<span class="shrink-0 font-semibold" style="color: var(--text);" aria-label="${escapeHtml(roleTag)}">✓</span>` : ''}
+                  ${roleTag ? `<button type="button" data-badge-info="${escapeHtml(roleTag)}" class="shrink-0 font-semibold px-0.5 transition-opacity hover:opacity-70" style="color: var(--text);" aria-label="${escapeHtml(roleTag)}" title="${escapeHtml(roleTag)}">✓</button>` : ''}
                   <span aria-hidden="true">·</span>
                   <span class="shrink-0">${escapeHtml(node.createdAt || 'Az önce')}</span>
                 </div>
@@ -5357,6 +5485,13 @@
           renderCommentsView();
           const inp = document.getElementById('commentsDockInput');
           if (inp) setTimeout(() => inp.focus(), 40);
+        });
+      });
+
+      // Authority badge toast
+      main.querySelectorAll('[data-badge-info]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          showToast(btn.dataset.badgeInfo || 'Onaylı Yetkili');
         });
       });
 
@@ -5793,6 +5928,70 @@
                   </div>
                 </div>
                 ${signedIn ? `
+                  ${isUserAdmin() ? `
+                    <div class="pt-3 border-t hairline space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <p class="text-xs font-semibold">Uzman Davet Kodu Üret</p>
+                        <span class="text-[11px]" style="color: var(--text-muted);">Tek kullanımlık</span>
+                      </div>
+                      <input id="adminInviteBadgeInput" type="text" value="${escapeHtml(state.inviteBadgeDraft || '')}" maxlength="60" placeholder="Ünvan (isteğe bağlı, ör. Arap Dili Dr.)" class="input-field w-full rounded-xl px-3 py-2 text-xs" />
+                      <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-1.5" role="group" aria-label="Kod süresi">
+                          ${[
+                            { m: 15, label: '15 dk' },
+                            { m: 60, label: '1 sa' },
+                            { m: 1440, label: '24 sa' }
+                          ].map(opt => {
+                            const active = Number(state.inviteTtlMinutes) === opt.m;
+                            return `<button type="button" data-invite-ttl="${opt.m}" class="px-2.5 py-1 rounded-full text-[11px] font-medium ${active ? 'pill-active' : 'btn-ghost'}">${opt.label}</button>`;
+                          }).join('')}
+                        </div>
+                        <div class="flex items-center gap-1.5" role="group" aria-label="Rol">
+                          ${[
+                            { r: 'expert', label: 'Uzman' },
+                            { r: 'moderator', label: 'Yetkili' }
+                          ].map(opt => {
+                            const active = state.inviteRole === opt.r;
+                            return `<button type="button" data-invite-role="${opt.r}" class="px-2.5 py-1 rounded-full text-[11px] font-medium ${active ? 'pill-active' : 'btn-ghost'}">${opt.label}</button>`;
+                          }).join('')}
+                        </div>
+                      </div>
+                      <button id="adminGenerateInviteBtn" type="button" ${state.inviteBusy ? 'disabled' : ''} class="btn-primary w-full py-2 rounded-xl text-xs font-semibold">${state.inviteBusy ? 'Üretiliyor...' : 'Kod Üret'}</button>
+                      ${state.lastGeneratedInvite ? `
+                        <div class="rounded-xl p-3 flex items-center justify-between gap-2" style="background-color: var(--badge-bg);">
+                          <div class="min-w-0">
+                            <p class="text-sm font-bold tracking-wider truncate" style="font-variant-numeric: tabular-nums;">${escapeHtml(state.lastGeneratedInvite.code)}</p>
+                            <p class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(state.lastGeneratedInvite.badge || (state.lastGeneratedInvite.role === 'moderator' ? 'Yetkili' : 'Uzman'))} · ${escapeHtml(formatInviteStatus(state.lastGeneratedInvite))}</p>
+                          </div>
+                          <button id="copyGeneratedInviteBtn" type="button" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-medium shrink-0">Kopyala</button>
+                        </div>
+                      ` : ''}
+                      ${Array.isArray(state.recentInviteCodes) && state.recentInviteCodes.length > 0 ? `
+                        <div class="pt-1 divide-y hairline">
+                          ${state.recentInviteCodes.slice(0, 5).map(item => `
+                            <div class="py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                              <span class="font-medium tracking-wide truncate">${escapeHtml(item.code)}</span>
+                              <span class="shrink-0" style="color: var(--text-muted);">${escapeHtml(formatInviteStatus(item))}</span>
+                            </div>
+                          `).join('')}
+                        </div>
+                      ` : ''}
+                    </div>
+                  ` : (!isUserAuthority() ? `
+                    <div class="pt-2 border-t hairline space-y-2">
+                      ${state.showInviteRedeem ? `
+                        <form id="redeemInviteForm" class="flex items-center gap-2">
+                          <input id="redeemInviteInput" type="text" autocomplete="off" autocapitalize="characters" placeholder="KMS-XXXX-XXXX" class="input-field flex-1 rounded-xl px-3 py-2 text-xs tracking-wider uppercase" />
+                          <button id="redeemInviteSubmitBtn" type="submit" ${state.inviteBusy ? 'disabled' : ''} class="btn-primary px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0">${state.inviteBusy ? '...' : 'Onayla'}</button>
+                        </form>
+                        <button id="toggleInviteRedeemBtn" type="button" class="text-[11px] underline underline-offset-4" style="color: var(--text-muted);">Vazgeç</button>
+                      ` : `
+                        <button id="toggleInviteRedeemBtn" type="button" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">Uzman kodu gir</button>
+                      `}
+                    </div>
+                  ` : `
+                    <p class="text-[11px] pt-1" style="color: var(--text-muted);">${escapeHtml(state.authProfile && state.authProfile.badge ? `${state.authProfile.badge} · ` : '')}Onaylı ${escapeHtml(roleTxt)} ✓</p>
+                  `)}
                   <button id="profileSignOutBtn" type="button" class="btn-ghost w-full py-2 rounded-xl text-xs font-medium">Çıkış Yap</button>
                 ` : `
                   <button id="profileGoogleSignInBtn" type="button" class="btn-primary w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2">
@@ -5906,6 +6105,61 @@
       const profileGoogleSignInBtn = document.getElementById('profileGoogleSignInBtn');
       if (profileGoogleSignInBtn) {
         profileGoogleSignInBtn.addEventListener('click', signInWithGoogle);
+      }
+      const toggleInviteRedeemBtn = document.getElementById('toggleInviteRedeemBtn');
+      if (toggleInviteRedeemBtn) {
+        toggleInviteRedeemBtn.addEventListener('click', () => {
+          state.showInviteRedeem = !state.showInviteRedeem;
+          renderSettingsTab();
+          if (state.showInviteRedeem) {
+            const inp = document.getElementById('redeemInviteInput');
+            if (inp) setTimeout(() => inp.focus(), 40);
+          }
+        });
+      }
+      const redeemInviteForm = document.getElementById('redeemInviteForm');
+      if (redeemInviteForm) {
+        redeemInviteForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const inp = document.getElementById('redeemInviteInput');
+          if (!inp) return;
+          redeemExpertInviteCode(inp.value);
+        });
+      }
+      const adminInviteBadgeInput = document.getElementById('adminInviteBadgeInput');
+      if (adminInviteBadgeInput) {
+        adminInviteBadgeInput.addEventListener('input', () => {
+          state.inviteBadgeDraft = adminInviteBadgeInput.value;
+        });
+      }
+      main.querySelectorAll('[data-invite-ttl]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.inviteTtlMinutes = Number(btn.dataset.inviteTtl) || 15;
+          renderSettingsTab();
+        });
+      });
+      main.querySelectorAll('[data-invite-role]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.inviteRole = btn.dataset.inviteRole === 'moderator' ? 'moderator' : 'expert';
+          renderSettingsTab();
+        });
+      });
+      const adminGenerateInviteBtn = document.getElementById('adminGenerateInviteBtn');
+      if (adminGenerateInviteBtn) {
+        adminGenerateInviteBtn.addEventListener('click', () => {
+          createExpertInviteCode(state.inviteBadgeDraft, state.inviteRole, state.inviteTtlMinutes);
+        });
+      }
+      const copyGeneratedInviteBtn = document.getElementById('copyGeneratedInviteBtn');
+      if (copyGeneratedInviteBtn && state.lastGeneratedInvite) {
+        copyGeneratedInviteBtn.addEventListener('click', () => {
+          const codeTxt = state.lastGeneratedInvite.code;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(codeTxt).then(() => showToast('Kod kopyalandı')).catch(() => showToast(codeTxt));
+          } else {
+            showToast(codeTxt);
+          }
+        });
       }
       const profileSignOutBtn = document.getElementById('profileSignOutBtn');
       if (profileSignOutBtn) {
