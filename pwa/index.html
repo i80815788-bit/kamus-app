@@ -2560,9 +2560,125 @@
       }
     }
 
+    function applyUserIdiomsAndHealthBatch(entries) {
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const mergePrepend = (existingText, incomingText) => {
+        const seen = new Set();
+        const parts = [];
+        for (const src of [incomingText, existingText]) {
+          for (const raw of String(src || '').split(',')) {
+            const p = raw.trim();
+            if (!p) continue;
+            const key = p.toLocaleLowerCase('tr');
+            if (seen.has(key)) continue;
+            seen.add(key);
+            parts.push(p);
+          }
+        }
+        if (parts.length === 0) return '';
+        const first = parts[0].charAt(0).toLocaleUpperCase('tr') + parts[0].slice(1);
+        const rest = parts.slice(1).map(x => x.startsWith('...') ? x : (x.charAt(0).toLocaleLowerCase('tr') + x.slice(1)));
+        return [first, ...rest].join(', ');
+      };
+
+      // [id, arabic, translit, root, pos, subType, meaning, note, relatedIds]
+      const newRows = [
+        ['w_ub2_allafit', 'اللَّافِتُ', 'el-lâfit', 'ل-ف-ت', 'İsim', 'İsm-i Fâil', 'Dikkat çeken (eril)', '', null],
+        ['w_ub2_lafita', 'لَافِتَةٌ', 'lâfite', 'ل-ف-ت', 'İsim', 'İsm-i Fâil', 'Dikkat çeken (dişil), tabela, pankart', '', null],
+        ['w_ub2_wallafit', 'وَاللَّافِتُ', 've’l-lâfit', 'ل-ف-ت', 'İsim', 'İsm-i Fâil', 'Ve dikkat çeken', '', null],
+        ['w_ub2_lafitan', 'لَافِتًا', 'lâfiten', 'ل-ف-ت', 'İsim', 'İsm-i Fâil', 'Dikkat çekerek', '', null],
+        ['w_ub2_walafitat', 'وَلَافِتَاتٌ', 've lâfitât', 'ل-ف-ت', 'İsim', 'İsm-i Fâil', 'Ve dikkat çekenler, tabelalar, pankartlar', '', null],
+        ['w_ub2_fadlan_an', 'فَضْلًا عَنْ', 'fadlen ‘an', '—', 'İsim', '', 'Yanı sıra, ilaveten', '', null],
+        ['w_ub2_niyabatan_an', 'نِيَابَةً عَنْ', 'niyâbeten ‘an', '—', 'İsim', '', 'Adına, temsilen, vekâleten', '', null],
+        ['w_ub2_bisarf_nazar', 'بِصَرْفِ النَّظَرِ عَنْ', 'bi-sarfi’n-nazari ‘an', '—', 'İsim', '', 'Dikkate almadan, bakılmaksızın', '', null],
+        ['w_ub2_bimazil_an', 'بِمَعْزِلٍ عَنْ', 'bi-ma‘zilin ‘an', '—', 'İsim', '', 'Ayrı olarak, bağımsız olarak', '', null],
+        ['w_ub2_la_ghina_an', 'لَا غِنَى عَنْ', 'lâ gınâ ‘an', '—', 'İsim', '', 'Vazgeçilemez, olmazsa olmaz', '', null],
+        ['w_ub2_zimam_umur', 'زِمَامُ الْأُمُورِ', 'zimâmü’l-umûr', '—', 'İsim', '', 'Hakimiyet, yetki gücü', '', null],
+        ['w_ub2_haja_mulihha', 'حَاجَةٌ مُلِحَّةٌ', 'hâcetün mulihha', '—', 'İsim', '', 'Acil ihtiyaç', '', null],
+        ['w_ub2_hijra_admiga', 'هِجْرَةُ الْأَدْمِغَةِ', 'hicretü’l-edmiga', '—', 'İsim', '', 'Beyin göçü', 'هِجْرَةُ الْعُقُولِ şeklinde de kullanılır.', ['w_ub2_hijra_uqul']],
+        ['w_ub2_hijra_uqul', 'هِجْرَةُ الْعُقُولِ', 'hicretü’l-ukûl', '—', 'İsim', '', 'Beyin göçü', 'هِجْرَةُ الْأَدْمِغَةِ şeklinde de kullanılır.', ['w_ub2_hijra_admiga']],
+        ['w_ub2_luqma_aysh', 'لُقْمَةُ الْعَيْشِ', 'lukmetü’l-ayş', '—', 'İsim', '', 'Ekmek parası', '', null],
+        ['w_ub2_atama_duja', 'عَتَمَةُ الدُّجَى', 'atemetü’d-dücâ', '—', 'İsim', '', 'Kapkaranlık', '', null],
+        ['w_ub2_wad_niqat', 'وَضْعُ النِّقَاطِ عَلَى الْحُرُوفِ', 'vad‘u’n-nikâti ‘ale’l-hurûf', '—', 'İsim', '', 'Her şeyi açıklığa kavuşturmak', '', null],
+        ['w_ub2_hibr_ala_waraq', 'حِبْرٌ عَلَى وَرَقٍ', 'hibrun ‘alâ varak', '—', 'İsim', '', 'Sadece kağıt üzerinde kalmak', '', null],
+        ['w_ub2_ala_qadam_saq', 'عَلَى قَدَمٍ وَسَاقٍ', 'alâ kademin ve sâk', '—', 'İsim', '', 'Hummalı, aralıksız çalışma', '', null],
+        ['w_ub2_bayna_ashiyya', 'بَيْنَ عَشِيَّةٍ وَضُحَاهَا', 'beyne ‘aşiyyetin ve duhâhâ', '—', 'İsim', '', 'Ansızın, çok geçmeden', '', null],
+        ['w_ub2_rasan_ala_aqib', 'رَأْسًا عَلَى عَقِبٍ', 're’sen ‘alâ ‘akıb', '—', 'İsim', '', 'Altüst etmek, tersine çevirmek', '', null],
+        ['w_ub2_summiyya', 'سُمِّيَّةٌ', 'sümmiyye', 'س-م-م', 'İsim', '', 'Toksisite, zehirlilik', '', null]
+      ];
+
+      for (const [id, arabic, translit, root, pos, subType, meaning, note, relatedIds] of newRows) {
+        if (byId.has(id)) continue;
+        const entry = {
+          id,
+          arabic,
+          translit,
+          root,
+          pos,
+          dialect: 'Fasih',
+          createdAt: '2026-12-28',
+          meanings: [
+            {
+              id: `${id}_m1`,
+              text: meaning,
+              note: note || '',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-28'
+            }
+          ],
+          examples: [],
+          comments: []
+        };
+        if (subType) entry.subType = subType;
+        if (relatedIds) entry.relatedIds = relatedIds;
+        entries.push(entry);
+        byId.set(id, entry);
+      }
+
+      // Mevcut kayıtları silmeden zenginleştir (yeni anlamlar başa eklenir, boş kökler doldurulur)
+      const enrichments = [
+        ['wf_029fe0e8', 'Pandemi, küresel salgın', 'ج-و-ح'],
+        ['we_135d3411', 'Sendrom', 'ل-ز-م'],
+        ['we_5a4b74ed', 'Hastalanma, işlev bozukluğu', 'ع-ل-ل'],
+        ['we_b56b9948', 'Bağışıklık', 'م-ن-ع'],
+        ['wf_dce8cbb6', 'Alerji, hassasiyet', 'ح-س-س'],
+        ['we_23f26c35', 'Bulaşma, enfeksiyon', ''],
+        ['we_45ed8c13', 'Düzenlilik, düzenli işleyiş', 'ن-ظ-م'],
+        ['we_0862a093', 'Yenilenme, yeniden oluşma', 'ج-د-د'],
+        ['wf_ee464b7a', 'Uyum sağlama, adaptasyon', 'ك-ي-ف']
+      ];
+
+      for (const [id, addMeaning, fillRoot] of enrichments) {
+        const target = byId.get(id);
+        if (!target) continue;
+        if (fillRoot && (!target.root || target.root === '—')) {
+          target.root = fillRoot;
+        }
+        if (Array.isArray(target.meanings) && target.meanings.length > 0) {
+          target.meanings[0].text = mergePrepend(target.meanings[0].text, addMeaning);
+        } else {
+          target.meanings = [{
+            id: `${id}_m1`,
+            text: addMeaning,
+            note: '',
+            author: 'Kâmûs Editör',
+            votes: 0,
+            userVote: 0,
+            verified: false,
+            createdAt: '2026-12-28'
+          }];
+        }
+      }
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
+    applyUserIdiomsAndHealthBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
