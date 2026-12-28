@@ -2593,7 +2593,7 @@
       remoteCommentCountByWord: {},
       commentsLoadingWordId: null,
       showInviteRedeem: false,
-      inviteRole: 'expert',
+      inviteRole: 'moderator',
       inviteTtlMinutes: 15,
       inviteBadgeDraft: '',
       lastGeneratedInvite: null,
@@ -2715,7 +2715,7 @@
       try {
         const { data, error } = await sb.rpc('create_invite_code', {
           p_badge: badgeText ? badgeText.trim() : null,
-          p_role: roleValue === 'moderator' ? 'moderator' : 'expert',
+          p_role: 'moderator',
           p_ttl_minutes: Number(ttlMinutes) || 15
         });
         if (error || !data || !data.code) {
@@ -2740,7 +2740,7 @@
         return false;
       }
       if (!isUserSignedIn()) {
-        openAuthModal('Uzman kodunu kullanmak için önce Google ile giriş yapın.');
+        openAuthModal('Yetkili kodunu kullanmak için önce Google ile giriş yapın.');
         return false;
       }
       const cleaned = String(rawCode || '').trim().toUpperCase();
@@ -2766,9 +2766,9 @@
             already_used: 'Bu kod daha önce kullanılmış',
             rate_limited: 'Çok fazla hatalı deneme, 15 dk sonra tekrar deneyin',
             not_authenticated: 'Önce Google ile giriş yapın',
-            invalid: 'Geçersiz uzman kodu'
+            invalid: 'Geçersiz yetkili kodu'
           };
-          showToast(msgMap[data.error] || 'Geçersiz uzman kodu');
+          showToast(msgMap[data.error] || 'Geçersiz yetkili kodu');
           return false;
         }
         await fetchMyProfile();
@@ -2796,8 +2796,7 @@
     function getUserRoleLabel() {
       const role = state.authProfile && state.authProfile.role;
       if (role === 'admin') return 'Yönetici';
-      if (role === 'moderator') return 'Yetkili';
-      if (role === 'expert') return 'Uzman';
+      if (role === 'moderator' || role === 'expert') return 'Yetkili';
       return 'Üye';
     }
 
@@ -5283,7 +5282,7 @@
         const childRowPad = elbowWidth + 4;
         const canDelete = sbActive && myUserId && (node.authorId === myUserId || isAuthority);
         const roleTag = (node.authorRole === 'admin' || node.authorRole === 'moderator' || node.authorRole === 'expert')
-          ? (node.authorBadge || (node.authorRole === 'expert' ? 'Uzman' : 'Yetkili'))
+          ? (node.authorBadge || 'Yetkili')
           : '';
 
         const childrenHtml = hasReplies ? (
@@ -5931,37 +5930,26 @@
                   ${isUserAdmin() ? `
                     <div class="pt-3 border-t hairline space-y-2.5">
                       <div class="flex items-center justify-between gap-2">
-                        <p class="text-xs font-semibold">Uzman Davet Kodu Üret</p>
+                        <p class="text-xs font-semibold">Yetkili Davet Kodu Üret</p>
                         <span class="text-[11px]" style="color: var(--text-muted);">Tek kullanımlık</span>
                       </div>
                       <input id="adminInviteBadgeInput" type="text" value="${escapeHtml(state.inviteBadgeDraft || '')}" maxlength="60" placeholder="Ünvan (isteğe bağlı, ör. Arap Dili Dr.)" class="input-field w-full rounded-xl px-3 py-2 text-xs" />
-                      <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <div class="flex items-center gap-1.5" role="group" aria-label="Kod süresi">
-                          ${[
-                            { m: 15, label: '15 dk' },
-                            { m: 60, label: '1 sa' },
-                            { m: 1440, label: '24 sa' }
-                          ].map(opt => {
-                            const active = Number(state.inviteTtlMinutes) === opt.m;
-                            return `<button type="button" data-invite-ttl="${opt.m}" class="px-2.5 py-1 rounded-full text-[11px] font-medium ${active ? 'pill-active' : 'btn-ghost'}">${opt.label}</button>`;
-                          }).join('')}
-                        </div>
-                        <div class="flex items-center gap-1.5" role="group" aria-label="Rol">
-                          ${[
-                            { r: 'expert', label: 'Uzman' },
-                            { r: 'moderator', label: 'Yetkili' }
-                          ].map(opt => {
-                            const active = state.inviteRole === opt.r;
-                            return `<button type="button" data-invite-role="${opt.r}" class="px-2.5 py-1 rounded-full text-[11px] font-medium ${active ? 'pill-active' : 'btn-ghost'}">${opt.label}</button>`;
-                          }).join('')}
-                        </div>
+                      <div class="flex items-center gap-1.5" role="group" aria-label="Kod süresi">
+                        ${[
+                          { m: 15, label: '15 dk' },
+                          { m: 60, label: '1 sa' },
+                          { m: 1440, label: '24 sa' }
+                        ].map(opt => {
+                          const active = Number(state.inviteTtlMinutes) === opt.m;
+                          return `<button type="button" data-invite-ttl="${opt.m}" class="px-2.5 py-1 rounded-full text-[11px] font-medium ${active ? 'pill-active' : 'btn-ghost'}">${opt.label}</button>`;
+                        }).join('')}
                       </div>
                       <button id="adminGenerateInviteBtn" type="button" ${state.inviteBusy ? 'disabled' : ''} class="btn-primary w-full py-2 rounded-xl text-xs font-semibold">${state.inviteBusy ? 'Üretiliyor...' : 'Kod Üret'}</button>
                       ${state.lastGeneratedInvite ? `
                         <div class="rounded-xl p-3 flex items-center justify-between gap-2" style="background-color: var(--badge-bg);">
                           <div class="min-w-0">
                             <p class="text-sm font-bold tracking-wider truncate" style="font-variant-numeric: tabular-nums;">${escapeHtml(state.lastGeneratedInvite.code)}</p>
-                            <p class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(state.lastGeneratedInvite.badge || (state.lastGeneratedInvite.role === 'moderator' ? 'Yetkili' : 'Uzman'))} · ${escapeHtml(formatInviteStatus(state.lastGeneratedInvite))}</p>
+                            <p class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(state.lastGeneratedInvite.badge || 'Yetkili')} · ${escapeHtml(formatInviteStatus(state.lastGeneratedInvite))}</p>
                           </div>
                           <button id="copyGeneratedInviteBtn" type="button" class="btn-ghost px-3 py-1.5 rounded-lg text-xs font-medium shrink-0">Kopyala</button>
                         </div>
@@ -5986,7 +5974,7 @@
                         </form>
                         <button id="toggleInviteRedeemBtn" type="button" class="text-[11px] underline underline-offset-4" style="color: var(--text-muted);">Vazgeç</button>
                       ` : `
-                        <button id="toggleInviteRedeemBtn" type="button" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">Uzman kodu gir</button>
+                        <button id="toggleInviteRedeemBtn" type="button" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">Yetkili kodu gir</button>
                       `}
                     </div>
                   ` : `
@@ -6138,16 +6126,10 @@
           renderSettingsTab();
         });
       });
-      main.querySelectorAll('[data-invite-role]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.inviteRole = btn.dataset.inviteRole === 'moderator' ? 'moderator' : 'expert';
-          renderSettingsTab();
-        });
-      });
       const adminGenerateInviteBtn = document.getElementById('adminGenerateInviteBtn');
       if (adminGenerateInviteBtn) {
         adminGenerateInviteBtn.addEventListener('click', () => {
-          createExpertInviteCode(state.inviteBadgeDraft, state.inviteRole, state.inviteTtlMinutes);
+          createExpertInviteCode(state.inviteBadgeDraft, 'moderator', state.inviteTtlMinutes);
         });
       }
       const copyGeneratedInviteBtn = document.getElementById('copyGeneratedInviteBtn');
