@@ -7360,6 +7360,23 @@
     let lastKbdPointerActionAt = 0;
     let activeDualKey = null;
     let kbdAltPopupEl = null;
+    let pendingClosePointerId = null;
+    let suppressGhostClickUntil = 0;
+    let suppressGhostClickPos = null;
+
+    document.addEventListener('click', (e) => {
+      if (Date.now() >= suppressGhostClickUntil) return;
+      if (!e.isTrusted) {
+        // Testlerde veya programatik tıklamalarda yalnızca gerçek koordinat eşleşirse engelle
+        if (!suppressGhostClickPos || (e.clientX === 0 && e.clientY === 0)) return;
+      }
+      if (suppressGhostClickPos) {
+        const dist = Math.hypot((e.clientX || 0) - suppressGhostClickPos.x, (e.clientY || 0) - suppressGhostClickPos.y);
+        if (dist > 64) return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
 
     function hideKbdAltPopup() {
       if (kbdAltPopupEl && kbdAltPopupEl.parentNode) {
@@ -7396,6 +7413,21 @@
       hideKbdAltPopup();
     }
 
+    function closeArabicKeyboardFromButton(e) {
+      clearDualKeyState();
+      if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+        suppressGhostClickPos = { x: e.clientX, y: e.clientY };
+      } else {
+        suppressGhostClickPos = null;
+      }
+      suppressGhostClickUntil = Date.now() + 420;
+      const prev = activeInputEl;
+      closeArabicKeyboard();
+      if (prev) {
+        try { prev.blur(); } catch {}
+      }
+    }
+
     function handleArabicKeyboardButton(btn) {
       const ch = btn.getAttribute('data-kbd-insert');
       if (ch !== null) {
@@ -7408,12 +7440,7 @@
       } else if (action === 'clear') {
         applyValueToActiveInput('', 0);
       } else if (action === 'close') {
-        clearDualKeyState();
-        const prev = activeInputEl;
-        closeArabicKeyboard();
-        if (prev) {
-          try { prev.blur(); } catch {}
-        }
+        closeArabicKeyboardFromButton(null);
       }
     }
 
@@ -7428,6 +7455,13 @@
       e.preventDefault();
       e.stopPropagation();
       lastKbdPointerActionAt = Date.now();
+
+      // Kapat / Tamam butonlarını parmak kalktığında kapat (alttaki '+' veya mikrofon butonuna hayalet tıklamayı önler)
+      if (btn.getAttribute('data-kbd-action') === 'close') {
+        clearDualKeyState();
+        pendingClosePointerId = e.pointerId;
+        return;
+      }
 
       const alt = btn.getAttribute('data-kbd-alt');
       if (alt) {
@@ -7455,6 +7489,12 @@
     });
 
     window.addEventListener('pointerup', (e) => {
+      if (pendingClosePointerId !== null && e.pointerId === pendingClosePointerId) {
+        pendingClosePointerId = null;
+        lastKbdPointerActionAt = Date.now();
+        closeArabicKeyboardFromButton(e);
+        return;
+      }
       if (!activeDualKey || e.pointerId !== activeDualKey.pointerId) return;
       const { primary, alt, triggered } = activeDualKey;
       lastKbdPointerActionAt = Date.now();
@@ -7463,11 +7503,17 @@
     });
 
     window.addEventListener('pointercancel', (e) => {
+      if (pendingClosePointerId !== null && e.pointerId === pendingClosePointerId) {
+        pendingClosePointerId = null;
+      }
       if (!activeDualKey || e.pointerId !== activeDualKey.pointerId) return;
       clearDualKeyState();
     });
 
-    window.addEventListener('blur', clearDualKeyState);
+    window.addEventListener('blur', () => {
+      pendingClosePointerId = null;
+      clearDualKeyState();
+    });
 
     arabicKeyboardPanel.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
