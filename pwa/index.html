@@ -3250,7 +3250,6 @@
         syncCommentsDockAvatar();
         if (event === 'SIGNED_IN') {
           closeAuthModal();
-          showToast(`Hoş geldin, ${getUserDisplayName()}`);
         }
         if (state.selectedWordId && state.showCommentsPage) {
           loadWordComments(state.selectedWordId, true);
