@@ -3322,8 +3322,10 @@
 
       for (const row of rows) {
         const p = row.payload || {};
+        const wordId = row.wordId || row.word_id || null;
+        const createdDate = String(row.createdAt || row.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
         if (row.kind === 'new_word') {
-          const wid = row.word_id || `wc_${String(row.id || '').replace(/-/g, '')}`;
+          const wid = wordId || `wc_${String(row.id || '').replace(/-/g, '')}`;
           if (byId.has(wid)) continue;
           const entry = {
             id: wid,
@@ -3334,7 +3336,7 @@
             pos: p.pos || 'İsim',
             dialect: p.dialect || 'Fasih',
             ...(p.bab ? { bab: p.bab } : {}),
-            createdAt: (row.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+            createdAt: createdDate,
             meanings: [
               {
                 id: `cm_${row.id}`,
@@ -3344,7 +3346,7 @@
                 votes: 0,
                 userVote: 0,
                 verified: true,
-                createdAt: (row.created_at || '').slice(0, 10)
+                createdAt: createdDate
               }
             ],
             examples: (p.exArabic || p.exTurkish) ? [
@@ -3364,8 +3366,8 @@
           state.entries.unshift(entry);
           byId.set(wid, entry);
           changed = true;
-        } else if (row.kind === 'meaning' && row.word_id) {
-          const target = byId.get(row.word_id);
+        } else if (row.kind === 'meaning' && wordId) {
+          const target = byId.get(wordId);
           if (!target) continue;
           if (!Array.isArray(target.meanings)) target.meanings = [];
           const mid = `cm_${row.id}`;
@@ -3378,12 +3380,12 @@
             votes: 0,
             userVote: 0,
             verified: true,
-            createdAt: (row.created_at || '').slice(0, 10)
+            createdAt: createdDate
           });
           ensureIndexed(target);
           changed = true;
-        } else if (row.kind === 'example' && row.word_id) {
-          const target = byId.get(row.word_id);
+        } else if (row.kind === 'example' && wordId) {
+          const target = byId.get(wordId);
           if (!target) continue;
           if (!Array.isArray(target.examples)) target.examples = [];
           const eid = `ce_${row.id}`;
@@ -3398,8 +3400,8 @@
             userVote: 0
           });
           changed = true;
-        } else if (row.kind === 'preposition' && row.word_id) {
-          const target = byId.get(row.word_id);
+        } else if (row.kind === 'preposition' && wordId) {
+          const target = byId.get(wordId);
           if (!target) continue;
           if (!Array.isArray(target.prepositions)) target.prepositions = [];
           const pid = `cp_${row.id}`;
