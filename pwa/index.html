@@ -2860,14 +2860,27 @@
       inviteBusy: false,
       profileTab: 'hypes',
       myProfileActivity: { hypes: [], likes: [], loadedForUserId: null, updatedAt: null },
-      profileActivityLoading: false
+      profileActivityLoading: false,
+      approvedContributions: [],
+      myContributions: [],
+      myContributionsLoadedFor: null,
+      pendingContributions: [],
+      contributionsLoading: false,
+      contribBusyId: null,
+      reviewNoteDrafts: {},
+      viewingProfileUserId: null,
+      viewingProfileData: null,
+      viewingProfileLoading: false,
+      viewingProfileReturnState: null
     };
 
-    /* === Supabase: Google ile Giriş & Ortak Canlı Yorumlar === */
+    /* === Supabase: Google ile Giriş, Ortak Canlı Yorumlar & Onaylı Katkılar === */
     const SUPABASE_URL = 'https://iiwivdjlhqkfxltheoth.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_K-lCBs_N1nxwrPtryex2RQ_Y9bP7S9E';
     const REMOTE_COMMENTS_CACHE_KEY = 'kamus_remote_comments_cache_v1';
     const PROFILE_ACTIVITY_CACHE_KEY = 'kamus_my_profile_activity_v1';
+    const APPROVED_CONTRIBUTIONS_CACHE_KEY = 'kamus_approved_contributions_v1';
+    const MY_CONTRIBUTIONS_CACHE_KEY = 'kamus_my_contributions_v1';
     const RETURN_STATE_KEY = 'kamus_oauth_return_state_v1';
 
     let supabaseClient = null;
@@ -3056,8 +3069,8 @@
       return 'Misafir';
     }
 
-    function getUserRoleLabel() {
-      const role = state.authProfile && state.authProfile.role;
+    function getUserRoleLabel(roleOverride) {
+      const role = roleOverride !== undefined ? roleOverride : (state.authProfile && state.authProfile.role);
       if (role === 'admin') return 'Yönetici';
       if (role === 'moderator' || role === 'expert') return 'Yetkili';
       return 'Üye';
@@ -3180,12 +3193,12 @@
       const sb = initSupabaseClient();
       if (!sb || !navigator.onLine) {
         state.profileActivityLoading = false;
-        if (state.tab === 'profile' && !state.selectedWordId) renderProfileTab();
+        if (state.tab === 'profile' && !state.selectedWordId && !state.viewingProfileUserId) renderProfileTab();
         return;
       }
       if (state.profileActivityLoading) return;
       state.profileActivityLoading = true;
-      if (state.tab === 'profile' && !state.selectedWordId) renderProfileTab();
+      if (state.tab === 'profile' && !state.selectedWordId && !state.viewingProfileUserId) renderProfileTab();
       try {
         const includeLikes = isUserAuthority();
         const [hypesRes, likesRes] = await Promise.all([
@@ -3254,7 +3267,452 @@
         saveProfileActivityCache(nextData);
       } catch {} finally {
         state.profileActivityLoading = false;
-        if (state.tab === 'profile' && !state.selectedWordId) renderProfileTab();
+        if (state.tab === 'profile' && !state.selectedWordId && !state.viewingProfileUserId) renderProfileTab();
+      }
+    }
+
+    let contributionsRealtimeChannel = null;
+    let contribRealtimeTimer = null;
+
+    function saveApprovedContributionsCache(rows) {
+      try {
+        localStorage.setItem(APPROVED_CONTRIBUTIONS_CACHE_KEY, JSON.stringify(rows || []));
+      } catch {}
+    }
+
+    function readApprovedContributionsCache() {
+      try {
+        const raw = localStorage.getItem(APPROVED_CONTRIBUTIONS_CACHE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveMyContributionsCache(userId, rows) {
+      if (!userId) return;
+      try {
+        localStorage.setItem(MY_CONTRIBUTIONS_CACHE_KEY, JSON.stringify({ userId, rows: rows || [] }));
+      } catch {}
+    }
+
+    function readMyContributionsCache(userId) {
+      if (!userId) return [];
+      try {
+        const raw = localStorage.getItem(MY_CONTRIBUTIONS_CACHE_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && parsed.userId === userId && Array.isArray(parsed.rows)) return parsed.rows;
+      } catch {}
+      return [];
+    }
+
+    function clearMyContributionsCache() {
+      try {
+        localStorage.removeItem(MY_CONTRIBUTIONS_CACHE_KEY);
+      } catch {}
+    }
+
+    // YALNIZCA status === 'approved' olan katkıları arama ve detay verilerine (state.entries) birleştirir.
+    // Onay bekleyen ('pending') veya reddedilen ('rejected') katkılar asla sözlüğe düşmez.
+    function applyApprovedContributionsToEntries(approvedRows) {
+      const rows = Array.isArray(approvedRows) ? approvedRows.filter(r => r && r.status === 'approved') : [];
+      const byId = new Map(state.entries.map(e => [e.id, e]));
+      let changed = false;
+
+      for (const row of rows) {
+        const p = row.payload || {};
+        if (row.kind === 'new_word') {
+          const wid = row.word_id || `wc_${String(row.id || '').replace(/-/g, '')}`;
+          if (byId.has(wid)) continue;
+          const entry = {
+            id: wid,
+            __approvedContribId: row.id,
+            arabic: p.arabic || '—',
+            translit: p.translit || '',
+            root: p.root || '—',
+            pos: p.pos || 'İsim',
+            dialect: p.dialect || 'Fasih',
+            ...(p.bab ? { bab: p.bab } : {}),
+            createdAt: (row.created_at || '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+            meanings: [
+              {
+                id: `cm_${row.id}`,
+                text: p.meaning || '—',
+                note: p.note || '',
+                author: row.authorName || 'Katkı',
+                votes: 0,
+                userVote: 0,
+                verified: true,
+                createdAt: (row.created_at || '').slice(0, 10)
+              }
+            ],
+            examples: (p.exArabic || p.exTurkish) ? [
+              {
+                id: `ce_${row.id}`,
+                arabic: p.exArabic || '—',
+                turkish: p.exTurkish || '—',
+                context: p.exContext || 'Günlük',
+                author: row.authorName || 'Katkı',
+                votes: 0,
+                userVote: 0
+              }
+            ] : [],
+            comments: []
+          };
+          ensureIndexed(entry);
+          state.entries.unshift(entry);
+          byId.set(wid, entry);
+          changed = true;
+        } else if (row.kind === 'meaning' && row.word_id) {
+          const target = byId.get(row.word_id);
+          if (!target) continue;
+          if (!Array.isArray(target.meanings)) target.meanings = [];
+          const mid = `cm_${row.id}`;
+          if (target.meanings.some(m => m.id === mid)) continue;
+          target.meanings.push({
+            id: mid,
+            text: p.text || '',
+            note: p.note || '',
+            author: row.authorName || 'Katkı',
+            votes: 0,
+            userVote: 0,
+            verified: true,
+            createdAt: (row.created_at || '').slice(0, 10)
+          });
+          ensureIndexed(target);
+          changed = true;
+        } else if (row.kind === 'example' && row.word_id) {
+          const target = byId.get(row.word_id);
+          if (!target) continue;
+          if (!Array.isArray(target.examples)) target.examples = [];
+          const eid = `ce_${row.id}`;
+          if (target.examples.some(ex => ex.id === eid)) continue;
+          target.examples.push({
+            id: eid,
+            arabic: p.arabic || '',
+            turkish: p.turkish || '',
+            context: p.context || 'Günlük',
+            author: row.authorName || 'Katkı',
+            votes: 0,
+            userVote: 0
+          });
+          changed = true;
+        } else if (row.kind === 'preposition' && row.word_id) {
+          const target = byId.get(row.word_id);
+          if (!target) continue;
+          if (!Array.isArray(target.prepositions)) target.prepositions = [];
+          const pid = `cp_${row.id}`;
+          if (target.prepositions.some(pr => pr.id === pid)) continue;
+          target.prepositions.push({
+            id: pid,
+            prep: p.prep || '',
+            meaning: p.meaning || ''
+          });
+          changed = true;
+        }
+      }
+      return changed;
+    }
+
+    function normalizeContributionRow(row) {
+      const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+      return {
+        id: row.id,
+        authorId: row.author_id,
+        authorName: (prof && prof.display_name) ? prof.display_name : 'Üye',
+        authorRole: (prof && prof.role) ? prof.role : 'member',
+        authorBadge: (prof && prof.badge) ? prof.badge : null,
+        kind: row.kind,
+        wordId: row.word_id || null,
+        payload: row.payload || {},
+        status: row.status || 'pending',
+        reviewNote: row.review_note || '',
+        reviewedAt: row.reviewed_at || null,
+        createdAt: row.created_at || null
+      };
+    }
+
+    async function loadApprovedContributions() {
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) {
+        const cached = readApprovedContributionsCache();
+        if (cached.length > 0) {
+          state.approvedContributions = cached;
+          applyApprovedContributionsToEntries(cached);
+        }
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('contributions')
+          .select('id, author_id, kind, word_id, payload, status, review_note, reviewed_at, created_at, profiles!contributions_author_id_fkey(display_name, role, badge)')
+          .eq('status', 'approved')
+          .order('reviewed_at', { ascending: false })
+          .limit(300);
+        if (error) return;
+        const normalized = Array.isArray(data) ? data.map(normalizeContributionRow) : [];
+        state.approvedContributions = normalized;
+        saveApprovedContributionsCache(normalized);
+        const changed = applyApprovedContributionsToEntries(normalized);
+        if (changed) {
+          if (state.tab === 'search' && !state.selectedWordId) renderSearchTab();
+          else if (state.selectedWordId && !state.showCommentsPage) renderDetailView();
+        }
+      } catch {}
+    }
+
+    async function loadMyContributions(force = false) {
+      if (!isUserSignedIn()) {
+        state.myContributions = [];
+        state.myContributionsLoadedFor = null;
+        return;
+      }
+      const userId = state.authUser.id;
+      if (!force && state.myContributionsLoadedFor !== userId) {
+        const cached = readMyContributionsCache(userId);
+        if (cached.length > 0) state.myContributions = cached;
+      }
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) {
+        if (state.tab === 'profile' && !state.viewingProfileUserId) renderProfileTab();
+        return;
+      }
+      state.contributionsLoading = true;
+      try {
+        const { data, error } = await sb
+          .from('contributions')
+          .select('id, author_id, kind, word_id, payload, status, review_note, reviewed_at, created_at')
+          .eq('author_id', userId)
+          .order('created_at', { ascending: false })
+          .limit(150);
+        if (!error && Array.isArray(data)) {
+          const normalized = data.map(normalizeContributionRow);
+          state.myContributions = normalized;
+          state.myContributionsLoadedFor = userId;
+          saveMyContributionsCache(userId, normalized);
+        }
+      } catch {} finally {
+        state.contributionsLoading = false;
+        if (state.tab === 'profile' && !state.viewingProfileUserId) renderProfileTab();
+      }
+    }
+
+    async function loadPendingContributions() {
+      if (!isUserAuthority()) {
+        state.pendingContributions = [];
+        return;
+      }
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) return;
+      try {
+        const { data, error } = await sb
+          .from('contributions')
+          .select('id, author_id, kind, word_id, payload, status, review_note, reviewed_at, created_at, profiles!contributions_author_id_fkey(display_name, role, badge)')
+          .eq('status', 'pending')
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (!error && Array.isArray(data)) {
+          state.pendingContributions = data.map(normalizeContributionRow);
+          if (state.tab === 'profile' && !state.viewingProfileUserId) renderProfileTab();
+        }
+      } catch {}
+    }
+
+    function subscribeContributionsRealtime() {
+      const sb = initSupabaseClient();
+      if (!sb || contributionsRealtimeChannel) return;
+      try {
+        contributionsRealtimeChannel = sb
+          .channel('kamus-contributions-live')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'contributions' }, () => {
+            clearTimeout(contribRealtimeTimer);
+            contribRealtimeTimer = setTimeout(() => {
+              loadApprovedContributions();
+              if (isUserSignedIn()) loadMyContributions(true);
+              if (isUserAuthority()) loadPendingContributions();
+            }, 350);
+          })
+          .subscribe();
+      } catch {}
+    }
+
+    async function submitContribution(kind, wordId, payload) {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Katkı gönderimi canlı sitede aktiftir');
+        return false;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Katkı göndermek için önce Google hesabınızla giriş yapın.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Katkı göndermek için internet bağlantısı gerekiyor');
+        return false;
+      }
+      try {
+        const { data, error } = await sb
+          .from('contributions')
+          .insert({
+            author_id: state.authUser.id,
+            kind,
+            word_id: wordId || null,
+            payload,
+            status: 'pending'
+          })
+          .select('id, author_id, kind, word_id, payload, status, review_note, reviewed_at, created_at')
+          .single();
+        if (error || !data) {
+          showToast('Katkı gönderilemedi (SQL kurulumunu kontrol edin)');
+          return false;
+        }
+        const row = normalizeContributionRow(data);
+        state.myContributions = [row, ...state.myContributions.filter(c => c.id !== row.id)];
+        saveMyContributionsCache(state.authUser.id, state.myContributions);
+        if (isUserAuthority()) {
+          loadPendingContributions();
+        }
+        showToast('Katkınız gönderildi · Yetkili onayı sonrası yayınlanacak');
+        return true;
+      } catch {
+        showToast('Katkı gönderilemedi, tekrar deneyin');
+        return false;
+      }
+    }
+
+    async function reviewContribution(id, decision, note) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserAuthority()) return false;
+      if (!navigator.onLine) {
+        showToast('Onay işlemi için internet bağlantısı gerekiyor');
+        return false;
+      }
+      state.contribBusyId = id;
+      if (state.tab === 'profile' && !state.viewingProfileUserId) renderProfileTab();
+      try {
+        const { data, error } = await sb.rpc('review_contribution', {
+          p_id: id,
+          p_decision: decision,
+          p_note: note ? String(note).trim() : null
+        });
+        if (error || !data) {
+          showToast('İşlem tamamlanamadı');
+          return false;
+        }
+        if (!data.ok) {
+          const msgMap = {
+            self_review: 'Başka bir yetkili veya yönetici onaylamalı',
+            unauthorized: 'Bu işlem yalnızca yetkililere açıktır',
+            not_found: 'Katkı bulunamadı'
+          };
+          showToast(msgMap[data.error] || 'İşlem tamamlanamadı');
+          return false;
+        }
+        delete state.reviewNoteDrafts[id];
+        await Promise.all([
+          loadApprovedContributions(),
+          loadMyContributions(true),
+          loadPendingContributions()
+        ]);
+        showToast(decision === 'approved' ? 'Katkı onaylandı ve sözlükte yayınlandı' : 'Katkı reddedildi');
+        return true;
+      } finally {
+        state.contribBusyId = null;
+        if (state.tab === 'profile' && !state.viewingProfileUserId) renderProfileTab();
+      }
+    }
+
+    async function setMyContributionsVisibility(nextVisible) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn()) return false;
+      if (!navigator.onLine) {
+        showToast('Bu ayar için internet bağlantısı gerekiyor');
+        return false;
+      }
+      const prev = Boolean(state.authProfile && state.authProfile.show_contributions_public);
+      if (state.authProfile) state.authProfile.show_contributions_public = Boolean(nextVisible);
+      renderProfileTab();
+      try {
+        const { data, error } = await sb.rpc('set_contributions_visibility', { p_visible: Boolean(nextVisible) });
+        if (error || !data || !data.ok) {
+          if (state.authProfile) state.authProfile.show_contributions_public = prev;
+          showToast('Gizlilik ayarı güncellenemedi');
+          renderProfileTab();
+          return false;
+        }
+        if (state.authProfile) state.authProfile.show_contributions_public = Boolean(data.show_contributions_public);
+        showToast(data.show_contributions_public ? 'Katkılarınız profilinizi gezenlere açıldı' : 'Katkılarınız yalnızca size görünür');
+        renderProfileTab();
+        return true;
+      } catch {
+        if (state.authProfile) state.authProfile.show_contributions_public = prev;
+        showToast('Gizlilik ayarı güncellenemedi');
+        renderProfileTab();
+        return false;
+      }
+    }
+
+    async function openPublicProfile(userId) {
+      if (!userId) return;
+      // Kendi adına tıklandıysa doğrudan kendi Profilini aç
+      if (isUserSignedIn() && state.authUser.id === userId) {
+        state.viewingProfileUserId = null;
+        state.viewingProfileData = null;
+        state.viewingProfileReturnState = null;
+        state.selectedWordId = null;
+        state.showCommentsPage = false;
+        state.tab = 'profile';
+        state.profileTab = 'contributions';
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        loadMyProfileActivity(false);
+        loadMyContributions(true);
+        return;
+      }
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Kullanıcı profilleri canlı sitede aktiftir');
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('Profili görmek için internet bağlantısı gerekiyor');
+        return;
+      }
+      state.viewingProfileReturnState = {
+        selectedWordId: state.selectedWordId,
+        showCommentsPage: state.showCommentsPage,
+        tab: state.tab,
+        commentContextTarget: state.commentContextTarget
+      };
+      unsubscribeWordComments();
+      state.selectedWordId = null;
+      state.showCommentsPage = false;
+      state.tab = 'profile';
+      state.viewingProfileUserId = userId;
+      state.viewingProfileData = null;
+      state.viewingProfileLoading = true;
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      try {
+        const { data, error } = await sb.rpc('get_public_profile', { p_user_id: userId });
+        if (!error && data && data.ok) {
+          state.viewingProfileData = {
+            profile: data.profile,
+            canViewContributions: Boolean(data.can_view_contributions),
+            contributions: Array.isArray(data.contributions) ? data.contributions.map(normalizeContributionRow) : []
+          };
+        } else {
+          state.viewingProfileData = { error: true };
+        }
+      } catch {
+        state.viewingProfileData = { error: true };
+      } finally {
+        state.viewingProfileLoading = false;
+        if (state.tab === 'profile' && state.viewingProfileUserId === userId) {
+          applyThemeAndHeader();
+          renderProfileTab();
+        }
       }
     }
 
@@ -3272,7 +3730,14 @@
       state.profileTab = 'hypes';
       state.myProfileActivity = { hypes: [], likes: [], loadedForUserId: null, updatedAt: null };
       state.profileActivityLoading = false;
+      state.myContributions = [];
+      state.myContributionsLoadedFor = null;
+      state.pendingContributions = [];
+      state.viewingProfileUserId = null;
+      state.viewingProfileData = null;
+      state.viewingProfileReturnState = null;
       clearProfileActivityCache();
+      clearMyContributionsCache();
       syncCommentsDockAvatar();
       if (state.selectedWordId) {
         loadWordComments(state.selectedWordId, true);
@@ -3288,21 +3753,39 @@
         return;
       }
       try {
-        const { data, error } = await sb
+        let { data, error } = await sb
           .from('profiles')
-          .select('id, display_name, role, badge')
+          .select('id, display_name, role, badge, show_contributions_public')
           .eq('id', state.authUser.id)
           .maybeSingle();
+        if (error) {
+          const fallback = await sb
+            .from('profiles')
+            .select('id, display_name, role, badge')
+            .eq('id', state.authUser.id)
+            .maybeSingle();
+          data = fallback.data;
+          error = fallback.error;
+        }
         if (!error && data) {
-          state.authProfile = data;
+          state.authProfile = {
+            ...data,
+            show_contributions_public: Boolean(data.show_contributions_public)
+          };
           if (data.role === 'admin') {
             loadRecentInviteCodes();
+          }
+          if (data.role === 'expert' || data.role === 'moderator' || data.role === 'admin') {
+            loadPendingContributions();
           }
         }
       } catch {}
       const cached = readProfileActivityCache(state.authUser.id);
       if (cached) state.myProfileActivity = cached;
+      const cachedContribs = readMyContributionsCache(state.authUser.id);
+      if (cachedContribs.length > 0) state.myContributions = cachedContribs;
       loadMyProfileActivity(true);
+      loadMyContributions(true);
       syncCommentsDockAvatar();
     }
 
@@ -3585,11 +4068,18 @@
 
     async function bootstrapSupabase() {
       loadRemoteCommentsCache();
+      const cachedApproved = readApprovedContributionsCache();
+      if (cachedApproved.length > 0) {
+        state.approvedContributions = cachedApproved;
+        applyApprovedContributionsToEntries(cachedApproved);
+      }
       const sb = initSupabaseClient();
       if (!sb) {
         syncCommentsDockAvatar();
         return;
       }
+      loadApprovedContributions();
+      subscribeContributionsRealtime();
       try {
         const { data } = await sb.auth.getSession();
         state.authUser = (data && data.session && data.session.user) ? data.session.user : null;
@@ -3634,7 +4124,7 @@
         }
         if (state.selectedWordId && state.showCommentsPage) {
           loadWordComments(state.selectedWordId, true);
-        } else if (state.tab === 'profile') {
+        } else if (state.tab === 'profile' && !state.viewingProfileUserId) {
           renderProfileTab();
         } else if (state.tab === 'settings') {
           renderSettingsTab();
@@ -3701,7 +4191,12 @@
       } else if (state.tab === 'add') {
         title.textContent = 'Katkı Yap';
       } else if (state.tab === 'profile') {
-        title.textContent = 'Profil';
+        if (state.viewingProfileUserId) {
+          const vp = state.viewingProfileData && state.viewingProfileData.profile;
+          title.textContent = (vp && vp.display_name) ? vp.display_name : 'Profil';
+        } else {
+          title.textContent = 'Profil';
+        }
       } else if (state.tab === 'settings') {
         title.textContent = 'Ayarlar';
       } else if (state.tab === 'dialects') {
@@ -3712,7 +4207,7 @@
 
       const commentsActive = Boolean(state.selectedWordId && state.showCommentsPage);
       const addActive = !state.selectedWordId && state.tab === 'add';
-      const profileActive = !state.selectedWordId && (state.tab === 'profile' || state.tab === 'settings');
+      const profileActive = !state.selectedWordId && ((state.tab === 'profile' && !state.viewingProfileUserId) || state.tab === 'settings');
       addBtn.classList.toggle('hidden', addActive || commentsActive);
       addBtn.classList.toggle('flex', !addActive && !commentsActive);
       addBtn.classList.remove('pill-active');
@@ -5332,17 +5827,20 @@
 
       const addPrepForm = document.getElementById('addPrepForm');
       if (addPrepForm) {
-        addPrepForm.addEventListener('submit', (e) => {
+        addPrepForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const prepVal = document.getElementById('newPrepAr').value.trim();
           const meaningVal = document.getElementById('newPrepMeaning').value.trim();
           if (!prepVal || !meaningVal) return;
-          if (!Array.isArray(entry.prepositions)) entry.prepositions = [];
-          entry.prepositions.push({ id: 'prep_' + Date.now(), prep: prepVal, meaning: meaningVal });
-          state.showAddPrep = false;
-          saveEntries();
-          showToast('Harf-i cer kullanımı eklendi');
-          renderDetailView();
+          const ok = await submitContribution('preposition', entry.id, {
+            wordArabic: entry.arabic,
+            prep: prepVal,
+            meaning: meaningVal
+          });
+          if (ok) {
+            state.showAddPrep = false;
+            renderDetailView();
+          }
         });
       }
 
@@ -5533,49 +6031,41 @@
 
       const meaningForm = document.getElementById('addMeaningForm');
       if (meaningForm) {
-        meaningForm.addEventListener('submit', (e) => {
+        meaningForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const text = document.getElementById('newMeaningText').value.trim();
           const note = document.getElementById('newMeaningNote').value.trim();
           if (!text) return;
-          entry.meanings.push({
-            id: uid('m'),
+          const ok = await submitContribution('meaning', entry.id, {
+            wordArabic: entry.arabic,
             text,
-            note,
-            author: 'Siz (Topluluk)',
-            votes: 1,
-            userVote: 1,
-            verified: false,
-            createdAt: 'Az önce'
+            note
           });
-          state.showAddMeaning = false;
-          saveEntries();
-          showToast('Yeni anlam çevrimdışı eklendi');
-          renderDetailView();
+          if (ok) {
+            state.showAddMeaning = false;
+            renderDetailView();
+          }
         });
       }
 
       const exampleForm = document.getElementById('addExampleForm');
       if (exampleForm) {
-        exampleForm.addEventListener('submit', (e) => {
+        exampleForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const arabic = document.getElementById('newExArabic').value.trim();
           const turkish = document.getElementById('newExTurkish').value.trim();
           const context = document.getElementById('newExContext').value;
           if (!arabic || !turkish) return;
-          entry.examples.push({
-            id: uid('e'),
+          const ok = await submitContribution('example', entry.id, {
+            wordArabic: entry.arabic,
             arabic,
             turkish,
-            context,
-            author: 'Siz (Topluluk)',
-            votes: 1,
-            userVote: 1
+            context
           });
-          state.showAddExample = false;
-          saveEntries();
-          showToast('Örnek cümle eklendi');
-          renderDetailView();
+          if (ok) {
+            state.showAddExample = false;
+            renderDetailView();
+          }
         });
       }
 
@@ -5729,12 +6219,18 @@
           <div class="yt-comment-node">
             <div class="flex items-stretch gap-2.5">
               <div class="flex flex-col items-center shrink-0" style="width: ${avSize}px;">
-                <div class="rounded-full flex items-center justify-center font-bold shrink-0" style="width: ${avSize}px; height: ${avSize}px; font-size: ${depth === 0 ? 12 : 10}px; background-color: var(--badge-bg); color: var(--text);">${escapeHtml(commentAvatarInitial(node.author))}</div>
+                ${node.authorId
+                  ? `<button type="button" data-open-profile="${escapeHtml(node.authorId)}" class="rounded-full flex items-center justify-center font-bold shrink-0 transition-opacity hover:opacity-75" style="width: ${avSize}px; height: ${avSize}px; font-size: ${depth === 0 ? 12 : 10}px; background-color: var(--badge-bg); color: var(--text);" aria-label="${escapeHtml(node.author)} profilini aç">${escapeHtml(commentAvatarInitial(node.author))}</button>`
+                  : `<div class="rounded-full flex items-center justify-center font-bold shrink-0" style="width: ${avSize}px; height: ${avSize}px; font-size: ${depth === 0 ? 12 : 10}px; background-color: var(--badge-bg); color: var(--text);">${escapeHtml(commentAvatarInitial(node.author))}</div>`
+                }
                 ${hasReplies ? `<div class="w-px flex-1 mt-1" style="background-color: var(--border);"></div>` : ''}
               </div>
               <div class="min-w-0 flex-1 ${hasReplies ? 'pb-1' : ''}">
                 <div class="flex items-center gap-1.5 text-xs" style="color: var(--text-muted);">
-                  <span class="font-medium truncate">${escapeHtml(node.author)}</span>
+                  ${node.authorId
+                    ? `<button type="button" data-open-profile="${escapeHtml(node.authorId)}" class="font-medium truncate transition-opacity hover:opacity-75 hover:underline underline-offset-2 text-left" style="color: var(--text-secondary);">${escapeHtml(node.author)}</button>`
+                    : `<span class="font-medium truncate">${escapeHtml(node.author)}</span>`
+                  }
                   ${roleTag ? `<button type="button" data-badge-info="${escapeHtml(roleTag)}" class="shrink-0 font-semibold px-0.5 transition-opacity hover:opacity-70" style="color: var(--text);" aria-label="${escapeHtml(roleTag)}" title="${escapeHtml(roleTag)}">✓</button>` : ''}
                   <span aria-hidden="true">·</span>
                   <span class="shrink-0">${escapeHtml(node.createdAt || 'Az önce')}</span>
@@ -5890,6 +6386,14 @@
           renderCommentsView();
           const inp = document.getElementById('commentsDockInput');
           if (inp) setTimeout(() => inp.focus(), 40);
+        });
+      });
+
+      // Open public user profile
+      main.querySelectorAll('[data-open-profile]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openPublicProfile(btn.dataset.openProfile);
         });
       });
 
@@ -6080,7 +6584,7 @@
 
     let addFormSelectedBab = '';
 
-    function submitNewWord() {
+    async function submitNewWord() {
       const fArabic = document.getElementById('fArabic');
       if (!fArabic) return;
       const arabic = fArabic.value.trim();
@@ -6094,7 +6598,12 @@
       const exTr = document.getElementById('fExTurkish').value.trim();
       const exCtx = document.getElementById('fExContext').value;
 
-      let bab;
+      if (!arabic || !meaning) {
+        showToast('Lütfen Arapça kelime ve Türkçe anlamı yazın');
+        return;
+      }
+
+      let bab = '';
       if (pos === 'Fiil') {
         const det = detectVerbBabFromArabic(arabic);
         if (det.mode === 'auto' && det.bab) {
@@ -6107,52 +6616,30 @@
         }
       }
 
-      const newEntry = {
-        id: uid('w'),
-        arabic: arabic || '—',
+      const ok = await submitContribution('new_word', null, {
+        arabic,
         translit,
         root,
         pos,
         dialect,
         ...(bab ? { bab } : {}),
-        createdAt: new Date().toISOString().slice(0, 10),
-        meanings: [
-          {
-            id: uid('m'),
-            text: meaning || '—',
-            note,
-            author: 'Siz (Topluluk)',
-            votes: 1,
-            userVote: 1,
-            verified: false,
-            createdAt: 'Bugün'
-          }
-        ],
-        examples: (exAr || exTr) ? [
-          {
-            id: uid('e'),
-            arabic: exAr || '—',
-            turkish: exTr || '—',
-            context: exCtx,
-            author: 'Siz (Topluluk)',
-            votes: 1,
-            userVote: 1
-          }
-        ] : [],
-        comments: []
-      };
+        meaning,
+        note,
+        exArabic: exAr,
+        exTurkish: exTr,
+        exContext: exCtx
+      });
+      if (!ok) return;
 
-      state.entries.unshift(newEntry);
-      if (dialect !== 'Fasih' && !state.settings.downloadedDialects.includes(dialect)) {
-        state.settings.downloadedDialects.push(dialect);
-        saveSettings();
-      }
-      saveEntries();
       addFormSelectedBab = '';
       state.detailHistory = [];
-      state.selectedWordId = newEntry.id;
-      state.tab = 'search';
-      showToast('Kelime sözlüğe eklendi');
+      state.selectedWordId = null;
+      state.showCommentsPage = false;
+      state.viewingProfileUserId = null;
+      state.viewingProfileData = null;
+      state.viewingProfileReturnState = null;
+      state.tab = 'profile';
+      state.profileTab = 'contributions';
       render();
       window.scrollTo({ top: 0, behavior: 'instant' });
     }
@@ -6301,8 +6788,153 @@
       });
     }
 
-    /* === Profil Sayfası (Eski Twitter tarzı, esnek sekme mimarisi, yalnızca kullanıcının kendisine görünür) === */
-    // İleride yeni bir sekme (ör. Yorumlar, Notlar, Kaydedilenler) eklemek için bu diziye tek bir nesne eklemek yeterlidir.
+    /* === Profil Sayfası (Eski Twitter tarzı, esnek sekme mimarisi + Katkılar & Yetkili Onay Kuyruğu) === */
+    const CONTRIB_KIND_LABELS = {
+      new_word: 'Yeni Kelime',
+      meaning: 'Anlam',
+      example: 'Örnek Cümle',
+      preposition: 'Harf-i Cer'
+    };
+
+    function getContributionStatusMeta(status) {
+      if (status === 'approved') {
+        return { label: 'Yayında ✓', muted: false };
+      }
+      if (status === 'rejected') {
+        return { label: 'Reddedildi', muted: true };
+      }
+      return { label: 'Onay bekliyor', muted: true };
+    }
+
+    function getContributionWordAr(item) {
+      const p = (item && item.payload) || {};
+      if (item && item.kind === 'new_word' && p.arabic) return displayArabic(p.arabic);
+      if (p.wordArabic) return displayArabic(p.wordArabic);
+      if (item && item.wordId) {
+        const entry = state.entries.find(e => e.id === item.wordId);
+        if (entry && entry.arabic) return displayArabic(entry.arabic);
+      }
+      return '';
+    }
+
+    function getContributionBodyHtml(item) {
+      const p = (item && item.payload) || {};
+      if (item.kind === 'new_word') {
+        const metaBits = [p.translit, p.root && p.root !== '—' ? p.root : '', p.pos, p.dialect, p.bab].filter(Boolean);
+        return `
+          <div class="space-y-1">
+            ${metaBits.length > 0 ? `<p class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(metaBits.join(' · '))}</p>` : ''}
+            ${p.meaning ? `<p class="text-[13.5px] leading-snug break-words" style="color: var(--text);">${escapeHtml(p.meaning)}</p>` : ''}
+            ${p.note ? `<p class="text-[12px] leading-snug break-words" style="color: var(--text-secondary);">${escapeHtml(p.note)}</p>` : ''}
+            ${(p.exArabic || p.exTurkish) ? `
+              <div class="pt-1 pl-2.5 space-y-0.5" style="border-left: 2px solid var(--badge-bg);">
+                ${p.exArabic ? `<p class="ar-text ${arFontClass()} text-[15px] leading-relaxed" dir="rtl" style="color: var(--text);">${escapeHtml(displayArabic(p.exArabic))}</p>` : ''}
+                ${p.exTurkish ? `<p class="text-[12px] leading-snug" style="color: var(--text-secondary);">${escapeHtml(p.exTurkish)}</p>` : ''}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+      if (item.kind === 'meaning') {
+        return `
+          <div class="space-y-0.5">
+            ${p.text ? `<p class="text-[13.5px] leading-snug break-words" style="color: var(--text);">${escapeHtml(p.text)}</p>` : ''}
+            ${p.note ? `<p class="text-[12px] leading-snug break-words" style="color: var(--text-secondary);">${escapeHtml(p.note)}</p>` : ''}
+          </div>
+        `;
+      }
+      if (item.kind === 'example') {
+        return `
+          <div class="space-y-0.5">
+            ${p.arabic ? `<p class="ar-text ${arFontClass()} text-[16px] leading-relaxed" dir="rtl" style="color: var(--text);">${escapeHtml(displayArabic(p.arabic))}</p>` : ''}
+            ${p.turkish ? `<p class="text-[13px] leading-snug break-words" style="color: var(--text-secondary);">${escapeHtml(p.turkish)}</p>` : ''}
+            ${p.context ? `<p class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(p.context)}</p>` : ''}
+          </div>
+        `;
+      }
+      if (item.kind === 'preposition') {
+        return `
+          <div class="flex items-baseline gap-2 flex-wrap">
+            ${p.prep ? `<span class="ar-text ${arFontClass()} text-[16px]" dir="rtl" style="color: var(--text);">${escapeHtml(displayArabic(p.prep))}</span>` : ''}
+            ${p.meaning ? `<span class="text-[13px] leading-snug break-words" style="color: var(--text-secondary);">${escapeHtml(p.meaning)}</span>` : ''}
+          </div>
+        `;
+      }
+      return '';
+    }
+
+    function renderContributionItem(item, options = {}) {
+      const kindLabel = CONTRIB_KIND_LABELS[item.kind] || 'Katkı';
+      const statusMeta = getContributionStatusMeta(item.status);
+      const wordAr = getContributionWordAr(item);
+      const canOpenWord = item.status === 'approved' && Boolean(item.wordId) && state.entries.some(e => e.id === item.wordId);
+      const statusPillStyle = item.status === 'approved'
+        ? 'background-color: var(--inv-bg); color: var(--inv-text);'
+        : 'background-color: var(--badge-bg); color: var(--text-muted);';
+      const clockSvg = item.status === 'pending'
+        ? `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`
+        : '';
+
+      return `
+        <div class="px-4 py-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-1.5 min-w-0 flex-wrap text-[11px]">
+              <span class="px-2 py-0.5 rounded-full font-medium shrink-0" style="background-color: var(--badge-bg); color: var(--text-secondary);">${escapeHtml(kindLabel)}</span>
+              <span class="px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1 shrink-0" style="${statusPillStyle}">${clockSvg}<span>${escapeHtml(statusMeta.label)}</span></span>
+              ${item.createdAt ? `<span class="shrink-0" style="color: var(--text-muted);">· ${escapeHtml(formatRelativeTr(item.createdAt))}</span>` : ''}
+            </div>
+            ${wordAr ? `<span class="ar-text ${arFontClass()} shrink-0 text-[18px] leading-none" dir="rtl" style="color: var(--text);">${escapeHtml(wordAr)}</span>` : ''}
+          </div>
+          ${getContributionBodyHtml(item)}
+          ${item.reviewNote ? `<p class="text-[11.5px] leading-snug italic" style="color: var(--text-muted);">Not: ${escapeHtml(item.reviewNote)}</p>` : ''}
+          ${canOpenWord ? `
+            <div class="flex justify-end pt-0.5">
+              <button type="button" data-contrib-open-word="${escapeHtml(item.wordId)}" class="text-[11px] font-medium transition-opacity hover:opacity-70" style="color: var(--text-muted);">Kelimeye git ›</button>
+            </div>
+          ` : (options.isVisitor ? '' : `
+            <div class="flex justify-end pt-0.5">
+              <span class="text-[11px]" style="color: var(--text-muted);">${item.status === 'rejected' ? 'Sözlükte yayınlanmadı' : 'Onaylandığında sözlüğe düşer'}</span>
+            </div>
+          `)}
+        </div>
+      `;
+    }
+
+    function renderPendingReviewItem(item) {
+      const kindLabel = CONTRIB_KIND_LABELS[item.kind] || 'Katkı';
+      const wordAr = getContributionWordAr(item);
+      const isBusy = state.contribBusyId === item.id;
+      const isAuth = item.authorRole === 'admin' || item.authorRole === 'moderator' || item.authorRole === 'expert';
+      const tick = isAuth
+        ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0" style="color: var(--text);" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`
+        : '';
+      const selfLocked = !isUserAdmin() && isUserSignedIn() && item.authorId === state.authUser.id;
+      const draftNote = (state.reviewNoteDrafts && state.reviewNoteDrafts[item.id]) || '';
+
+      return `
+        <div class="px-4 py-3.5 space-y-2.5">
+          <div class="flex items-start justify-between gap-2 min-w-0">
+            <div class="min-w-0 space-y-0.5">
+              <div class="flex items-center gap-1.5 min-w-0 text-xs">
+                <span class="font-semibold truncate" style="color: var(--text);">${escapeHtml(item.authorName)}</span>
+                ${tick}
+                ${item.createdAt ? `<span class="shrink-0" style="color: var(--text-muted);">· ${escapeHtml(formatRelativeTr(item.createdAt))}</span>` : ''}
+              </div>
+              <span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium" style="background-color: var(--badge-bg); color: var(--text-secondary);">${escapeHtml(kindLabel)}</span>
+            </div>
+            ${wordAr ? `<span class="ar-text ${arFontClass()} shrink-0 text-[19px] leading-none" dir="rtl" style="color: var(--text);">${escapeHtml(wordAr)}</span>` : ''}
+          </div>
+          ${getContributionBodyHtml(item)}
+          <input type="text" data-review-note="${escapeHtml(item.id)}" value="${escapeHtml(draftNote)}" maxlength="240" placeholder="Yetkili notu (isteğe bağlı)" class="input-field w-full rounded-xl px-3 py-2 text-xs" />
+          ${selfLocked ? `<p class="text-[11px]" style="color: var(--text-muted);">Kendi katkınızı başka bir yetkili veya yönetici onaylamalı.</p>` : ''}
+          <div class="flex items-center gap-2 pt-0.5">
+            <button type="button" data-review-approve="${escapeHtml(item.id)}" ${(isBusy || selfLocked) ? 'disabled' : ''} class="btn-primary flex-1 py-2 rounded-xl text-xs font-semibold disabled:opacity-40">${isBusy ? 'İşleniyor...' : 'Onayla'}</button>
+            <button type="button" data-review-reject="${escapeHtml(item.id)}" ${isBusy ? 'disabled' : ''} class="btn-ghost flex-1 py-2 rounded-xl text-xs font-medium disabled:opacity-40">Reddet</button>
+          </div>
+        </div>
+      `;
+    }
+
     function getProfileTabDefinitions() {
       return [
         {
@@ -6322,6 +6954,24 @@
           emptyTitle: 'Henüz beğendiğin bir yorum yok.',
           emptySub: 'Yetkili olarak beğendiğin yorumlar burada listelenir.',
           getItems: () => (state.myProfileActivity && Array.isArray(state.myProfileActivity.likes)) ? state.myProfileActivity.likes : []
+        },
+        {
+          id: 'contributions',
+          label: 'Katkılar',
+          statLabel: 'Katkı',
+          visible: true,
+          emptyTitle: 'Henüz bir katkı göndermedin.',
+          emptySub: 'Yeni kelime, anlam, örnek cümle veya harf-i cer eklediğinde onay durumu burada görünür.',
+          getItems: () => Array.isArray(state.myContributions) ? state.myContributions : []
+        },
+        {
+          id: 'reviews',
+          label: 'Onaylar',
+          statLabel: 'Onay',
+          visible: isUserAuthority(),
+          emptyTitle: 'Onay bekleyen katkı yok.',
+          emptySub: 'Kullanıcılar yeni katkı gönderdiğinde burada listelenir.',
+          getItems: () => Array.isArray(state.pendingContributions) ? state.pendingContributions : []
         }
       ];
     }
@@ -6361,12 +7011,118 @@
 
     function renderProfileTab() {
       const main = document.getElementById('mainContent');
+      const lockSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+
+      // === Başka bir kullanıcının herkese açık profili (ziyaretçi görünümü) ===
+      if (state.viewingProfileUserId) {
+        const vpData = state.viewingProfileData;
+        const prof = vpData && vpData.profile ? vpData.profile : null;
+        const vpName = (prof && prof.display_name) ? prof.display_name : 'Üye';
+        const vpInitial = vpName.trim().charAt(0).toLocaleUpperCase('tr') || 'Ü';
+        const vpRole = prof ? getUserRoleLabel(prof.role) : '';
+        const vpBadge = (prof && prof.badge) ? prof.badge : '';
+        const vpIsAuth = prof && (prof.role === 'admin' || prof.role === 'moderator' || prof.role === 'expert');
+        const vpTick = vpIsAuth
+          ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0" style="color: var(--text);" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`
+          : '';
+        const canSee = Boolean(vpData && vpData.canViewContributions);
+        const vpContribs = (vpData && Array.isArray(vpData.contributions)) ? vpData.contributions : [];
+
+        const visitorBodyHtml = state.viewingProfileLoading ? `
+          <div class="px-4 py-12 text-center text-xs" style="color: var(--text-muted);">Yükleniyor...</div>
+        ` : (!prof || (vpData && vpData.error) ? `
+          <div class="px-6 py-12 text-center space-y-1.5">
+            <p class="text-sm font-semibold" style="color: var(--text);">Profil yüklenemedi.</p>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">Bu profil bulunamadı veya geçici bir bağlantı sorunu oluştu.</p>
+          </div>
+        ` : (!canSee ? `
+          <div class="px-6 py-12 text-center space-y-2">
+            <div class="w-9 h-9 rounded-full mx-auto flex items-center justify-center" style="background-color: var(--badge-bg); color: var(--text-muted);">${lockSvg}</div>
+            <p class="text-sm font-semibold" style="color: var(--text);">Katkılar gizli</p>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">Bu kullanıcı katkılarını profilinde gizli tutuyor.</p>
+          </div>
+        ` : (vpContribs.length === 0 ? `
+          <div class="px-6 py-12 text-center space-y-1.5">
+            <p class="text-sm font-semibold" style="color: var(--text);">Henüz paylaşılmış bir katkı yok.</p>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">Bu kullanıcı henüz bir katkı göndermedi.</p>
+          </div>
+        ` : `
+          <div class="divide-y hairline">
+            ${vpContribs.map(item => renderContributionItem(item, { isVisitor: true })).join('')}
+          </div>
+        `)));
+
+        main.innerHTML = `
+          <div class="fade-in -mx-4 -mt-3">
+            <div class="h-16 border-b hairline" style="background-color: var(--surface-subtle);"></div>
+            <div class="px-4 pb-3 border-b hairline">
+              <div class="flex items-end justify-between gap-3">
+                <div class="w-[68px] h-[68px] rounded-full flex items-center justify-center text-2xl font-bold shrink-0" style="margin-top: -34px; border: 4px solid var(--bg); background-color: var(--inv-bg); color: var(--inv-text);">
+                  ${state.viewingProfileLoading ? '' : escapeHtml(vpInitial)}
+                </div>
+              </div>
+              <div class="mt-2.5 space-y-0.5 min-w-0">
+                <h1 class="text-[18px] font-bold leading-tight truncate flex items-center gap-1.5">
+                  <span class="truncate">${state.viewingProfileLoading ? 'Profil' : escapeHtml(vpName)}</span>
+                  ${vpTick}
+                </h1>
+                ${prof ? `
+                  <p class="text-xs truncate" style="color: var(--text-muted);">${escapeHtml(vpRole)}</p>
+                  ${vpBadge ? `<p class="text-xs font-medium pt-0.5" style="color: var(--text-secondary);">${escapeHtml(vpBadge)}</p>` : ''}
+                ` : ''}
+              </div>
+              ${prof && canSee ? `
+                <div class="flex items-center gap-4 pt-2 text-xs">
+                  <span class="inline-flex items-baseline gap-1">
+                    <span class="font-bold text-[13px]" style="color: var(--text); font-variant-numeric: tabular-nums;">${vpContribs.length}</span>
+                    <span style="color: var(--text-muted);">Katkı</span>
+                  </span>
+                </div>
+              ` : ''}
+            </div>
+
+            ${prof ? `
+              <div class="flex border-b hairline" role="tablist" aria-label="Profil sekmeleri">
+                <button type="button" role="tab" aria-selected="true" class="flex-1 py-2.5 text-xs font-semibold relative" style="color: var(--text);">
+                  <span>Katkılar</span>
+                  <span class="absolute left-1/2 -translate-x-1/2 bottom-0 h-[2px] w-14 rounded-full" style="background-color: var(--text);"></span>
+                </button>
+              </div>
+            ` : ''}
+
+            <div>
+              ${visitorBodyHtml}
+            </div>
+          </div>
+        `;
+
+        main.querySelectorAll('[data-contrib-open-word]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const wid = btn.dataset.contribOpenWord;
+            if (!wid) return;
+            state.viewingProfileUserId = null;
+            state.viewingProfileData = null;
+            state.viewingProfileReturnState = null;
+            state.detailHistory = [];
+            state.selectedWordId = wid;
+            state.showCommentsPage = false;
+            state.replyToCommentId = null;
+            state.commentContextTarget = null;
+            render();
+            window.scrollTo({ top: 0, behavior: 'instant' });
+          });
+        });
+        return;
+      }
+
+      // === Kendi Profilim ===
       const signedIn = isUserSignedIn();
       const dName = getUserDisplayName();
       const initial = (dName || 'K').trim().charAt(0).toLocaleUpperCase('tr');
       const roleTxt = getUserRoleLabel();
       const emailTxt = (state.authUser && state.authUser.email) ? state.authUser.email : '';
       const badgeTxt = (state.authProfile && state.authProfile.badge) ? state.authProfile.badge : '';
+      const isContribPublic = Boolean(state.authProfile && state.authProfile.show_contributions_public);
       const tabs = getProfileTabDefinitions().filter(t => t.visible);
       if (!tabs.some(t => t.id === state.profileTab)) {
         state.profileTab = tabs[0] ? tabs[0].id : 'hypes';
@@ -6375,10 +7131,9 @@
       const activeItems = activeTab ? activeTab.getItems() : [];
 
       const gearSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`;
-      const lockSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
 
       const statsHtml = signedIn ? `
-        <div class="flex items-center gap-4 pt-2 text-xs">
+        <div class="flex items-center flex-wrap gap-x-4 gap-y-1 pt-2 text-xs">
           ${tabs.map(t => {
             const count = t.getItems().length;
             return `<button type="button" data-profile-tab="${escapeHtml(t.id)}" class="inline-flex items-baseline gap-1 transition-opacity hover:opacity-75"><span class="font-bold text-[13px]" style="color: var(--text); font-variant-numeric: tabular-nums;">${count}</span><span style="color: var(--text-muted);">${escapeHtml(t.statLabel)}</span></button>`;
@@ -6386,31 +7141,71 @@
         </div>
       ` : '';
 
-      const feedBodyHtml = !signedIn ? `
-        <div class="px-4 py-8 text-center space-y-4">
-          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">Hype'larını ve beğendiklerini burada saklamak için Google hesabınla giriş yap.</p>
-          <button id="profilePageGoogleSignInBtn" type="button" class="btn-primary w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2">
-            <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M21.8 12.23c0-.7-.06-1.4-.18-2.06H12v3.9h5.5a4.7 4.7 0 0 1-2.04 3.09v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.49Z"/>
-              <path fill="currentColor" d="M12 22c2.76 0 5.07-.91 6.76-2.48l-3.3-2.56c-.91.61-2.08.98-3.46.98-2.66 0-4.91-1.8-5.72-4.21H2.87v2.64A10 10 0 0 0 12 22Z"/>
-              <path fill="currentColor" d="M6.28 13.73A6 6 0 0 1 5.96 12c0-.6.11-1.18.32-1.73V7.63H2.87a10 10 0 0 0 0 8.74l3.41-2.64Z"/>
-              <path fill="currentColor" d="M12 6.06c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.06 2.99 14.75 2 12 2a10 10 0 0 0-9.13 5.63l3.41 2.64C7.09 7.86 9.34 6.06 12 6.06Z"/>
-            </svg>
-            <span>Google ile Giriş Yap</span>
+      const contribVisibilityBar = `
+        <div class="px-4 py-3 border-b hairline flex items-center justify-between gap-3">
+          <div class="min-w-0 space-y-0.5">
+            <p class="text-xs font-semibold" style="color: var(--text);">Profilimi gezenler katkılarımı görsün</p>
+            <p class="text-[11px] leading-snug" style="color: var(--text-muted);">${isContribPublic ? 'Açık: ziyaretçiler katkılarını görür · onaylanmadan sözlüğe düşmez' : 'Kapalı: katkılarını yalnızca sen görürsün'}</p>
+          </div>
+          <button id="toggleContribVisibilityBtn" type="button" role="switch" aria-checked="${isContribPublic}" aria-label="Profilimi gezenler katkılarımı görsün" class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors" style="background-color: ${isContribPublic ? 'var(--inv-bg)' : 'var(--badge-bg)'}; border: 1px solid ${isContribPublic ? 'var(--inv-bg)' : 'var(--text-muted)'};">
+            <span class="inline-block h-4 w-4 rounded-full transition-transform" style="background-color: ${isContribPublic ? 'var(--inv-text)' : 'var(--text)'}; transform: translateX(${isContribPublic ? '22px' : '3px'});"></span>
           </button>
         </div>
-      ` : (state.profileActivityLoading && activeItems.length === 0 ? `
-        <div class="px-4 py-10 text-center text-xs" style="color: var(--text-muted);">Yükleniyor...</div>
-      ` : (activeItems.length === 0 ? `
-        <div class="px-6 py-10 text-center space-y-1.5">
-          <p class="text-sm font-semibold" style="color: var(--text);">${escapeHtml(activeTab ? activeTab.emptyTitle : '')}</p>
-          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">${escapeHtml(activeTab ? activeTab.emptySub : '')}</p>
-        </div>
-      ` : `
-        <div class="divide-y hairline">
-          ${activeItems.map(item => renderProfileActivityItem(item)).join('')}
-        </div>
-      `));
+      `;
+
+      let feedBodyHtml = '';
+      if (!signedIn) {
+        feedBodyHtml = `
+          <div class="px-4 py-8 text-center space-y-4">
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">Hype'larını, beğendiklerini ve katkılarını burada saklamak için Google hesabınla giriş yap.</p>
+            <button id="profilePageGoogleSignInBtn" type="button" class="btn-primary w-full py-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-2">
+              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M21.8 12.23c0-.7-.06-1.4-.18-2.06H12v3.9h5.5a4.7 4.7 0 0 1-2.04 3.09v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.49Z"/>
+                <path fill="currentColor" d="M12 22c2.76 0 5.07-.91 6.76-2.48l-3.3-2.56c-.91.61-2.08.98-3.46.98-2.66 0-4.91-1.8-5.72-4.21H2.87v2.64A10 10 0 0 0 12 22Z"/>
+                <path fill="currentColor" d="M6.28 13.73A6 6 0 0 1 5.96 12c0-.6.11-1.18.32-1.73V7.63H2.87a10 10 0 0 0 0 8.74l3.41-2.64Z"/>
+                <path fill="currentColor" d="M12 6.06c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.06 2.99 14.75 2 12 2a10 10 0 0 0-9.13 5.63l3.41 2.64C7.09 7.86 9.34 6.06 12 6.06Z"/>
+              </svg>
+              <span>Google ile Giriş Yap</span>
+            </button>
+          </div>
+        `;
+      } else if (activeTab && activeTab.id === 'contributions') {
+        const listHtml = state.contributionsLoading && activeItems.length === 0
+          ? `<div class="px-4 py-10 text-center text-xs" style="color: var(--text-muted);">Yükleniyor...</div>`
+          : (activeItems.length === 0
+            ? `<div class="px-6 py-10 text-center space-y-1.5">
+                <p class="text-sm font-semibold" style="color: var(--text);">${escapeHtml(activeTab.emptyTitle)}</p>
+                <p class="text-xs leading-relaxed" style="color: var(--text-muted);">${escapeHtml(activeTab.emptySub)}</p>
+              </div>`
+            : `<div class="divide-y hairline">${activeItems.map(item => renderContributionItem(item)).join('')}</div>`);
+        feedBodyHtml = `${contribVisibilityBar}${listHtml}`;
+      } else if (activeTab && activeTab.id === 'reviews') {
+        feedBodyHtml = activeItems.length === 0
+          ? `<div class="px-6 py-10 text-center space-y-1.5">
+              <p class="text-sm font-semibold" style="color: var(--text);">${escapeHtml(activeTab.emptyTitle)}</p>
+              <p class="text-xs leading-relaxed" style="color: var(--text-muted);">${escapeHtml(activeTab.emptySub)}</p>
+            </div>`
+          : `<div class="divide-y hairline">${activeItems.map(item => renderPendingReviewItem(item)).join('')}</div>`;
+      } else if (state.profileActivityLoading && activeItems.length === 0) {
+        feedBodyHtml = `<div class="px-4 py-10 text-center text-xs" style="color: var(--text-muted);">Yükleniyor...</div>`;
+      } else if (activeItems.length === 0) {
+        feedBodyHtml = `
+          <div class="px-6 py-10 text-center space-y-1.5">
+            <p class="text-sm font-semibold" style="color: var(--text);">${escapeHtml(activeTab ? activeTab.emptyTitle : '')}</p>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">${escapeHtml(activeTab ? activeTab.emptySub : '')}</p>
+          </div>
+        `;
+      } else {
+        feedBodyHtml = `
+          <div class="divide-y hairline">
+            ${activeItems.map(item => renderProfileActivityItem(item)).join('')}
+          </div>
+        `;
+      }
+
+      const privacyHint = isContribPublic
+        ? "Katkıların ziyaretçilere açık · Hype'ların yalnızca sende"
+        : 'Yalnızca sen görebilirsin';
 
       main.innerHTML = `
         <div class="fade-in -mx-4 -mt-3">
@@ -6434,7 +7229,7 @@
               ${signedIn ? `
                 <p class="text-xs truncate" style="color: var(--text-muted);">${emailTxt ? `${escapeHtml(emailTxt)} · ` : ''}${escapeHtml(roleTxt)}</p>
                 ${badgeTxt ? `<p class="text-xs font-medium pt-0.5" style="color: var(--text-secondary);">${escapeHtml(badgeTxt)}</p>` : ''}
-                <p class="inline-flex items-center gap-1 text-[11px] pt-1" style="color: var(--text-muted);">${lockSvg}<span>Yalnızca sen görebilirsin</span></p>
+                <p class="inline-flex items-center gap-1 text-[11px] pt-1" style="color: var(--text-muted);">${lockSvg}<span>${escapeHtml(privacyHint)}</span></p>
               ` : `
                 <p class="text-xs" style="color: var(--text-muted);">Giriş yapılmadı</p>
               `}
@@ -6445,12 +7240,15 @@
 
           ${signedIn ? `
             <!-- Sekme Çubuğu (esnek: yeni sekmeler kolayca eklenebilir) -->
-            <div class="flex border-b hairline" role="tablist" aria-label="Profil sekmeleri">
+            <div class="flex border-b hairline overflow-x-auto px-2" role="tablist" aria-label="Profil sekmeleri">
               ${tabs.map(t => {
                 const isAct = activeTab && activeTab.id === t.id;
+                const pendingBadge = t.id === 'reviews' && t.getItems().length > 0
+                  ? `<span class="ml-1 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold" style="background-color: var(--inv-bg); color: var(--inv-text); font-variant-numeric: tabular-nums;">${t.getItems().length}</span>`
+                  : '';
                 return `
-                  <button type="button" role="tab" aria-selected="${isAct}" data-profile-tab="${escapeHtml(t.id)}" class="flex-1 py-2.5 text-xs font-semibold relative transition-opacity hover:opacity-80" style="color: ${isAct ? 'var(--text)' : 'var(--text-muted)'};">
-                    <span>${escapeHtml(t.label)}</span>
+                  <button type="button" role="tab" aria-selected="${isAct}" data-profile-tab="${escapeHtml(t.id)}" class="flex-1 min-w-0 py-2.5 px-1 text-xs font-semibold relative transition-opacity hover:opacity-80 whitespace-nowrap inline-flex items-center justify-center" style="color: ${isAct ? 'var(--text)' : 'var(--text-muted)'};">
+                    <span>${escapeHtml(t.label)}</span>${pendingBadge}
                     ${isAct ? `<span class="absolute left-1/2 -translate-x-1/2 bottom-0 h-[2px] w-14 rounded-full" style="background-color: var(--text);"></span>` : ''}
                   </button>
                 `;
@@ -6481,12 +7279,21 @@
         });
       }
 
+      const toggleVisBtn = document.getElementById('toggleContribVisibilityBtn');
+      if (toggleVisBtn) {
+        toggleVisBtn.addEventListener('click', () => {
+          setMyContributionsVisibility(!isContribPublic);
+        });
+      }
+
       main.querySelectorAll('[data-profile-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
           const nextTab = btn.dataset.profileTab;
           if (!nextTab || nextTab === state.profileTab) return;
           state.profileTab = nextTab;
           renderProfileTab();
+          if (nextTab === 'contributions' && isUserSignedIn()) loadMyContributions(false);
+          else if (nextTab === 'reviews' && isUserAuthority()) loadPendingContributions();
         });
       });
 
@@ -6503,6 +7310,47 @@
           window.scrollTo({ top: 0, behavior: 'instant' });
           loadWordComments(wid, true);
           subscribeWordComments(wid);
+        });
+      });
+
+      main.querySelectorAll('[data-contrib-open-word]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.contribOpenWord;
+          if (!wid) return;
+          state.detailHistory = [];
+          state.selectedWordId = wid;
+          state.showCommentsPage = false;
+          state.replyToCommentId = null;
+          state.commentContextTarget = null;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
+
+      main.querySelectorAll('[data-review-note]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const cid = inp.dataset.reviewNote;
+          if (!cid) return;
+          if (!state.reviewNoteDrafts) state.reviewNoteDrafts = {};
+          state.reviewNoteDrafts[cid] = inp.value;
+        });
+      });
+
+      main.querySelectorAll('[data-review-approve]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.reviewApprove;
+          if (!cid) return;
+          const note = (state.reviewNoteDrafts && state.reviewNoteDrafts[cid]) || '';
+          reviewContribution(cid, 'approved', note);
+        });
+      });
+
+      main.querySelectorAll('[data-review-reject]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.reviewReject;
+          if (!cid) return;
+          const note = (state.reviewNoteDrafts && state.reviewNoteDrafts[cid]) || '';
+          reviewContribution(cid, 'rejected', note);
         });
       });
     }
@@ -6873,6 +7721,10 @@
       state.editingSubType = false;
       state.showAllSameRoot = false;
       state.showAllRelated = false;
+      state.viewingProfileUserId = null;
+      state.viewingProfileData = null;
+      state.viewingProfileLoading = false;
+      state.viewingProfileReturnState = null;
       state.selectedWordId = null;
       state.tab = 'search';
       render();
@@ -6921,6 +7773,26 @@
         state.tab = 'profile';
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });
+      } else if (state.tab === 'profile' && state.viewingProfileUserId) {
+        const ret = state.viewingProfileReturnState;
+        state.viewingProfileUserId = null;
+        state.viewingProfileData = null;
+        state.viewingProfileLoading = false;
+        state.viewingProfileReturnState = null;
+        if (ret) {
+          state.tab = ret.tab || 'search';
+          state.selectedWordId = ret.selectedWordId || null;
+          state.showCommentsPage = Boolean(ret.showCommentsPage);
+          state.commentContextTarget = ret.commentContextTarget || null;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          if (state.selectedWordId && state.showCommentsPage) {
+            loadWordComments(state.selectedWordId, true);
+            subscribeWordComments(state.selectedWordId);
+          }
+        } else {
+          goHome();
+        }
       } else {
         goHome();
       }
@@ -6953,19 +7825,31 @@
     document.getElementById('headerAddBtn').addEventListener('click', () => {
       state.detailHistory = [];
       state.selectedWordId = null;
+      state.viewingProfileUserId = null;
+      state.viewingProfileData = null;
+      state.viewingProfileLoading = false;
+      state.viewingProfileReturnState = null;
       state.tab = state.tab === 'add' ? 'search' : 'add';
       render();
       window.scrollTo({ top: 0, behavior: 'instant' });
     });
 
     document.getElementById('headerProfileBtn').addEventListener('click', () => {
+      const onOwnProfile = !state.selectedWordId && state.tab === 'profile' && !state.viewingProfileUserId;
       state.detailHistory = [];
       state.selectedWordId = null;
-      state.tab = state.tab === 'profile' ? 'search' : 'profile';
+      state.showCommentsPage = false;
+      state.viewingProfileUserId = null;
+      state.viewingProfileData = null;
+      state.viewingProfileLoading = false;
+      state.viewingProfileReturnState = null;
+      state.tab = onOwnProfile ? 'search' : 'profile';
       render();
       window.scrollTo({ top: 0, behavior: 'instant' });
       if (state.tab === 'profile' && isUserSignedIn()) {
         loadMyProfileActivity(false);
+        loadMyContributions(false);
+        if (isUserAuthority()) loadPendingContributions();
       }
     });
 
