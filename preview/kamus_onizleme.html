@@ -4452,7 +4452,7 @@
       const babInfo = resolveEntryBab(entry);
       const isArabicBab = babInfo && /[\u0600-\u06FF]/.test(babInfo.bab);
       const subTypeInfo = inferWordSubType(entry, babInfo);
-      const subTypeSectionHtml = `
+      const subTypeSectionHtml = entry.pos !== 'Fiil' ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
         <section class="py-3 space-y-2">
           <div class="flex items-center justify-between gap-2">
@@ -4479,7 +4479,7 @@
             </div>
           `}
         </section>
-      `;
+      ` : '';
 
       const relatedEntries = findRelatedEntries(entry);
       const visibleRelated = state.showAllRelated ? relatedEntries : relatedEntries.slice(0, 6);
