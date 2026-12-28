@@ -109,6 +109,20 @@ function hasDiacriticBeforeLast(vocalized: string, mark: string): boolean {
   return between.includes(mark);
 }
 
+/**
+ * Harfler/kelimeler arasında boşluk bulunan girdiler (ör. بَعْدَ قَلِيلٍ) terkiptir;
+ * detay sayfasında tekil kelime türü bilgisi gösterilmez.
+ */
+export function isCompoundPhrase(entry: WordEntry | null | undefined): boolean {
+  if (!entry || !entry.arabic) return false;
+  return /\s+/.test(String(entry.arabic).trim());
+}
+
+export function shouldShowWordTypeMeta(entry: WordEntry | null | undefined): boolean {
+  if (!entry || isCompoundPhrase(entry)) return false;
+  return entry.pos === 'İsim' || entry.pos === 'Fiil' || entry.pos === 'Harf';
+}
+
 export function inferWordSubType(
   entry: WordEntry,
   babInfo?: { bab: string; sourceVerb?: WordEntry } | null,

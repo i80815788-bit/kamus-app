@@ -3749,6 +3749,17 @@
       return cleaned.slice(prevIdx + 1, lastIdx).includes(mark);
     }
 
+    // Harfler/kelimeler arasında boşluk bulunan girdiler (ör. بَعْدَ قَلِيلٍ) terkiptir; tekil kelime türü gösterilmez.
+    function isCompoundPhrase(entry) {
+      if (!entry || !entry.arabic) return false;
+      return /\s+/.test(String(entry.arabic).trim());
+    }
+
+    function shouldShowWordTypeMeta(entry) {
+      if (!entry || isCompoundPhrase(entry)) return false;
+      return entry.pos === 'İsim' || entry.pos === 'Fiil' || entry.pos === 'Harf';
+    }
+
     function inferWordSubType(entry, babInfo) {
       if (entry.subType && String(entry.subType).trim()) {
         return { label: String(entry.subType).trim(), pattern: '', isCustom: true };
@@ -4729,35 +4740,11 @@
       const formattedRoot = formatRootDisplay(entry.root);
       const babInfo = resolveEntryBab(entry);
       const isArabicBab = babInfo && /[\u0600-\u06FF]/.test(babInfo.bab);
-      const subTypeInfo = inferWordSubType(entry, babInfo);
-      const subTypeSectionHtml = entry.pos !== 'Fiil' ? `
-        <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-2.5 space-y-1">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold">Kelimenin Türü</h2>
-            <button id="toggleEditSubTypeBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" style="color: var(--text-muted);" aria-label="Kelimenin türünü düzenle" title="Düzenle">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-            </button>
-          </div>
-          ${state.editingSubType ? `
-            <form id="editSubTypeForm" class="space-y-2.5">
-              <select id="editSubTypeSelect" class="input-field w-full rounded-lg px-3 py-2 text-xs">
-                <option value="">Otomatik algıla</option>
-                ${WORD_SUBTYPES.map(st => `<option value="${escapeHtml(st)}" ${(entry.subType || '') === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')}
-              </select>
-              <div class="flex items-center gap-2">
-                <button type="submit" class="btn-primary flex-1 py-2 rounded-lg text-xs font-medium">Kaydet</button>
-                <button type="button" id="cancelEditSubTypeBtn" class="btn-ghost px-4 py-2 rounded-lg text-xs font-medium">İptal</button>
-              </div>
-            </form>
-          ` : `
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-[15px] font-medium" style="color: var(--text);">${escapeHtml(subTypeInfo.label)}</span>
-              ${subTypeInfo.pattern ? `<span class="text-xs ${/[\u0600-\u06FF]/.test(subTypeInfo.pattern) ? `ar-text ${arFontClass()}` : ''}" style="color: var(--text-muted);">${escapeHtml(subTypeInfo.pattern)}</span>` : ''}
-            </div>
-          `}
-        </section>
-      ` : '';
+      const showTypeMeta = shouldShowWordTypeMeta(entry);
+      const isNonVerbWord = showTypeMeta && (entry.pos === 'İsim' || entry.pos === 'Harf');
+      const subTypeInfo = isNonVerbWord ? inferWordSubType(entry, babInfo) : null;
+      const topSubTypeLabel = (subTypeInfo && subTypeInfo.label && subTypeInfo.label !== entry.pos) ? subTypeInfo.label : '';
+      const subTypeSectionHtml = '';
 
       const relatedEntries = findRelatedEntries(entry);
       const visibleRelated = state.showAllRelated ? relatedEntries : relatedEntries.slice(0, 6);
@@ -4831,11 +4818,20 @@
                     : `<span class="ar-text whitespace-nowrap shrink-0">${escapeHtml(formattedRoot)}</span>`
                   }
                 ` : ''}
-                <span aria-hidden="true" style="color: var(--text-muted);">·</span>
-                <span class="whitespace-nowrap shrink-0">${escapeHtml(entry.pos)}</span>
-                ${babInfo ? `
+                ${showTypeMeta ? `
                   <span aria-hidden="true" style="color: var(--text-muted);">·</span>
-                  <span class="whitespace-nowrap shrink-0 font-medium ${isArabicBab ? 'ar-text' : ''}" style="color: var(--text);" title="${babInfo.sourceVerb ? escapeHtml(displayArabic(babInfo.sourceVerb.arabic)) + ' fiilinin masdarı' : 'Bab bilgisi'}">${escapeHtml(babInfo.bab)}</span>
+                  ${isNonVerbWord && !topSubTypeLabel
+                    ? `<button id="toggleEditSubTypeBtn" type="button" class="whitespace-nowrap shrink-0 transition-opacity hover:opacity-75" style="color: var(--text-secondary);" title="Kelime türünü düzenle">${escapeHtml(entry.pos)}</button>`
+                    : `<span class="whitespace-nowrap shrink-0">${escapeHtml(entry.pos)}</span>`
+                  }
+                  ${isNonVerbWord && topSubTypeLabel ? `
+                    <span aria-hidden="true" style="color: var(--text-muted);">·</span>
+                    <button id="toggleEditSubTypeBtn" type="button" class="whitespace-nowrap shrink-0 font-medium transition-opacity hover:opacity-75" style="color: var(--text);" title="Kelime türünü düzenle">${escapeHtml(topSubTypeLabel)}</button>
+                  ` : ''}
+                  ${babInfo ? `
+                    <span aria-hidden="true" style="color: var(--text-muted);">·</span>
+                    <span class="whitespace-nowrap shrink-0 font-medium ${isArabicBab ? 'ar-text' : ''}" style="color: var(--text);" title="${babInfo.sourceVerb ? escapeHtml(displayArabic(babInfo.sourceVerb.arabic)) + ' fiilinin masdarı' : 'Bab bilgisi'}">${escapeHtml(babInfo.bab)}</span>
+                  ` : ''}
                 ` : ''}
                 ${hasVerified ? `<span class="inline-flex items-center shrink-0 pl-0.5" title="Doğrulandı" aria-label="Doğrulandı">${verifiedTickSvg(15)}</span>` : ''}
               </div>
@@ -4845,6 +4841,19 @@
                 </button>
               ` : ''}
             </div>
+
+            ${isNonVerbWord && state.editingSubType ? `
+              <form id="editSubTypeForm" class="py-2.5 border-b hairline space-y-2">
+                <select id="editSubTypeSelect" class="input-field w-full rounded-lg px-3 py-2 text-xs">
+                  <option value="">Otomatik algıla</option>
+                  ${WORD_SUBTYPES.map(st => `<option value="${escapeHtml(st)}" ${(entry.subType || '') === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')}
+                </select>
+                <div class="flex items-center gap-2">
+                  <button type="submit" class="btn-primary flex-1 py-2 rounded-lg text-xs font-medium">Kaydet</button>
+                  <button type="button" id="cancelEditSubTypeBtn" class="btn-ghost px-4 py-2 rounded-lg text-xs font-medium">İptal</button>
+                </div>
+              </form>
+            ` : ''}
 
             ${isVerbWithForms ? (state.editingVerbForms ? `
               <form id="editVerbFormsForm" class="py-3 space-y-2.5">

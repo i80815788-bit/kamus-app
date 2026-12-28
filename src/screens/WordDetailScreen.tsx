@@ -26,6 +26,7 @@ import {
   findRelatedEntries,
   findSameRootEntries,
   inferWordSubType,
+  shouldShowWordTypeMeta,
 } from '../utils/wordSubType';
 import { countAllComments, countCommentsForTarget } from './CommentsScreen';
 
@@ -217,10 +218,16 @@ export function WordDetailScreen({
       ].filter((r) => Boolean(r.ar))
     : [];
 
+  const showTypeMeta = shouldShowWordTypeMeta(entry);
+  const isNonVerbWord = showTypeMeta && (entry.pos === 'İsim' || entry.pos === 'Harf');
   const subTypeInfo = useMemo(
-    () => inferWordSubType(entry, babInfo),
-    [entry, babInfo],
+    () => (isNonVerbWord ? inferWordSubType(entry, babInfo) : null),
+    [entry, babInfo, isNonVerbWord],
   );
+  const topSubTypeLabel =
+    subTypeInfo && subTypeInfo.label && subTypeInfo.label !== entry.pos
+      ? subTypeInfo.label
+      : '';
   const sameRootEntries = useMemo(
     () => (allEntries ? findSameRootEntries(entry, allEntries) : []),
     [entry, allEntries],
@@ -307,14 +314,46 @@ export function WordDetailScreen({
                 </>
               );
             })()}
-            <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
-            <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
-            {!!babInfo && (
+            {showTypeMeta && (
               <>
                 <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
-                <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
-                  {babInfo.bab}
-                </Text>
+                {isNonVerbWord && !topSubTypeLabel && onEditSubType ? (
+                  <TouchableOpacity
+                    onPress={() => setEditingSubType((v) => !v)}
+                    accessibilityLabel="Kelime türünü düzenle"
+                  >
+                    <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={{ fontSize: 12, color: palette.textSecondary }}>{entry.pos}</Text>
+                )}
+                {isNonVerbWord && !!topSubTypeLabel && (
+                  <>
+                    <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
+                    {onEditSubType ? (
+                      <TouchableOpacity
+                        onPress={() => setEditingSubType((v) => !v)}
+                        accessibilityLabel="Kelime türünü düzenle"
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+                          {topSubTypeLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+                        {topSubTypeLabel}
+                      </Text>
+                    )}
+                  </>
+                )}
+                {!!babInfo && (
+                  <>
+                    <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
+                      {babInfo.bab}
+                    </Text>
+                  </>
+                )}
               </>
             )}
             {hasVerified && (
@@ -360,6 +399,55 @@ export function WordDetailScreen({
             </TouchableOpacity>
           )}
         </View>
+
+        {isNonVerbWord && editingSubType && onEditSubType && (
+          <View
+            style={{
+              paddingVertical: 10,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              borderBottomColor: palette.border,
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {['', ...WORD_SUBTYPES].map((st) => {
+                const active = (entry.subType ?? '') === st;
+                return (
+                  <TouchableOpacity
+                    key={st || 'auto'}
+                    onPress={() => {
+                      onEditSubType(entry.id, st || undefined);
+                      setEditingSubType(false);
+                    }}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      backgroundColor: active ? palette.invertedBg : 'transparent',
+                      borderColor: active ? palette.invertedBg : palette.border,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: active ? '600' : '500',
+                        color: active ? palette.invertedText : palette.textSecondary,
+                      }}
+                    >
+                      {st || 'Otomatik algıla'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TouchableOpacity onPress={() => setEditingSubType(false)}>
+              <Text style={{ fontSize: 12, color: palette.textMuted, textDecorationLine: 'underline' }}>
+                İptal
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {verbRows.length > 0 ? (
           editingVerbForms ? (
@@ -777,91 +865,6 @@ export function WordDetailScreen({
         })}
         </View>
       </View>
-
-      {entry.pos !== 'Fiil' && (
-        <>
-        {fbSep}
-
-        {/* Kelimenin Türü (yalnızca fiil dışı kelimelerde, kutusuz, düzenlenebilir) */}
-        <View style={[styles.section, { paddingVertical: 10 }]}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>
-              Kelimenin Türü
-            </Text>
-            {onEditSubType && (
-              <TouchableOpacity
-                onPress={() => setEditingSubType((v) => !v)}
-                accessibilityLabel="Kelimenin türünü düzenle"
-                style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Text style={{ fontSize: 13, color: palette.textMuted }}>✎</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {editingSubType && onEditSubType ? (
-            <View style={{ gap: 10 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {['', ...WORD_SUBTYPES].map((st) => {
-                  const active = (entry.subType ?? '') === st;
-                  return (
-                    <TouchableOpacity
-                      key={st || 'auto'}
-                      onPress={() => {
-                        onEditSubType(entry.id, st || undefined);
-                        setEditingSubType(false);
-                      }}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderRadius: 999,
-                        borderWidth: 1,
-                        backgroundColor: active ? palette.invertedBg : 'transparent',
-                        borderColor: active ? palette.invertedBg : palette.border,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: active ? '600' : '500',
-                          color: active ? palette.invertedText : palette.textSecondary,
-                        }}
-                      >
-                        {st || 'Otomatik algıla'}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              <TouchableOpacity onPress={() => setEditingSubType(false)}>
-                <Text style={{ fontSize: 12, color: palette.textMuted, textDecorationLine: 'underline' }}>
-                  İptal
-                </Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <Text style={{ fontSize: 15, fontWeight: '500', color: palette.text }}>
-                {subTypeInfo.label}
-              </Text>
-              {!!subTypeInfo.pattern && (
-                <Text
-                  style={{
-                    fontSize: /[\u0600-\u06FF]/.test(subTypeInfo.pattern) ? 14 : 12,
-                    fontFamily: /[\u0600-\u06FF]/.test(subTypeInfo.pattern)
-                      ? arFont.fontFamily
-                      : undefined,
-                    color: palette.textMuted,
-                  }}
-                >
-                  {subTypeInfo.pattern}
-                </Text>
-              )}
-            </View>
-          )}
-        </View>
-        </>
-      )}
 
       {/* Harf-i Cer ile Kullanım (yalnızca fiillerde, kutusuz) */}
       {entry.pos === 'Fiil' && (
