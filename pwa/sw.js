@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kamus-pwa-v5';
+const CACHE_NAME = 'kamus-pwa-v6';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -38,6 +38,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  // Gizlilik ve kullanım koşulları sayfalarını doğrudan ağdan getir (index.html ile ezilmesin)
+  if (url.pathname.endsWith('/privacy.html') || url.pathname.endsWith('/terms.html')) {
+    return;
+  }
 
   // Gezinme istekleri: önce önbellekten hızlı aç, arka planda güncelle (çevrimdışı tam destek)
   if (req.mode === 'navigate') {

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gizlilik Politikası — Kâmûs</title>
+  <meta name="description" content="Kâmûs Arapça–Türkçe sözlük uygulaması gizlilik politikası." />
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --fg: #111111;
+      --muted: #555555;
+      --border: #e5e5e5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0a0a0a;
+        --fg: #f2f2f2;
+        --muted: #a3a3a3;
+        --border: #262626;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px 56px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    a {
+      color: var(--fg);
+      text-underline-offset: 3px;
+    }
+    header {
+      padding-bottom: 18px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 0 0 6px;
+      letter-spacing: -0.02em;
+    }
+    h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 26px 0 8px;
+    }
+    p, li {
+      font-size: 14.5px;
+      color: var(--fg);
+    }
+    .muted {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 0;
+    }
+    ul {
+      padding-left: 20px;
+      margin: 8px 0;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 32px 0 24px;
+    }
+    .back {
+      display: inline-block;
+      margin-bottom: 14px;
+      font-size: 13px;
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .back:hover { color: var(--fg); }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="./">&larr; Kâmûs'a dön</a>
+    <header>
+      <h1>Gizlilik Politikası</h1>
+      <p class="muted">Son güncelleme: 28 Aralık 2026 &middot; Kâmûs (Arapça–Türkçe Sözlük)</p>
+    </header>
+
+    <p>Kâmûs, çevrimdışı çalışabilen sade bir Arapça–Türkçe sözlük uygulamasıdır. Sözlük aramaları ve kelime detayları herhangi bir hesap açmadan, cihazınızdan hiçbir kişisel veri gönderilmeden kullanılabilir.</p>
+
+    <h2>1. Toplanan Veriler</h2>
+    <p>Yalnızca yorum yazma, yanıt verme veya etkileşim özellikleri için <strong>Google ile Giriş Yap</strong> seçeneğini kullandığınızda aşağıdaki temel bilgiler alınır:</p>
+    <ul>
+      <li>Google hesabınızdaki görünen adınız</li>
+      <li>E-posta adresiniz</li>
+      <li>Uygulama içinde oluşturduğunuz yorumlar, yanıtlar ve etkileşimler (Hype/beğeni)</li>
+    </ul>
+
+    <h2>2. Verilerin Kullanımı ve Saklanması</h2>
+    <p>Bu bilgiler yalnızca hesabınızı tanımlamak ve yazdığınız yorumları diğer kullanıcılarla paylaşmak için kullanılır. Kişisel verileriniz üçüncü taraflara satılmaz veya reklam amacıyla kullanılmaz. Kimlik doğrulama ve yorum verileri Supabase altyapısında saklanır.</p>
+
+    <h2>3. Verileri Silme ve İletişim</h2>
+    <p>Kendi yazdığınız yorumları uygulama içinden doğrudan silebilirsiniz. Hesabınızın ve tüm ilişkili verilerinizin silinmesini talep etmek için aşağıdaki e-posta adresinden bize ulaşabilirsiniz:</p>
+    <p><a href="mailto:i80815788@gmail.com">i80815788@gmail.com</a></p>
+
+    <hr />
+
+    <h2>Privacy Policy (Summary)</h2>
+    <p><strong>Kâmûs</strong> is a minimalist, offline-first Arabic–Turkish dictionary. You can browse and search the dictionary without signing in or sharing any personal data.</p>
+    <p>If you choose to sign in with Google to post comments or interact with entries, Kâmûs only accesses your basic profile information (display name and email address) solely to authenticate your account and display your contributions. Data is stored securely via Supabase and is never sold or used for advertising.</p>
+    <p>You can delete your own comments directly inside the app. To request deletion of your account and associated data, contact <a href="mailto:i80815788@gmail.com">i80815788@gmail.com</a>.</p>
+  </main>
+</body>
+</html>
