@@ -467,7 +467,7 @@ export function WordDetailScreen({
                       justifyContent: 'space-between',
                       paddingHorizontal: 6,
                       marginHorizontal: -6,
-                      paddingVertical: 11,
+                      paddingVertical: 6,
                       borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                       borderTopColor: palette.border,
                       backgroundColor: isSelected ? palette.badgeBg : 'transparent',
@@ -502,7 +502,7 @@ export function WordDetailScreen({
                   style={{
                     fontSize: 12,
                     color: palette.textMuted,
-                    paddingBottom: 10,
+                    paddingBottom: 6,
                   }}
                 >
                   /{entry.translit}/
@@ -523,7 +523,7 @@ export function WordDetailScreen({
             style={{
               paddingHorizontal: 6,
               marginHorizontal: -6,
-              paddingVertical: 22,
+              paddingVertical: 14,
               alignItems: 'center',
               gap: 4,
               backgroundColor:
@@ -538,7 +538,7 @@ export function WordDetailScreen({
             <Text
               style={{
                 fontSize: Math.min(size.wordSize + 6, 36),
-                lineHeight: Math.min(size.wordSize + 6, 36) * arFont.lineHeightMultiplier,
+                lineHeight: Math.min(size.wordSize + 6, 36) * 1.32,
                 fontFamily: arFont.fontFamily,
                 fontWeight: arFont.fontWeight,
                 color: palette.text,
@@ -560,7 +560,7 @@ export function WordDetailScreen({
       {fbSep}
 
       {/* Topluluk Anlamları (kutusuz) */}
-      <View style={[styles.section, { paddingVertical: 12 }]}>
+      <View style={[styles.section, { paddingVertical: 10 }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Anlamlar ({entry.meanings.length})
@@ -639,10 +639,10 @@ export function WordDetailScreen({
                 })
               }
               style={{
-                paddingVertical: 12,
+                paddingVertical: 8,
                 paddingHorizontal: 6,
                 marginHorizontal: -6,
-                gap: 4,
+                gap: 2,
                 borderTopWidth: mIdx === 0 ? 0 : StyleSheet.hairlineWidth,
                 borderTopColor: palette.border,
                 backgroundColor: isSelected ? palette.badgeBg : 'transparent',
@@ -783,7 +783,7 @@ export function WordDetailScreen({
         {fbSep}
 
         {/* Kelimenin Türü (yalnızca fiil dışı kelimelerde, kutusuz, düzenlenebilir) */}
-        <View style={[styles.section, { paddingVertical: 12 }]}>
+        <View style={[styles.section, { paddingVertical: 10 }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>
               Kelimenin Türü
@@ -867,7 +867,7 @@ export function WordDetailScreen({
       {entry.pos === 'Fiil' && (
         <>
         {fbSep}
-        <View style={[styles.section, { paddingVertical: 12 }]}>
+        <View style={[styles.section, { paddingVertical: 10 }]}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>
               {(entry.prepositions?.length ?? 0) > 0
@@ -939,7 +939,7 @@ export function WordDetailScreen({
                   <View
                     key={p.id}
                     style={{
-                      paddingVertical: 11,
+                      paddingVertical: 6,
                       borderTopWidth: idx === 0 ? 0 : StyleSheet.hairlineWidth,
                       borderTopColor: palette.border,
                     }}
@@ -1070,7 +1070,7 @@ export function WordDetailScreen({
       {fbSep}
 
       {/* Örnek Cümleler (kutusuz) */}
-      <View style={[styles.section, { paddingVertical: 12 }]}>
+      <View style={[styles.section, { paddingVertical: 10 }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.text }]}>
             Örnek Cümleler ({entry.examples.length})
@@ -1176,10 +1176,10 @@ export function WordDetailScreen({
                 })
               }
               style={{
-                paddingVertical: 14,
+                paddingVertical: 8,
                 paddingHorizontal: 6,
                 marginHorizontal: -6,
-                gap: 6,
+                gap: 2,
                 borderTopWidth: exIdx === 0 ? 0 : StyleSheet.hairlineWidth,
                 borderTopColor: palette.border,
                 backgroundColor: isSelected ? palette.badgeBg : 'transparent',
@@ -1227,7 +1227,7 @@ export function WordDetailScreen({
       {relatedEntries.length > 0 && (
         <>
           {fbSep}
-          <View style={[styles.section, { paddingVertical: 12 }]}>
+          <View style={[styles.section, { paddingVertical: 10 }]}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: palette.text }]}>
                 İlişkili Olduğu Kelimeler ({relatedEntries.length})
@@ -1255,7 +1255,7 @@ export function WordDetailScreen({
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 12,
-                      paddingVertical: 10,
+                      paddingVertical: 6,
                       borderTopWidth: relIdx === 0 ? 0 : StyleSheet.hairlineWidth,
                       borderTopColor: palette.border,
                     }}
@@ -1307,7 +1307,7 @@ export function WordDetailScreen({
       {sameRootEntries.length > 0 && (
         <>
           {fbSep}
-          <View style={[styles.section, { paddingVertical: 12 }]}>
+          <View style={[styles.section, { paddingVertical: 10 }]}>
             <View style={styles.sectionHeader}>
               <Text style={[styles.sectionTitle, { color: palette.text }]}>
                 Aynı Kökten Kelimeler ({sameRootEntries.length})
@@ -1340,7 +1340,7 @@ export function WordDetailScreen({
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 12,
-                      paddingVertical: 10,
+                      paddingVertical: 6,
                       borderTopWidth: srIdx === 0 ? 0 : StyleSheet.hairlineWidth,
                       borderTopColor: palette.border,
                     }}
@@ -1495,7 +1495,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  section: { gap: 10 },
+  section: { gap: 4 },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',

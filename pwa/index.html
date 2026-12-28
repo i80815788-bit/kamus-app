@@ -4464,14 +4464,14 @@
       const prepPx = Math.max(20, sz.wordPx - 4);
       const prepsSectionHtml = entry.pos === 'Fiil' ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-3 space-y-2">
+        <section class="py-2.5 space-y-1">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">${preps.length > 0 ? `Harf-i Cer ile Kullanım (${preps.length})` : 'Harf-i Cer'}</h2>
             <button id="toggleAddPrepBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddPrep ? 'Vazgeç' : '+ Ekle'}</button>
           </div>
 
           ${state.showAddPrep ? `
-            <form id="addPrepForm" class="py-3 border-b hairline space-y-2.5">
+            <form id="addPrepForm" class="py-2.5 border-b hairline space-y-2">
               <div class="flex items-center gap-2">
                 <input id="newPrepMeaning" required placeholder="Türkçe anlam..." class="input-field flex-[2] min-w-0 rounded-lg px-3 py-2 text-xs" />
                 <input id="newPrepAr" required dir="rtl" placeholder="فِي / عَنْ" class="input-field ar-text ${arFontClass()} flex-1 min-w-0 rounded-lg px-3 py-2 text-base text-right" />
@@ -4486,7 +4486,7 @@
                 const isEditingPrep = state.editingPrepId === p.id;
                 if (isEditingPrep) {
                   return `
-                    <form data-edit-prep-form="${p.id}" class="py-3 space-y-2.5">
+                    <form data-edit-prep-form="${p.id}" class="py-2.5 space-y-2">
                       <div class="flex items-center gap-2">
                         <input name="meaning" required value="${escapeHtml(p.meaning)}" placeholder="Türkçe anlam..." class="input-field flex-[2] min-w-0 rounded-lg px-3 py-2 text-xs" />
                         <input name="prep" required dir="rtl" value="${escapeHtml(p.prep)}" placeholder="فِي / عَنْ" class="input-field ar-text ${arFontClass()} flex-1 min-w-0 rounded-lg px-3 py-2 text-base text-right" />
@@ -4500,10 +4500,10 @@
                   `;
                 }
                 return `
-                  <div class="detail-target-row py-3 px-1.5 -mx-1.5 flex items-center justify-between gap-3" data-comment-target-key="prep:${escapeHtml(p.id)}" data-comment-target-type="prep" data-comment-target-label="Harf-i Cer" data-comment-target-text="${escapeHtml(p.prep)}" data-comment-target-tr="${escapeHtml(p.meaning)}">
+                  <div class="detail-target-row py-1.5 px-1.5 -mx-1.5 flex items-center justify-between gap-3" data-comment-target-key="prep:${escapeHtml(p.id)}" data-comment-target-type="prep" data-comment-target-label="Harf-i Cer" data-comment-target-text="${escapeHtml(p.prep)}" data-comment-target-tr="${escapeHtml(p.meaning)}">
                     <p class="text-sm font-medium leading-snug min-w-0 flex-1">${escapeHtml(p.meaning)}</p>
-                    <div class="flex items-center gap-2 shrink-0">
-                      <span class="ar-text ${arFontClass()}" dir="rtl" style="font-size: ${prepPx}px; line-height: 1.3;">${escapeHtml(displayArabic(p.prep))}</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <span class="ar-text ${arFontClass()}" dir="rtl" style="font-size: ${prepPx}px; line-height: 1.28;">${escapeHtml(displayArabic(p.prep))}</span>
                       <button type="button" data-start-edit-prep="${p.id}" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" aria-label="Harf-i cer kullanımını düzenle" title="Düzenle" style="color: var(--text-muted);">
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                       </button>
@@ -4521,7 +4521,7 @@
         const cleanNote = m.note && !isSourceMetaNote(m.note) ? m.note : '';
         const showAuthor = m.author && !isSourceAuthor(m.author);
         return `
-          <div class="py-3 px-1.5 -mx-1.5 space-y-1 ${isEditing ? '' : 'detail-target-row'}" ${isEditing ? '' : `data-comment-target-key="meaning:${escapeHtml(m.id)}" data-comment-target-type="meaning" data-comment-target-label="Anlam" data-comment-target-text="${escapeHtml(m.text)}" data-comment-target-tr=""`}>
+          <div class="py-2 px-1.5 -mx-1.5 space-y-0.5 ${isEditing ? '' : 'detail-target-row'}" ${isEditing ? '' : `data-comment-target-key="meaning:${escapeHtml(m.id)}" data-comment-target-type="meaning" data-comment-target-label="Anlam" data-comment-target-text="${escapeHtml(m.text)}" data-comment-target-tr=""`}>
             ${isEditing ? `
               <form data-edit-meaning-form="${m.id}" class="space-y-2">
                 <input data-edit-m-text value="${escapeHtml(m.text)}" required placeholder="Türkçe anlam..." class="input-field w-full rounded-lg px-3 py-2 text-xs" />
@@ -4550,16 +4550,16 @@
                   `}
                 </div>
               </div>
-              ${cleanNote ? `<p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(cleanNote)}</p>` : ''}
+              ${cleanNote ? `<p class="text-xs leading-snug" style="color: var(--text-secondary);">${escapeHtml(cleanNote)}</p>` : ''}
             `}
           </div>
         `;
       }).join('');
 
       const examplesHtml = entry.examples.length === 0 ? `
-        <p class="text-xs py-2" style="color: var(--text-muted);">Henüz örnek cümle eklenmemiş. İlk kullanım örneğini siz paylaşın.</p>
+        <p class="text-xs py-1.5" style="color: var(--text-muted);">Henüz örnek cümle eklenmemiş. İlk kullanım örneğini siz paylaşın.</p>
       ` : [...entry.examples].sort((a, b) => b.votes - a.votes).map(ex => `
-        <div class="py-3.5 px-1.5 -mx-1.5 space-y-1.5 detail-target-row" data-comment-target-key="example:${escapeHtml(ex.id)}" data-comment-target-type="example" data-comment-target-label="Örnek Cümle" data-comment-target-text="${escapeHtml(ex.arabic)}" data-comment-target-tr="${escapeHtml(ex.turkish)}">
+        <div class="py-2 px-1.5 -mx-1.5 space-y-0.5 detail-target-row" data-comment-target-key="example:${escapeHtml(ex.id)}" data-comment-target-type="example" data-comment-target-label="Örnek Cümle" data-comment-target-text="${escapeHtml(ex.arabic)}" data-comment-target-tr="${escapeHtml(ex.turkish)}">
           <div class="flex items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
             <span>${escapeHtml(ex.context)}</span>
             <button data-vote-example="${ex.id}" class="vote-ex-btn inline-flex items-center gap-1 text-xs transition-opacity hover:opacity-75" style="color: ${ex.userVote === 1 ? 'var(--text)' : 'var(--text-muted)'}; font-weight: ${ex.userVote === 1 ? '700' : '500'};">
@@ -4567,8 +4567,8 @@
               <span>${ex.votes}</span>
             </button>
           </div>
-          <p class="ar-text ${arFontClass()} text-right" style="font-size: ${sz.bodyPx}px;">${escapeHtml(displayArabic(ex.arabic))}</p>
-          <p class="text-xs leading-relaxed" style="color: var(--text-secondary);">${escapeHtml(ex.turkish)}</p>
+          <p class="ar-text ${arFontClass()} text-right" style="font-size: ${sz.bodyPx}px; line-height: 1.42;">${escapeHtml(displayArabic(ex.arabic))}</p>
+          <p class="text-xs leading-snug" style="color: var(--text-secondary);">${escapeHtml(ex.turkish)}</p>
         </div>
       `).join('');
 
@@ -4593,7 +4593,7 @@
       const subTypeInfo = inferWordSubType(entry, babInfo);
       const subTypeSectionHtml = entry.pos !== 'Fiil' ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-3 space-y-2">
+        <section class="py-2.5 space-y-1">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">Kelimenin Türü</h2>
             <button id="toggleEditSubTypeBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" style="color: var(--text-muted);" aria-label="Kelimenin türünü düzenle" title="Düzenle">
@@ -4624,7 +4624,7 @@
       const visibleRelated = state.showAllRelated ? relatedEntries : relatedEntries.slice(0, 6);
       const relatedSectionHtml = relatedEntries.length > 0 ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-3 space-y-2">
+        <section class="py-2.5 space-y-1">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">İlişkili Olduğu Kelimeler (${relatedEntries.length})</h2>
           </div>
@@ -4633,9 +4633,9 @@
               const relTop = [...rel.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))[0];
               const relTr = relTop ? getFirstMeaning(relTop.text) || relTop.text : '—';
               return `
-                <button type="button" data-related-id="${rel.id}" class="w-full py-2.5 px-1.5 -mx-1.5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-75">
+                <button type="button" data-related-id="${rel.id}" class="w-full py-1.5 px-1.5 -mx-1.5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-75">
                   <span class="text-sm min-w-0 flex-1 truncate" style="color: var(--text-secondary);">${escapeHtml(relTr)}</span>
-                  <span class="ar-text ${arFontClass()} shrink-0" dir="rtl" style="font-size: ${Math.max(19, sz.wordPx - 6)}px; color: var(--text);">${escapeHtml(displayArabic(rel.arabic))}</span>
+                  <span class="ar-text ${arFontClass()} shrink-0" dir="rtl" style="font-size: ${Math.max(19, sz.wordPx - 6)}px; line-height: 1.32; color: var(--text);">${escapeHtml(displayArabic(rel.arabic))}</span>
                 </button>
               `;
             }).join('')}
@@ -4652,7 +4652,7 @@
       const visibleSameRoot = state.showAllSameRoot ? sameRootEntries : sameRootEntries.slice(0, 6);
       const sameRootSectionHtml = sameRootEntries.length > 0 ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
-        <section class="py-3 space-y-2">
+        <section class="py-2.5 space-y-1">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">Aynı Kökten Kelimeler (${sameRootEntries.length})</h2>
             ${formattedRoot ? `<span class="ar-text text-xs" style="color: var(--text-muted);">${escapeHtml(formattedRoot)}</span>` : ''}
@@ -4662,9 +4662,9 @@
               const srTop = [...sr.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))[0];
               const srTr = srTop ? getFirstMeaning(srTop.text) || srTop.text : '—';
               return `
-                <button type="button" data-same-root-id="${sr.id}" class="w-full py-2.5 px-1.5 -mx-1.5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-75">
+                <button type="button" data-same-root-id="${sr.id}" class="w-full py-1.5 px-1.5 -mx-1.5 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-75">
                   <span class="text-sm min-w-0 flex-1 truncate" style="color: var(--text-secondary);">${escapeHtml(srTr)}</span>
-                  <span class="ar-text ${arFontClass()} shrink-0" dir="rtl" style="font-size: ${Math.max(19, sz.wordPx - 6)}px; color: var(--text);">${escapeHtml(displayArabic(sr.arabic))}</span>
+                  <span class="ar-text ${arFontClass()} shrink-0" dir="rtl" style="font-size: ${Math.max(19, sz.wordPx - 6)}px; line-height: 1.32; color: var(--text);">${escapeHtml(displayArabic(sr.arabic))}</span>
                 </button>
               `;
             }).join('')}
@@ -4680,9 +4680,9 @@
       main.innerHTML = `
         <div class="fade-in">
           <!-- Kutusuz Açık Kelime & Fiil Kalıpları Bölümü -->
-          <section class="pb-4">
+          <section class="pb-2.5">
             <!-- Üst Satır: Çerçevesiz, Tek Satır -->
-            <div class="pb-3 flex items-center justify-between gap-2 border-b hairline">
+            <div class="pb-2 flex items-center justify-between gap-2 border-b hairline">
               <div class="flex items-center gap-2 flex-nowrap overflow-x-auto no-scrollbar min-w-0 text-xs" style="color: var(--text-secondary);">
                 <span class="whitespace-nowrap shrink-0">${escapeHtml(entry.dialect)}</span>
                 ${formattedRoot ? `
@@ -4708,7 +4708,7 @@
             </div>
 
             ${isVerbWithForms ? (state.editingVerbForms ? `
-              <form id="editVerbFormsForm" class="py-4 space-y-2.5">
+              <form id="editVerbFormsForm" class="py-3 space-y-2.5">
                 <div class="grid grid-cols-1 gap-2.5">
                   <div class="space-y-1">
                     <label class="text-xs" style="color: var(--text-muted);">Mazi</label>
@@ -4747,19 +4747,19 @@
             ` : `
               <div class="divide-y hairline">
                 ${verbRows.map(row => `
-                  <div class="detail-target-row py-3 px-1.5 -mx-1.5 flex items-center justify-between gap-3" data-comment-target-key="form:${row.label.toLocaleLowerCase('tr')}" data-comment-target-type="form" data-comment-target-label="${escapeHtml(row.label)}" data-comment-target-text="${escapeHtml(row.ar)}" data-comment-target-tr="${escapeHtml(row.tr || '')}">
-                    <div class="min-w-0">
-                      <p class="text-[15px] font-medium leading-snug">${escapeHtml(row.tr || row.label)}</p>
-                      <p class="text-[11px]" style="color: var(--text-muted);">${row.label}</p>
+                  <div class="detail-target-row py-1.5 px-1.5 -mx-1.5 flex items-center justify-between gap-3" data-comment-target-key="form:${row.label.toLocaleLowerCase('tr')}" data-comment-target-type="form" data-comment-target-label="${escapeHtml(row.label)}" data-comment-target-text="${escapeHtml(row.ar)}" data-comment-target-tr="${escapeHtml(row.tr || '')}">
+                    <div class="min-w-0 leading-tight">
+                      <p class="text-[15px] font-medium leading-tight">${escapeHtml(row.tr || row.label)}</p>
+                      <p class="text-[11px] leading-tight mt-0.5" style="color: var(--text-muted);">${row.label}</p>
                     </div>
-                    <div class="ar-text ${arFontClass()} text-right shrink-0" style="font-size: ${Math.max(22, sz.wordPx - 2)}px;">${escapeHtml(displayArabic(row.ar))}</div>
+                    <div class="ar-text ${arFontClass()} text-right shrink-0" style="font-size: ${Math.max(22, sz.wordPx - 2)}px; line-height: 1.32;">${escapeHtml(displayArabic(row.ar))}</div>
                   </div>
                 `).join('')}
               </div>
-              ${entry.translit ? `<p class="pb-3 pt-0.5 text-xs" style="color: var(--text-muted);">/${escapeHtml(entry.translit)}/</p>` : ''}
+              ${entry.translit ? `<p class="pt-1.5 text-xs" style="color: var(--text-muted);">/${escapeHtml(entry.translit)}/</p>` : ''}
             `) : `
-              <div class="detail-target-row py-6 px-1.5 -mx-1.5 text-center space-y-1.5" data-comment-target-key="word:${escapeHtml(entry.id)}" data-comment-target-type="word" data-comment-target-label="Kelime" data-comment-target-text="${escapeHtml(entry.arabic)}" data-comment-target-tr="">
-                <div class="ar-text ${arFontClass()}" style="font-size: ${Math.min(sz.wordPx + 6, 36)}px;">
+              <div class="detail-target-row py-3.5 px-1.5 -mx-1.5 text-center space-y-1" data-comment-target-key="word:${escapeHtml(entry.id)}" data-comment-target-type="word" data-comment-target-label="Kelime" data-comment-target-text="${escapeHtml(entry.arabic)}" data-comment-target-tr="">
+                <div class="ar-text ${arFontClass()}" style="font-size: ${Math.min(sz.wordPx + 6, 36)}px; line-height: 1.32;">
                   ${escapeHtml(displayArabic(entry.arabic))}
                 </div>
                 ${entry.translit ? `<p class="text-xs font-medium" style="color: var(--text-muted);">/${escapeHtml(entry.translit)}/</p>` : ''}
@@ -4769,14 +4769,14 @@
 
           <!-- Topluluk Anlamları (kutusuz) -->
           <div class="fb-section-sep" aria-hidden="true"></div>
-          <section class="py-3 space-y-2">
+          <section class="py-2.5 space-y-1">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-semibold">Anlamlar (${entry.meanings.length})</h2>
               <button id="toggleAddMeaningBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddMeaning ? 'Vazgeç' : '+ Anlam Öner'}</button>
             </div>
 
             ${state.showAddMeaning ? `
-              <form id="addMeaningForm" class="py-3 border-b hairline space-y-2.5">
+              <form id="addMeaningForm" class="py-2.5 border-b hairline space-y-2">
                 <input id="newMeaningText" required placeholder="Türkçe anlamı yazın..." class="input-field w-full rounded-lg px-3 py-2 text-xs" />
                 <textarea id="newMeaningNote" rows="2" placeholder="Kullanım notu veya çoğul bilgisi (isteğe bağlı)..." class="input-field w-full rounded-lg px-3 py-2 text-xs resize-none"></textarea>
                 <button type="submit" class="btn-primary w-full py-2 rounded-lg text-xs font-medium">Anlamı Gönder</button>
@@ -4794,14 +4794,14 @@
 
           <!-- Örnek Cümleler (kutusuz) -->
           <div class="fb-section-sep" aria-hidden="true"></div>
-          <section class="py-3 space-y-2">
+          <section class="py-2.5 space-y-1">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-semibold">Örnek Cümleler (${entry.examples.length})</h2>
               <button id="toggleAddExampleBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddExample ? 'Vazgeç' : '+ Örnek Ekle'}</button>
             </div>
 
             ${state.showAddExample ? `
-              <form id="addExampleForm" class="py-3 border-b hairline space-y-2.5">
+              <form id="addExampleForm" class="py-2.5 border-b hairline space-y-2">
                 <input id="newExArabic" required placeholder="Arapça örnek cümle..." class="input-field ar-text w-full rounded-lg px-3 py-2 text-sm text-right" />
                 <input id="newExTurkish" required placeholder="Türkçe çevirisi..." class="input-field w-full rounded-lg px-3 py-2 text-xs" />
                 <select id="newExContext" class="input-field w-full rounded-lg px-3 py-2 text-xs">
