@@ -2953,11 +2953,126 @@
       });
     }
 
+    function applyUserTerbiyesizBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+      const pushExample = (target, ex) => {
+        if (!target) return;
+        if (!Array.isArray(target.examples)) target.examples = [];
+        if (target.examples.some(x => x.id === ex.id || stripHareke(x.arabic || '') === stripHareke(ex.arabic || ''))) return;
+        target.examples.push(ex);
+      };
+
+      const EX_HOW_RUDE = {
+        id: 'ex_tb_kam_anta',
+        arabic: 'كَمْ أَنْتَ قَلِيلُ الْأَدَبِ!',
+        turkish: 'Ne kadar terbiyesizsin!',
+        context: 'Günlük',
+        author: 'Kâmûs Editör',
+        votes: 0,
+        userVote: 0
+      };
+      const EX_DONT_BE_RUDE = {
+        id: 'ex_tb_la_tatasarraf',
+        arabic: 'لَا تَتَصَرَّفْ مَعِي بِقِلَّةِ احْتِرَامٍ!',
+        turkish: 'Bana terbiyesizlik yapma!',
+        context: 'Günlük',
+        author: 'Kâmûs Editör',
+        votes: 0,
+        userVote: 0
+      };
+      const EX_VERY_RUDE = {
+        id: 'ex_tb_innahu_shakhs',
+        arabic: 'إِنَّهُ شَخْصٌ قَلِيلُ الْأَدَبِ جِدًّا.',
+        turkish: 'Çok terbiyesiz bir insan.',
+        context: 'Günlük',
+        author: 'Kâmûs Editör',
+        votes: 0,
+        userVote: 0
+      };
+
+      const newEntries = [
+        {
+          id: 'w_ub_qalil_al_adab',
+          arabic: 'قَلِيلُ الْأَدَبِ',
+          translit: 'kalîlü’l-edeb',
+          root: 'ق-ل-ل',
+          pos: 'İsim',
+          dialect: 'Fasih',
+          createdAt: '2026-12-29',
+          meanings: [
+            {
+              id: 'w_ub_qalil_al_adab_m1',
+              text: 'Terbiyesiz',
+              note: 'Eş anlamlısı: عَدِيمُ التَّرْبِيَةِ.',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-29'
+            }
+          ],
+          examples: [
+            { ...EX_HOW_RUDE, id: 'w_ub_qalil_al_adab_e1' },
+            { ...EX_DONT_BE_RUDE, id: 'w_ub_qalil_al_adab_e2' },
+            { ...EX_VERY_RUDE, id: 'w_ub_qalil_al_adab_e3' }
+          ],
+          comments: []
+        },
+        {
+          id: 'w_ub_adim_at_tarbiya',
+          arabic: 'عَدِيمُ التَّرْبِيَةِ',
+          translit: 'adîmü’t-terbiye',
+          root: 'ع-د-م',
+          pos: 'İsim',
+          dialect: 'Fasih',
+          createdAt: '2026-12-29',
+          meanings: [
+            {
+              id: 'w_ub_adim_at_tarbiya_m1',
+              text: 'Terbiyesiz',
+              note: 'Eş anlamlısı: قَلِيلُ الْأَدَبِ.',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-29'
+            }
+          ],
+          examples: [],
+          comments: []
+        }
+      ];
+
+      for (const item of newEntries) {
+        if (!byId.has(item.id) && !entries.some(e => stripHareke(e.arabic || '') === stripHareke(item.arabic))) {
+          entries.push(item);
+          byId.set(item.id, item);
+        }
+      }
+
+      // Diğer örnek cümleleri ilgili mevcut kelimelere ekle
+      const adab = byId.get('wf_79a005d7');
+      if (adab) {
+        pushExample(adab, { ...EX_HOW_RUDE, id: 'wf_79a005d7_ex_tb1' });
+        pushExample(adab, { ...EX_VERY_RUDE, id: 'wf_79a005d7_ex_tb2' });
+      }
+      const ihtiram = byId.get('wf_19d750a4');
+      if (ihtiram) {
+        pushExample(ihtiram, { ...EX_DONT_BE_RUDE, id: 'wf_19d750a4_ex_tb1' });
+      }
+      const tasarrafa = byId.get('we_02822a88');
+      if (tasarrafa) {
+        pushExample(tasarrafa, { ...EX_DONT_BE_RUDE, id: 'we_02822a88_ex_tb1' });
+      }
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
     applyUserIdiomsAndHealthBatch(SEED_ENTRIES);
     applyTurkishUsageBatch(SEED_ENTRIES);
+    applyUserTerbiyesizBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
