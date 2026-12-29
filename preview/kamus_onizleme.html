@@ -2662,10 +2662,174 @@
       }
     }
 
+    /* === Türkçemizde: Ortak kelimeler, doğal örnek cümleler ve anlam farkı notları === */
+    function applyTurkishUsageBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      // Kullanıcının verdiği örnek kelime (تَشْمِيلٌ) sözlükte yoksa temiz şekilde ekle
+      if (!entries.some(e => e.id === 'w_tu_tashmil' || stripHareke(e.arabic || '') === 'تشميل')) {
+        const tashmil = {
+          id: 'w_tu_tashmil',
+          arabic: 'تَشْمِيلٌ',
+          translit: 'teşmîl',
+          root: 'ش-م-ل',
+          pos: 'İsim',
+          dialect: 'Fasih',
+          createdAt: '2026-12-29',
+          meanings: [
+            {
+              id: 'w_tu_tashmil_m1',
+              text: 'Kapsama, şümullendirme, yaygınlaştırma',
+              note: 'شَمَّلَ fiilinin tef‘îl bâbından masdarı.',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: true,
+              createdAt: '2026-12-29'
+            }
+          ],
+          examples: [
+            {
+              id: 'w_tu_tashmil_e1',
+              arabic: 'تَشْمِيلُ الْقَرَارِ لِجَمِيعِ الْمَنَاطِقِ.',
+              turkish: 'Kararın tüm bölgeleri kapsaması.',
+              context: 'Resmî',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0
+            }
+          ],
+          comments: []
+        };
+        entries.push(tashmil);
+        byId.set(tashmil.id, tashmil);
+      }
+
+      // [entryId, word, sentence, tag, shift]
+      const CURATED = [
+        ['w_tu_tashmil', 'teşmil', 'Bunu diğer konulara da teşmil edebiliriz.', 'hukuk / resmî dil', ''],
+        ['wf_ad783f94', 'kadem', 'Kadem bastın gönül tahtıma.', 'edebî / deyim', ''],
+        ['w_ilm', 'ilim', 'İlim öğrenmek için çıktığı yoldan hiç dönmedi.', 'günlük / tarihî', 'Modern Arapçada hem "bilim" hem "bilgi" anlamında kullanılır.'],
+        ['w_kitab', 'kitap', 'Akşamları yatmadan önce mutlaka birkaç sayfa kitap okurum.', 'günlük', ''],
+        ['w_madrasah', 'medrese', 'Eski şehrin merkezinde taş duvarlı bir medrese var.', 'tarihî / kültür', 'Arapçada genel "okul" demektir; Türkçede daha çok tarihî eğitim kurumu anlamında kullanılır.'],
+        ['we_7dd763cc', 'fırsat', 'Elindeki bu güzel fırsatı iyi değerlendirmelisin.', 'günlük', ''],
+        ['wf_3931f207', 'mevzu', 'Toplantıda asıl mevzu kısa sürede gündeme geldi.', 'günlük / resmî', 'Modern Arapçada "konu, başlık" anlamının yanında Türkçedeki "mevzu" ile aynı kökten gelir.'],
+        ['w_sabr', 'sabır', 'Zor günlerde sabır göstermek insanı olgunlaştırır.', 'günlük', ''],
+        ['we_317e88c5', 'kabul', 'Öneriniz kurul tarafından oy birliğiyle kabul edildi.', 'günlük / resmî', ''],
+        ['wf_9c19c128', 'takdir', 'Emeğiniz her türlü takdirin üzerindedir.', 'günlük / resmî', 'Modern Arapçada daha çok "tahmin, değerlendirme" anlamında kullanılır.'],
+        ['we_85369df4', 'meslek', 'Sevdiği bir mesleği seçtiği için işini hevesle yapıyor.', 'günlük', 'Arapçada "patika, yol, yöntem" anlamlarını da taşır.'],
+        ['wf_26f1878e', 'şahsiyet', 'Sağlam şahsiyetiyle çevresinde güven uyandırıyor.', 'günlük / edebî', ''],
+        ['wf_2c473ed6', 'karar', 'Uzun düşünmenin ardından kesin bir karar verdi.', 'günlük / resmî', ''],
+        ['w_sual', 'sual', 'Bu suale verilecek en net cevap yine sende.', 'edebî / günlük', ''],
+        ['w_jawab', 'cevap', 'Soruma kısa ve açık bir cevap aldım.', 'günlük', ''],
+        ['w_khabar', 'haber', 'Bu sabah beklediğimiz güzel haber nihayet geldi.', 'günlük', ''],
+        ['w_hayat', 'hayat', 'Hayat, küçük adımlarla büyük değişimler yaratma sanatıdır.', 'günlük', ''],
+        ['w_waqt', 'vakit', 'Vakit varken bu işi temizce bitirelim.', 'günlük', ''],
+        ['wf_0890e940', 'zaman', 'Zaman su gibi akıp geçiyor, kıymetini bilmek gerek.', 'günlük', ''],
+        ['wf_ecf8f134', 'mekân', 'Sakin ve aydınlık bir mekânda çalışmak verimi artırır.', 'günlük', ''],
+        ['w_qalb', 'kalp', 'İyi niyetli bir söz her kalbe dokunur.', 'günlük / edebî', ''],
+        ['wf_43547a96', 'ruh', 'Müziğin sakinleştirici etkisi ruha iyi gelir.', 'günlük', ''],
+        ['w_aql', 'akıl', 'Akıl akıldan üstündür, bir bilene danışalım.', 'atasözü', ''],
+        ['wf_b6e07ba2', 'nefis', 'İnsan önce kendi nefsini terbiye etmelidir.', 'kültür / günlük', 'Arapçada "aynı, kendi, can" anlamlarında da çok sık kullanılır.'],
+        ['w_adl', 'adalet', 'Adalet mülkün temelidir.', 'deyim / resmî', ''],
+        ['wf_1c7749a1', 'zulüm', 'Zulüm ile abad olunmaz.', 'atasözü', ''],
+        ['w_salam', 'selam', 'Kapıdan girerken herkese içten bir selam verdi.', 'günlük', ''],
+        ['wf_7016adc1', 'sulh', 'Taraflar uzun görüşmelerden sonra sulh yolunu seçti.', 'hukuk / tarihî', ''],
+        ['w_amal_hope', 'emel', 'Bütün emeli gençlere faydalı eserler bırakmaktı.', 'edebî / resmî', 'Arapçada günlük "umut" anlamındadır; Türkçede "güçlü arzu, hedef" anlamıyla öne çıkar.'],
+        ['w_huzn', 'hüzün', 'Sonbahar akşamları insana tatlı bir hüzün verir.', 'günlük / edebî', ''],
+        ['we_f019da3e', 'sürur', 'Eski dostunu görünce kalbi sürurla doldu.', 'edebî', ''],
+        ['w_farah', 'ferah', 'Pencereyi açınca odaya ferah bir hava doldu.', 'günlük', 'Arapçada "sevinç, neşe" anlamındadır; Türkçede "geniş, aydınlık, iç açıcı" anlamına kaymıştır.'],
+        ['wf_8e7bd750', 'gazap', 'Ani bir gazaba kapılıp kırıcı konuşmamalı.', 'edebî / tarihî', ''],
+        ['w_amal', 'amel', 'İyi niyet, güzel bir amelle anlam kazanır.', 'kültür', 'Arapçada günlük "iş, çalışma, mesai" anlamında kullanılır.'],
+        ['wf_04fa727e', 'ticaret', 'İki ülke arasındaki ticaret hacmi her yıl büyüyor.', 'günlük / ekonomi', ''],
+        ['w_mal', 'mal', 'Mal canın yongasıdır.', 'atasözü', 'Arapçada çok sık doğrudan "para" anlamında kullanılır.'],
+        ['wf_93b31f48', 'rızık', 'Herkes kendi rızkının peşinden koşuyor.', 'günlük / kültür', ''],
+        ['we_6b5d73fa', 'deva', 'Bu derde en güzel deva yine sabırdır.', 'deyim / edebî', 'Arapçada genel "ilaç" demektir; Türkçede "çare, şifa" anlamı daha yaygındır.'],
+        ['we_46817187', 'şifa', 'Geçmiş olsun, Allah acil şifalar versin.', 'günlük', ''],
+        ['wf_7f020d68', 'sıhhat', 'Sıhhatinden hiçbir şey eksik olmasın.', 'günlük', ''],
+        ['w_tabib', 'tabip', 'Tecrübeli tabip hastasını dikkatle dinledi.', 'resmî / tarihî', ''],
+        ['wf_61c32211', 'delil', 'Dosyaya yeni bir delil daha eklendi.', 'hukuk / günlük', ''],
+        ['wf_13f26d33', 'mahkeme', 'Dava önümüzdeki hafta mahkemede görülecek.', 'hukuk / günlük', ''],
+        ['wf_d1ec9be1', 'kanun', 'Yeni kanun gelecek ay yürürlüğe girecek.', 'hukuk / günlük', ''],
+        ['wf_d7cb4c50', 'devlet', 'Devlet kurumları hizmetlerini dijitalleştiriyor.', 'günlük / resmî', ''],
+        ['wf_3c081493', 'siyaset', 'Tarih ve siyaset üzerine uzun bir sohbet ettik.', 'günlük', ''],
+        ['wf_6d5892d9', 'tarih', 'Bu şehrin köklü bir tarihi var.', 'günlük', ''],
+        ['wf_79a005d7', 'edep', 'Edep yâ Hû!', 'deyim / kültür', 'Modern Arapçada aynı kelime hem "edebiyat" hem "görgü / terbiye" demektir.'],
+        ['w_mana', 'mana', 'Bu sözün altında derin bir mana yatıyor.', 'günlük', ''],
+        ['wf_125810ca', 'cümle', 'Tek bir cümleyle bütün durumu özetledi.', 'günlük', 'Arapçada "toptan, bütünüyle" anlamında da sık kullanılır.'],
+        ['wf_7e336a8d', 'kıraat', 'Metnin kıraatine özellikle dikkat edelim.', 'akademik / dinî', 'Arapçada genel "okuma" demektir.'],
+        ['wf_fdadd003', 'hesap', 'Hesabını kitabını bilerek hareket etmek gerekir.', 'günlük / deyim', ''],
+        ['we_b40d4b44', 'misal', 'Sözümü küçük bir misalle açıklayayım.', 'günlük', ''],
+        ['we_24600042', 'teferruat / tafsil', 'Konuyu bütün tafsilatıyla masaya yatırdılar.', 'resmî / edebî', ''],
+        ['wf_6c1732f8', 'tahlil', 'Doktor sonuçlar için birkaç tahlil istedi.', 'sağlık / günlük', ''],
+        ['wf_9493fee8', 'tesir', 'Bu kitabın üzerimde derin bir tesiri oldu.', 'günlük / edebî', ''],
+        ['we_f9e15b79', 'netice', 'Bütün çabalarımız güzel bir netice verdi.', 'günlük', ''],
+        ['wf_8a2e5ee6', 'sebep', 'Bu gecikmenin makul bir sebebi olmalı.', 'günlük', ''],
+        ['wf_4121d976', 'şart', 'Bu şartlarda anlaşma sağlamak kolay değil.', 'günlük', ''],
+        ['wf_cb33bdac', 'nizam', 'Düzen ve nizam her işte huzur getirir.', 'günlük / resmî', ''],
+        ['wf_577a3c68', 'tertip', 'Kitaplıktaki tertip hemen göze çarpıyor.', 'günlük', ''],
+        ['w_hurriyah', 'hürriyet', 'Hürriyet ve adalet birbirini tamamlar.', 'günlük / resmî', ''],
+        ['we_bb9fe36c', 'ihlas', 'Her iş samimiyet ve ihlasla yapılınca güzel olur.', 'kültür', ''],
+        ['wf_139be89a', 'emanet', 'Bu defteri sana emanet ediyorum.', 'günlük', 'Arapçada hem "emanet / güvenilirlik" hem resmî kurumlarda "sekreterlik" anlamındadır.'],
+        ['we_b599c850', 'vefa', 'Vefa sadece İstanbul’da bir semt adı değildir.', 'deyim / kültür', ''],
+        ['wf_270c70b0', 'misafir', 'Misafir umduğunu değil bulduğunu yer.', 'atasözü', 'Arapçada "yolcu" demektir; Türkçedeki "konuk" anlamı zamanla oluşmuştur.'],
+        ['w_qalam', 'kalem', 'Elinden kalem kâğıt hiç eksik olmazdı.', 'günlük', ''],
+        ['w_daftar', 'defter', 'Önemli notlarını hep aynı deftere yazardı.', 'günlük', ''],
+        ['we_3a44ffe2', 'tecrübe', 'Yılların tecrübesi kararlarında hemen belli oluyor.', 'günlük', ''],
+        ['w_ub_tashkhis', 'teşhis', 'Erken teşhis tedavide büyük kolaylık sağlar.', 'sağlık / günlük', ''],
+        ['w_ub_naqaha', 'nekahat', 'Ameliyattan sonra kısa bir nekahat dönemi geçirdi.', 'sağlık', ''],
+        ['w_ub_muqawama_n', 'mukavemet', 'Zorluğa karşı gösterdiği mukavemet takdire değerdi.', 'resmî / edebî', ''],
+        ['wf_671cdcab', 'istiklal', 'İstiklal, bir milletin en kıymetli hazinesidir.', 'tarihî / resmî', ''],
+        ['w_imtihan', 'imtihan', 'Asıl imtihan zor zamanlarda başlar.', 'günlük / kültür', ''],
+        ['we_74d6e2cc', 'takrir', 'Heyet görüşünü yazılı bir takrirle sundu.', 'resmî / tarihî', 'Modern Arapçada doğrudan "rapor" demektir.'],
+        ['wf_707c299a', 'meşru', 'İsteğin tamamen meşru ve makul.', 'hukuk / günlük', 'Modern Arapçada aynı kelime çok yaygın olarak "proje" anlamına gelir.'],
+        ['wf_d1e62633', 'icazet', 'Hocadan icazet alıp ders vermeye başladı.', 'tarihî / akademi', 'Modern Arapçada günlük "tatil / izin" demektir.'],
+        ['wf_86bdbe16', 'külliye', 'Şehir merkezindeki eski külliye restore ediliyor.', 'tarihî / kültür', 'Modern Arapçada "fakülte" demektir.'],
+        ['we_15dce68f', 'terbiye', 'Eski terbiye anlayışında saygı en başta gelirdi.', 'günlük', 'Modern Arapçada doğrudan "eğitim" anlamında kullanılır.'],
+        ['we_0c036b55', 'mukabele', 'Gördüğüm iyiliğe güzel bir mukabelede bulundum.', 'kültür / günlük', 'Modern Arapçada "röportaj / iş görüşmesi / mülakat" demektir.'],
+        ['we_5deae425', 'afiyet', 'Elinize sağlık, herkese afiyet olsun.', 'günlük', 'Arapçada genel "sağlık, esenlik" anlamındadır.'],
+        ['wf_4ff2dd0d', 'ibret', 'Yaşanan bu olay herkese ibret olsun.', 'günlük', ''],
+        ['w_hikmah', 'hikmet', 'Söylediği her sözde bir hikmet gizliydi.', 'günlük / kültür', ''],
+        ['wf_a74e5270', 'bereket', 'Paylaşılan sofradan bereket eksik olmaz.', 'günlük / kültür', ''],
+        ['wf_be268aa0', 'nimet', 'Sağlık, insanın en büyük nimetlerinden biridir.', 'günlük', ''],
+        ['wf_cd565f0e', 'şükür', 'Şükürler olsun her şey yolunda gitti.', 'günlük', ''],
+        ['wf_a20e6f0a', 'özür', 'Geç kaldığı için samimiyetle özür diledi.', 'günlük', ''],
+        ['wf_8757ce4a', 'murat', 'Gönlündeki murada en kısa zamanda ersin.', 'günlük / dilek', ''],
+        ['wf_94040176', 'imkân', 'Elimizdeki tüm imkânları seferber ettik.', 'günlük', ''],
+        ['wf_24cc81a9', 'zaruret', 'Bu değişiklik artık bir zaruret hâline geldi.', 'resmî / günlük', ''],
+        ['we_1ccd3095', 'lüzum', 'Gereksiz tartışmaya hiç lüzum yok.', 'günlük', ''],
+        ['wf_45ce7cca', 'tercüme', 'Metnin tercümesini yarına kadar yetiştireceğim.', 'günlük / akademi', ''],
+        ['wy_219606', 'tavsiye', 'Güzel bir kitap tavsiyesi alabilir miyim?', 'günlük', ''],
+        ['wf_09943a57', 'yetim', 'Yetimin başını okşamak kalbi yumuşatır.', 'kültür / günlük', ''],
+        ['wf_b509a506', 'fakir', 'Gönlü zengin olanı fakir saymak doğru olmaz.', 'günlük', ''],
+        ['we_29117462', 'sabit', 'Fiyatlar son üç aydır sabit kaldı.', 'günlük', ''],
+        ['wf_e679f462', 'mutlak', 'Mutlak doğruya ulaşmak sabırlı araştırma ister.', 'akademik / günlük', ''],
+        ['w_muhimm', 'mühim', 'Mühim olan işi vaktinde ve doğru yapmaktır.', 'günlük', ''],
+        ['we_ca054eb7', 'musibet', 'Bir musibet bin nasihatten iyidir.', 'atasözü', '']
+      ];
+
+      CURATED.forEach(([id, word, sentence, tag, shift], idx) => {
+        const entry = byId.get(id);
+        if (!entry) return;
+        if (!Array.isArray(entry.turkishUsage)) entry.turkishUsage = [];
+        const uid = `tu_${id}_${idx}`;
+        if (entry.turkishUsage.some(x => x.id === uid || x.sentence === sentence)) return;
+        entry.turkishUsage.push({
+          id: uid,
+          word,
+          sentence,
+          ...(tag ? { tag } : {}),
+          ...(shift ? { shift } : {})
+        });
+      });
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
     applyUserIdiomsAndHealthBatch(SEED_ENTRIES);
+    applyTurkishUsageBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
@@ -5882,6 +6046,53 @@
               ${examplesHtml}
             </div>
           </section>
+
+          ${(() => {
+            const tuList = Array.isArray(entry.turkishUsage) ? entry.turkishUsage : [];
+            if (tuList.length === 0) return '';
+            const highlightTr = (sentence, word) => {
+              const safeSentence = escapeHtml(sentence || '');
+              const stems = String(word || '')
+                .split('/')
+                .map(s => s.trim())
+                .filter(s => s.length >= 2);
+              if (stems.length === 0) return safeSentence;
+              const escapedStems = stems
+                .map(s => escapeHtml(s)
+                  .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+                  .replace(/[iİ]/g, '[iİ]')
+                  .replace(/[ıI]/g, '[ıI]'))
+                .sort((a, b) => b.length - a.length);
+              try {
+                const re = new RegExp(`(?<![\\p{L}])(${escapedStems.join('|')}[\\p{L}’']*)`, 'giu');
+                return safeSentence.replace(re, '<strong class="font-semibold" style="color: var(--text);">$1</strong>');
+              } catch {
+                return safeSentence;
+              }
+            };
+            const rowsHtml = tuList.map((tu, idx) => `
+              <div class="detail-target-row py-2 px-1.5 -mx-1.5 space-y-1" data-comment-target-key="tr_usage:${escapeHtml(tu.id || String(idx))}" data-comment-target-type="turkish_usage" data-comment-target-label="Türkçemizde" data-comment-target-text="${escapeHtml(tu.word || '')}" data-comment-target-tr="${escapeHtml(tu.sentence || '')}">
+                <div class="flex items-center gap-1.5 flex-wrap text-xs">
+                  <span class="font-semibold" style="color: var(--text);">${escapeHtml(tu.word || '')}</span>
+                  ${tu.tag ? `<span style="color: var(--text-muted);">· ${escapeHtml(tu.tag)}</span>` : ''}
+                </div>
+                <p class="text-[14px] leading-snug" style="color: var(--text-secondary);">“${highlightTr(tu.sentence, tu.word)}”</p>
+                ${tu.shift ? `<p class="text-[11.5px] leading-snug pt-0.5 pl-2.5" style="color: var(--text-muted); border-left: 2px solid var(--border);">Anlam farkı: ${escapeHtml(tu.shift)}</p>` : ''}
+              </div>
+            `).join('');
+            return `
+              <!-- Türkçemizde (kutusuz, yalnızca karşılığı olan kelimelerde görünür) -->
+              <div class="fb-section-sep" aria-hidden="true"></div>
+              <section class="py-2.5 space-y-1">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-sm font-semibold">Türkçemizde${tuList.length > 1 ? ` (${tuList.length})` : ''}</h2>
+                </div>
+                <div class="divide-y hairline">
+                  ${rowsHtml}
+                </div>
+              </section>
+            `;
+          })()}
 
           ${relatedSectionHtml}
 
