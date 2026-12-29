@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kamus-pwa-v22';
+const CACHE_NAME = 'kamus-pwa-v23';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,18 @@ const PRECACHE_ASSETS = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
-  './icons/favicon.svg'
+  './icons/favicon.svg',
+  './fonts/noto-emoji-0.woff2',
+  './fonts/noto-emoji-1.woff2',
+  './fonts/noto-emoji-2.woff2',
+  './fonts/noto-emoji-3.woff2',
+  './fonts/noto-emoji-4.woff2',
+  './fonts/noto-emoji-5.woff2',
+  './fonts/noto-emoji-6.woff2',
+  './fonts/noto-emoji-7.woff2',
+  './fonts/noto-emoji-8.woff2',
+  './fonts/noto-emoji-9.woff2',
+  './fonts/noto-emoji-10.woff2'
 ];
 
 self.addEventListener('install', (event) => {
