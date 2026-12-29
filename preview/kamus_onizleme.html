@@ -5734,7 +5734,7 @@
                     <span aria-hidden="true" style="color: var(--text-muted);">·</span>
                     <button id="toggleEditSubTypeBtn" type="button" class="whitespace-nowrap shrink-0 font-medium transition-opacity hover:opacity-75" style="color: var(--text);" title="Kelime türünü düzenle">${escapeHtml(topSubTypeLabel)}</button>
                   ` : ''}
-                  ${babInfo ? `
+                  ${entry.pos === 'Fiil' && babInfo ? `
                     <span aria-hidden="true" style="color: var(--text-muted);">·</span>
                     <span class="whitespace-nowrap shrink-0 font-medium ${isArabicBab ? 'ar-text' : ''}" style="color: var(--text);" title="${babInfo.sourceVerb ? escapeHtml(displayArabic(babInfo.sourceVerb.arabic)) + ' fiilinin masdarı' : 'Bab bilgisi'}">${escapeHtml(babInfo.bab)}</span>
                   ` : ''}
@@ -7004,7 +7004,7 @@
     function getContributionBodyHtml(item) {
       const p = (item && item.payload) || {};
       if (item.kind === 'new_word') {
-        const metaBits = [p.translit, p.root && p.root !== '—' ? p.root : '', p.pos, p.dialect, p.bab].filter(Boolean);
+        const metaBits = [p.translit, p.root && p.root !== '—' ? p.root : '', p.pos, p.dialect, p.pos === 'Fiil' ? p.bab : ''].filter(Boolean);
         return `
           <div class="space-y-1">
             ${metaBits.length > 0 ? `<p class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(metaBits.join(' · '))}</p>` : ''}

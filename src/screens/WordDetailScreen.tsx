@@ -346,7 +346,7 @@ export function WordDetailScreen({
                     )}
                   </>
                 )}
-                {!!babInfo && (
+                {entry.pos === 'Fiil' && !!babInfo && (
                   <>
                     <Text style={{ fontSize: 12, color: palette.textMuted }}>·</Text>
                     <Text style={{ fontSize: 12, fontWeight: '600', color: palette.text }}>
