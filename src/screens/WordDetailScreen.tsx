@@ -124,6 +124,14 @@ interface WordDetailScreenProps {
 const isSourceMetaNote = (text?: string) =>
   /Vikisözlük|Kaikki\.org|CC BY-SA/i.test(text ?? '');
 
+const stripRedundantMuzariNote = (text: string, hasMuzariForm: boolean) => {
+  if (!text || !hasMuzariForm) return text;
+  return text
+    .replace(/\bMuz[aâ]r[iî](?:si)?\s*:\s*[^.!?]+[.!?]?\s*/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+};
+
 const isSourceAuthor = (author?: string) =>
   /^Vikisözlük|Kaikki\.org|CC BY-SA/i.test(author ?? '');
 
@@ -711,7 +719,10 @@ export function WordDetailScreen({
         <View>
         {sortedMeanings.map((m, mIdx) => {
           const isEditing = editingMeaningId === m.id;
-          const cleanNote = m.note && !isSourceMetaNote(m.note) ? m.note : '';
+          const cleanNote =
+            m.note && !isSourceMetaNote(m.note)
+              ? stripRedundantMuzariNote(m.note, isVerb && Boolean(entry.verbForms?.muzari))
+              : '';
           const showAuthor = m.author && !isSourceAuthor(m.author);
           const isSelected = activeTarget?.key === `${entry.id}|meaning:${m.id}`;
           return (

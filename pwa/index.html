@@ -5524,6 +5524,13 @@
       ].filter(r => Boolean(r.ar)) : [];
 
       const isSourceMetaNote = (t) => /Vikisözlük|Kaikki\.org|CC BY-SA/i.test(t || '');
+      const stripRedundantMuzariNote = (t) => {
+        if (!t || !(isVerbWithForms && entry.verbForms && entry.verbForms.muzari)) return t || '';
+        return String(t)
+          .replace(/\bMuz[aâ]r[iî](?:si)?\s*:\s*[^.!?]+[.!?]?\s*/gi, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+      };
       const isSourceAuthor = (a) => /^Vikisözlük|Kaikki\.org|CC BY-SA/i.test(a || '');
 
       const verifiedTickSvg = (size = 17) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" style="color: var(--text);" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
@@ -5587,7 +5594,7 @@
 
       const meaningsHtml = meanings.map(m => {
         const isEditing = state.editingMeaningId === m.id;
-        const cleanNote = m.note && !isSourceMetaNote(m.note) ? m.note : '';
+        const cleanNote = m.note && !isSourceMetaNote(m.note) ? stripRedundantMuzariNote(m.note) : '';
         const showAuthor = m.author && !isSourceAuthor(m.author);
         return `
           <div class="py-2 px-1.5 -mx-1.5 space-y-0.5 ${isEditing ? '' : 'detail-target-row'}" ${isEditing ? '' : `data-comment-target-key="meaning:${escapeHtml(m.id)}" data-comment-target-type="meaning" data-comment-target-label="Anlam" data-comment-target-text="${escapeHtml(m.text)}" data-comment-target-tr=""`}>
