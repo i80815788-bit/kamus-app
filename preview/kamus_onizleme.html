@@ -2845,7 +2845,8 @@
       lastGeneratedInvite: null,
       recentInviteCodes: [],
       inviteBusy: false,
-      profileTab: 'hypes',
+      profileTab: 'favorites',
+      favorites: [],
       myProfileActivity: { hypes: [], likes: [], loadedForUserId: null, updatedAt: null },
       profileActivityLoading: false,
       approvedContributions: [],
@@ -2860,6 +2861,181 @@
       viewingProfileLoading: false,
       viewingProfileReturnState: null
     };
+
+    /* === Favoriler (Çevrimdışı, girişsiz çalışır; ileride liste/etiket, paylaşım ve AI metin için esnek yapı) === */
+    const FAVORITES_STORAGE_KEY = 'kamus_favorites_v1';
+
+    function normalizeFavoriteItem(item) {
+      if (typeof item === 'string' && item.trim()) {
+        return { wordId: item.trim(), createdAt: new Date().toISOString(), listId: 'default', tags: [] };
+      }
+      if (!item || typeof item !== 'object' || !item.wordId) return null;
+      return {
+        wordId: String(item.wordId),
+        createdAt: item.createdAt || new Date().toISOString(),
+        listId: item.listId || 'default',
+        tags: Array.isArray(item.tags) ? item.tags.map(String) : []
+      };
+    }
+
+    function loadFavorites() {
+      try {
+        const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(parsed)) return [];
+        const seen = new Set();
+        const out = [];
+        for (const row of parsed) {
+          const norm = normalizeFavoriteItem(row);
+          if (!norm || seen.has(norm.wordId)) continue;
+          seen.add(norm.wordId);
+          out.push(norm);
+        }
+        return out;
+      } catch {
+        return [];
+      }
+    }
+
+    function saveFavorites() {
+      try {
+        localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(state.favorites || []));
+      } catch {}
+    }
+
+    function isWordFavorited(wordId) {
+      if (!wordId || !Array.isArray(state.favorites)) return false;
+      return state.favorites.some(f => f && f.wordId === wordId);
+    }
+
+    function bookmarkIconSvg(filled, size = 16) {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>`;
+    }
+
+    function toggleFavoriteWord(wordId, opts = {}) {
+      if (!wordId) return false;
+      if (!Array.isArray(state.favorites)) state.favorites = [];
+      const idx = state.favorites.findIndex(f => f && f.wordId === wordId);
+      let added = false;
+      if (idx >= 0) {
+        state.favorites.splice(idx, 1);
+      } else {
+        state.favorites.unshift({
+          wordId: String(wordId),
+          createdAt: new Date().toISOString(),
+          listId: opts.listId || 'default',
+          tags: Array.isArray(opts.tags) ? opts.tags.map(String) : []
+        });
+        added = true;
+      }
+      saveFavorites();
+      if (!opts.silent) {
+        showToast(added ? 'Favorilere eklendi' : 'Favorilerden çıkarıldı');
+      }
+      return added;
+    }
+
+    function getResolvedFavorites() {
+      if (!Array.isArray(state.favorites)) return [];
+      const byId = new Map(state.entries.map(e => [e.id, e]));
+      const out = [];
+      for (const fav of state.favorites) {
+        if (!fav || !fav.wordId) continue;
+        const entry = byId.get(fav.wordId);
+        if (!entry) continue;
+        out.push({ fav, entry });
+      }
+      return out;
+    }
+
+    function buildFavoritesPlainText() {
+      const items = getResolvedFavorites();
+      const lines = [`Kâmûs — Favori Kelimelerim (${items.length})`, ''];
+      for (const { entry } of items) {
+        const ar = displayArabic(entry.arabic);
+        const translit = entry.translit ? ` (${entry.translit})` : '';
+        const meanings = [...(entry.meanings || [])]
+          .sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))
+          .map(m => (m.text || '').trim())
+          .filter(Boolean)
+          .slice(0, 3)
+          .join('; ');
+        lines.push(`• ${ar}${translit} — ${meanings || '—'}`);
+      }
+      return lines.join('\n');
+    }
+
+    function buildFavoritesCsv() {
+      const items = getResolvedFavorites();
+      const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const rows = [['Arapca', 'Okunus', 'Kok', 'Tur', 'Anlam', 'Eklenme_Tarihi', 'Liste'].map(esc).join(',')];
+      for (const { fav, entry } of items) {
+        const ar = displayArabic(entry.arabic);
+        const meanings = [...(entry.meanings || [])]
+          .sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes))
+          .map(m => (m.text || '').trim())
+          .filter(Boolean)
+          .join('; ');
+        const root = (entry.root && entry.root !== '—') ? entry.root : '';
+        const addedDate = String(fav.createdAt || '').slice(0, 10);
+        rows.push([ar, entry.translit || '', root, entry.pos || '', meanings, addedDate, fav.listId || 'default'].map(esc).join(','));
+      }
+      // UTF-8 BOM: Excel ve Google Sheets'in Arapça + Türkçe karakterleri düzgün açması için
+      return '\uFEFF' + rows.join('\r\n');
+    }
+
+    async function copyFavoritesList() {
+      const items = getResolvedFavorites();
+      if (items.length === 0) return;
+      const text = buildFavoritesPlainText();
+      let copied = false;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch {}
+      }
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch {}
+      }
+      showToast(copied ? 'Favori listesi kopyalandı' : 'Kopyalanamadı');
+    }
+
+    function downloadFavoritesFile(format) {
+      const items = getResolvedFavorites();
+      if (items.length === 0) return;
+      const isCsv = format === 'csv';
+      const content = isCsv ? buildFavoritesCsv() : buildFavoritesPlainText();
+      const mime = isCsv ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8';
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const filename = `kamus-favoriler-${dateStr}.${isCsv ? 'csv' : 'txt'}`;
+      try {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`${isCsv ? 'CSV' : 'TXT'} dosyası indiriliyor`);
+      } catch {
+        showToast('Dosya oluşturulamadı');
+      }
+    }
+
+    state.favorites = loadFavorites();
 
     /* === Supabase: Google ile Giriş, Ortak Canlı Yorumlar & Onaylı Katkılar === */
     const SUPABASE_URL = 'https://iiwivdjlhqkfxltheoth.supabase.co';
@@ -3716,7 +3892,7 @@
       state.showInviteRedeem = false;
       state.lastGeneratedInvite = null;
       state.recentInviteCodes = [];
-      state.profileTab = 'hypes';
+      state.profileTab = 'favorites';
       state.myProfileActivity = { hypes: [], likes: [], loadedForUserId: null, updatedAt: null };
       state.profileActivityLoading = false;
       state.myContributions = [];
@@ -5565,11 +5741,17 @@
                 ` : ''}
                 ${hasVerified ? `<span class="inline-flex items-center shrink-0 pl-0.5" title="Doğrulandı" aria-label="Doğrulandı">${verifiedTickSvg(15)}</span>` : ''}
               </div>
-              ${isVerbWithForms ? `
-                <button id="toggleEditVerbFormsBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70 ${state.editingVerbForms ? 'rounded-full pill-active' : ''}" style="${state.editingVerbForms ? '' : 'color: var(--text-muted);'}" aria-label="Fiil kalıplarını düzenle" title="Fiil kalıplarını düzenle">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                </button>
-              ` : ''}
+              <div class="flex items-center gap-0.5 shrink-0">
+                ${isVerbWithForms ? `
+                  <button id="toggleEditVerbFormsBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70 ${state.editingVerbForms ? 'rounded-full pill-active' : ''}" style="${state.editingVerbForms ? '' : 'color: var(--text-muted);'}" aria-label="Fiil kalıplarını düzenle" title="Fiil kalıplarını düzenle">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </button>
+                ` : ''}
+                ${(() => {
+                  const favOn = isWordFavorited(entry.id);
+                  return `<button id="toggleFavoriteWordBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-75" style="color: ${favOn ? 'var(--text)' : 'var(--text-muted)'};" aria-label="${favOn ? 'Favorilerden çıkar' : 'Favorilere ekle'}" aria-pressed="${favOn}" title="${favOn ? 'Favorilerden çıkar' : 'Favorilere ekle'}">${bookmarkIconSvg(favOn, 15)}</button>`;
+                })()}
+              </div>
             </div>
 
             ${isNonVerbWord && state.editingSubType ? `
@@ -5892,6 +6074,19 @@
         toggleEditVfBtn.addEventListener('click', () => {
           state.editingVerbForms = !state.editingVerbForms;
           renderDetailView();
+        });
+      }
+
+      const toggleFavBtn = document.getElementById('toggleFavoriteWordBtn');
+      if (toggleFavBtn) {
+        toggleFavBtn.addEventListener('click', () => {
+          const added = toggleFavoriteWord(entry.id);
+          toggleFavBtn.innerHTML = bookmarkIconSvg(added, 15);
+          toggleFavBtn.style.color = added ? 'var(--text)' : 'var(--text-muted)';
+          toggleFavBtn.setAttribute('aria-pressed', String(added));
+          const lbl = added ? 'Favorilerden çıkar' : 'Favorilere ekle';
+          toggleFavBtn.setAttribute('aria-label', lbl);
+          toggleFavBtn.setAttribute('title', lbl);
         });
       }
 
@@ -6924,13 +7119,50 @@
       `;
     }
 
+    function renderFavoriteProfileItem({ fav, entry }) {
+      const meanings = [...(entry.meanings || [])].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
+      const topMeaning = meanings[0] ? meanings[0].text : '—';
+      const metaBits = [
+        entry.translit || '',
+        (entry.root && entry.root !== '—') ? entry.root : '',
+        entry.pos || '',
+        fav.createdAt ? formatRelativeTr(fav.createdAt) : ''
+      ].filter(Boolean);
+
+      return `
+        <div class="px-4 py-3 flex items-center gap-2">
+          <button type="button" data-fav-open-word="${escapeHtml(entry.id)}" class="flex-1 min-w-0 flex items-center justify-between gap-3 text-left transition-opacity hover:opacity-75">
+            <div class="min-w-0 space-y-0.5">
+              <p class="text-[13.5px] font-medium leading-snug truncate" style="color: var(--text);">${escapeHtml(topMeaning)}</p>
+              ${metaBits.length > 0 ? `<p class="text-[11px] truncate" style="color: var(--text-muted);">${escapeHtml(metaBits.join(' · '))}</p>` : ''}
+            </div>
+            <span class="ar-text ${arFontClass()} shrink-0 text-[20px] leading-none" dir="rtl" style="color: var(--text);">${escapeHtml(displayArabic(entry.arabic))}</span>
+          </button>
+          <button type="button" data-fav-remove="${escapeHtml(entry.id)}" class="w-8 h-8 -mr-1.5 flex items-center justify-center shrink-0 transition-opacity hover:opacity-65" style="color: var(--text);" aria-label="Favorilerden çıkar" title="Favorilerden çıkar">
+            ${bookmarkIconSvg(true, 15)}
+          </button>
+        </div>
+      `;
+    }
+
     function getProfileTabDefinitions() {
       return [
+        {
+          id: 'favorites',
+          label: 'Favoriler',
+          statLabel: 'Favori',
+          visible: true,
+          requiresAuth: false,
+          emptyTitle: 'Henüz favori kelimen yok.',
+          emptySub: 'Bir kelimenin detay sayfasında sağ üstteki yer imi simgesine dokunarak buraya kaydedebilirsin.',
+          getItems: () => getResolvedFavorites()
+        },
         {
           id: 'hypes',
           label: "Hype'lar",
           statLabel: 'Hype',
           visible: true,
+          requiresAuth: true,
           emptyTitle: "Henüz Hype'ladığın bir yorum yok.",
           emptySub: 'Sözlükte beğendiğin açıklamalara Hype attığında burada birikir.',
           getItems: () => (state.myProfileActivity && Array.isArray(state.myProfileActivity.hypes)) ? state.myProfileActivity.hypes : []
@@ -6940,6 +7172,7 @@
           label: 'Beğeniler',
           statLabel: 'Beğeni',
           visible: isUserAuthority(),
+          requiresAuth: true,
           emptyTitle: 'Henüz beğendiğin bir yorum yok.',
           emptySub: 'Yetkili olarak beğendiğin yorumlar burada listelenir.',
           getItems: () => (state.myProfileActivity && Array.isArray(state.myProfileActivity.likes)) ? state.myProfileActivity.likes : []
@@ -6949,6 +7182,7 @@
           label: 'Katkılar',
           statLabel: 'Katkı',
           visible: true,
+          requiresAuth: true,
           emptyTitle: 'Henüz bir katkı göndermedin.',
           emptySub: 'Yeni kelime, anlam, örnek cümle veya harf-i cer eklediğinde onay durumu burada görünür.',
           getItems: () => Array.isArray(state.myContributions) ? state.myContributions : []
@@ -6958,6 +7192,7 @@
           label: 'Onaylar',
           statLabel: 'Onay',
           visible: isUserAuthority(),
+          requiresAuth: true,
           emptyTitle: 'Onay bekleyen katkı yok.',
           emptySub: 'Kullanıcılar yeni katkı gönderdiğinde burada listelenir.',
           getItems: () => Array.isArray(state.pendingContributions) ? state.pendingContributions : []
@@ -7114,16 +7349,17 @@
       const isContribPublic = Boolean(state.authProfile && state.authProfile.show_contributions_public);
       const tabs = getProfileTabDefinitions().filter(t => t.visible);
       if (!tabs.some(t => t.id === state.profileTab)) {
-        state.profileTab = tabs[0] ? tabs[0].id : 'hypes';
+        state.profileTab = tabs[0] ? tabs[0].id : 'favorites';
       }
       const activeTab = tabs.find(t => t.id === state.profileTab) || tabs[0];
       const activeItems = activeTab ? activeTab.getItems() : [];
 
       const gearSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`;
 
-      const statsHtml = signedIn ? `
+      const statsTabs = signedIn ? tabs : tabs.filter(t => !t.requiresAuth);
+      const statsHtml = statsTabs.length > 0 ? `
         <div class="flex items-center flex-wrap gap-x-4 gap-y-1 pt-2 text-xs">
-          ${tabs.map(t => {
+          ${statsTabs.map(t => {
             const count = t.getItems().length;
             return `<button type="button" data-profile-tab="${escapeHtml(t.id)}" class="inline-flex items-baseline gap-1 transition-opacity hover:opacity-75"><span class="font-bold text-[13px]" style="color: var(--text); font-variant-numeric: tabular-nums;">${count}</span><span style="color: var(--text-muted);">${escapeHtml(t.statLabel)}</span></button>`;
           }).join('')}
@@ -7143,7 +7379,26 @@
       `;
 
       let feedBodyHtml = '';
-      if (!signedIn) {
+      if (activeTab && activeTab.id === 'favorites') {
+        const exportBarHtml = activeItems.length > 0 ? `
+          <div class="px-4 py-2.5 border-b hairline flex items-center justify-between gap-2">
+            <span class="text-[11px] font-medium shrink-0" style="color: var(--text-muted); font-variant-numeric: tabular-nums;">${activeItems.length} kelime</span>
+            <div class="flex items-center gap-1.5">
+              <button id="copyFavoritesBtn" type="button" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Kopyala</button>
+              <button id="exportFavoritesTxtBtn" type="button" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">TXT</button>
+              <button id="exportFavoritesCsvBtn" type="button" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">CSV</button>
+            </div>
+          </div>
+        ` : '';
+        const favListHtml = activeItems.length === 0
+          ? `<div class="px-6 py-10 text-center space-y-1.5">
+              <div class="w-9 h-9 rounded-full mx-auto mb-2 flex items-center justify-center" style="background-color: var(--badge-bg); color: var(--text-muted);">${bookmarkIconSvg(false, 16)}</div>
+              <p class="text-sm font-semibold" style="color: var(--text);">${escapeHtml(activeTab.emptyTitle)}</p>
+              <p class="text-xs leading-relaxed" style="color: var(--text-muted);">${escapeHtml(activeTab.emptySub)}</p>
+            </div>`
+          : `<div class="divide-y hairline">${activeItems.map(item => renderFavoriteProfileItem(item)).join('')}</div>`;
+        feedBodyHtml = `${exportBarHtml}${favListHtml}`;
+      } else if (!signedIn) {
         feedBodyHtml = `
           <div class="px-4 py-8 text-center space-y-4">
             <p class="text-xs leading-relaxed" style="color: var(--text-muted);">Hype'larını, beğendiklerini ve katkılarını burada saklamak için Google hesabınla giriş yap.</p>
@@ -7220,30 +7475,28 @@
                 ${badgeTxt ? `<p class="text-xs font-medium pt-0.5" style="color: var(--text-secondary);">${escapeHtml(badgeTxt)}</p>` : ''}
                 <p class="inline-flex items-center gap-1 text-[11px] pt-1" style="color: var(--text-muted);">${lockSvg}<span>${escapeHtml(privacyHint)}</span></p>
               ` : `
-                <p class="text-xs" style="color: var(--text-muted);">Giriş yapılmadı</p>
+                <p class="text-xs" style="color: var(--text-muted);">Giriş yapılmadı · Favoriler bu cihazda saklanır</p>
               `}
             </div>
 
             ${statsHtml}
           </div>
 
-          ${signedIn ? `
-            <!-- Sekme Çubuğu (esnek: yeni sekmeler kolayca eklenebilir) -->
-            <div class="flex border-b hairline overflow-x-auto px-2" role="tablist" aria-label="Profil sekmeleri">
-              ${tabs.map(t => {
-                const isAct = activeTab && activeTab.id === t.id;
-                const pendingBadge = t.id === 'reviews' && t.getItems().length > 0
-                  ? `<span class="ml-1 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold" style="background-color: var(--inv-bg); color: var(--inv-text); font-variant-numeric: tabular-nums;">${t.getItems().length}</span>`
-                  : '';
-                return `
-                  <button type="button" role="tab" aria-selected="${isAct}" data-profile-tab="${escapeHtml(t.id)}" class="flex-1 min-w-0 py-2.5 px-1 text-xs font-semibold relative transition-opacity hover:opacity-80 whitespace-nowrap inline-flex items-center justify-center" style="color: ${isAct ? 'var(--text)' : 'var(--text-muted)'};">
-                    <span>${escapeHtml(t.label)}</span>${pendingBadge}
-                    ${isAct ? `<span class="absolute left-1/2 -translate-x-1/2 bottom-0 h-[2px] w-14 rounded-full" style="background-color: var(--text);"></span>` : ''}
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          ` : ''}
+          <!-- Sekme Çubuğu (esnek: yeni sekmeler kolayca eklenebilir) -->
+          <div class="flex border-b hairline overflow-x-auto no-scrollbar px-1" role="tablist" aria-label="Profil sekmeleri">
+            ${tabs.map(t => {
+              const isAct = activeTab && activeTab.id === t.id;
+              const pendingBadge = t.id === 'reviews' && t.getItems().length > 0
+                ? `<span class="ml-1 inline-flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full text-[9.5px] font-bold" style="background-color: var(--inv-bg); color: var(--inv-text); font-variant-numeric: tabular-nums;">${t.getItems().length}</span>`
+                : '';
+              return `
+                <button type="button" role="tab" aria-selected="${isAct}" data-profile-tab="${escapeHtml(t.id)}" class="flex-1 min-w-fit py-2.5 px-2.5 text-[11.5px] font-semibold relative transition-opacity hover:opacity-80 whitespace-nowrap inline-flex items-center justify-center" style="color: ${isAct ? 'var(--text)' : 'var(--text-muted)'};">
+                  <span>${escapeHtml(t.label)}</span>${pendingBadge}
+                  ${isAct ? `<span class="absolute left-1/2 -translate-x-1/2 bottom-0 h-[2px] w-11 rounded-full" style="background-color: var(--text);"></span>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
 
           <!-- İçerik Akışı -->
           <div>
@@ -7274,6 +7527,44 @@
           setMyContributionsVisibility(!isContribPublic);
         });
       }
+
+      const copyFavBtn = document.getElementById('copyFavoritesBtn');
+      if (copyFavBtn) {
+        copyFavBtn.addEventListener('click', () => copyFavoritesList());
+      }
+
+      const expTxtBtn = document.getElementById('exportFavoritesTxtBtn');
+      if (expTxtBtn) {
+        expTxtBtn.addEventListener('click', () => downloadFavoritesFile('txt'));
+      }
+
+      const expCsvBtn = document.getElementById('exportFavoritesCsvBtn');
+      if (expCsvBtn) {
+        expCsvBtn.addEventListener('click', () => downloadFavoritesFile('csv'));
+      }
+
+      main.querySelectorAll('[data-fav-open-word]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.favOpenWord;
+          if (!wid) return;
+          state.detailHistory = [];
+          state.selectedWordId = wid;
+          state.showCommentsPage = false;
+          state.replyToCommentId = null;
+          state.commentContextTarget = null;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
+
+      main.querySelectorAll('[data-fav-remove]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.favRemove;
+          if (!wid) return;
+          toggleFavoriteWord(wid);
+          renderProfileTab();
+        });
+      });
 
       main.querySelectorAll('[data-profile-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
