@@ -2,7 +2,7 @@
 <html lang="tr" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>Kâmûs — Arapça Sözlük</title>
   <meta name="description" content="Minimalist, çevrimdışı çalışan Arapça–Türkçe sözlük." />
   <meta property="og:title" content="Kâmûs — Arapça Sözlük" />
@@ -8156,22 +8156,59 @@
     /* Kalıcı sabit arama kutusu olayları (yeniden çizimde odak kaybı olmaz) */
     const persistentSearchInput = document.getElementById('searchInput');
     const persistentClearBtn = document.getElementById('clearSearchBtn');
+    let searchUserScrolled = false;
+    let pinSearchTimer = null;
+
+    function pinSearchTop() {
+      if (state.selectedWordId || state.tab !== 'search') return;
+      try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch {}
+      try { document.documentElement.scrollTop = 0; } catch {}
+      try { if (document.body) document.body.scrollTop = 0; } catch {}
+    }
+
+    function schedulePinSearchTop() {
+      if (searchUserScrolled || state.selectedWordId || state.tab !== 'search') return;
+      pinSearchTop();
+      requestAnimationFrame(() => {
+        if (!searchUserScrolled) pinSearchTop();
+      });
+      if (pinSearchTimer) clearTimeout(pinSearchTimer);
+      pinSearchTimer = setTimeout(() => {
+        pinSearchTimer = null;
+        if (!searchUserScrolled) pinSearchTop();
+      }, 140);
+    }
+
+    // Kullanıcı arama sonuçlarını kendi eliyle kaydırırsa otomatik başa alma devre dışı kalır
+    document.addEventListener('touchmove', (e) => {
+      if (state.selectedWordId || state.tab !== 'search') return;
+      const t = e.target;
+      if (t && t.closest && (t.closest('#bottomDock') || t.closest('#globalKeyboardDock'))) return;
+      searchUserScrolled = true;
+    }, { passive: true });
+    document.addEventListener('wheel', (e) => {
+      if (state.selectedWordId || state.tab !== 'search') return;
+      const t = e.target;
+      if (t && t.closest && (t.closest('#bottomDock') || t.closest('#globalKeyboardDock'))) return;
+      searchUserScrolled = true;
+    }, { passive: true });
 
     let searchDebounceTimer = null;
     persistentSearchInput.addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
       state.visibleCount = PAGE_SIZE;
+      searchUserScrolled = false;
       persistentClearBtn.classList.toggle('hidden', !state.searchQuery);
       persistentClearBtn.classList.toggle('flex', Boolean(state.searchQuery));
       clearTimeout(searchDebounceTimer);
       if (!state.selectedWordId && state.tab === 'search') {
         if (!state.searchQuery) {
           renderSearchTab();
-          window.scrollTo({ top: 0, behavior: 'instant' });
+          schedulePinSearchTop();
         } else {
           searchDebounceTimer = setTimeout(() => {
             renderSearchTab();
-            window.scrollTo({ top: 0, behavior: 'instant' });
+            schedulePinSearchTop();
           }, 90);
         }
       }
@@ -8187,11 +8224,13 @@
       clearTimeout(searchDebounceTimer);
       state.searchQuery = '';
       state.visibleCount = PAGE_SIZE;
+      searchUserScrolled = false;
       persistentSearchInput.value = '';
       persistentClearBtn.classList.add('hidden');
       persistentClearBtn.classList.remove('flex');
       renderSearchTab();
-      persistentSearchInput.focus();
+      schedulePinSearchTop();
+      try { persistentSearchInput.focus({ preventScroll: true }); } catch {}
     }
     persistentClearBtn.addEventListener('pointerdown', handleClearSearchAction);
     persistentClearBtn.addEventListener('touchstart', handleClearSearchAction, { passive: false });
@@ -8329,12 +8368,13 @@
         clearTimeout(searchDebounceTimer);
         state.searchQuery = nextVal;
         state.visibleCount = PAGE_SIZE;
+        searchUserScrolled = false;
         el.value = nextVal;
         persistentClearBtn.classList.toggle('hidden', !nextVal);
         persistentClearBtn.classList.toggle('flex', Boolean(nextVal));
         if (!state.selectedWordId && state.tab === 'search') {
           renderSearchTab();
-          window.scrollTo({ top: 0, behavior: 'instant' });
+          schedulePinSearchTop();
         }
       } else {
         el.value = nextVal;
@@ -8632,7 +8672,12 @@
         if (!keyboardBarOpen && getOsKeyboardInset() === 0 && window.innerHeight > window.innerWidth) {
           basePortraitH = window.innerHeight;
         }
-        if (keyboardBarOpen) syncArabicKeyboardUI();
+        if (keyboardBarOpen) {
+          syncArabicKeyboardUI();
+          if (activeInputEl === persistentSearchInput && !searchUserScrolled) {
+            pinSearchTop();
+          }
+        }
       };
       window.visualViewport.addEventListener('resize', onViewportChange);
       window.visualViewport.addEventListener('scroll', onViewportChange);
@@ -8643,7 +8688,12 @@
       } else if (!keyboardBarOpen && getOsKeyboardInset() === 0 && window.innerHeight > window.innerWidth) {
         basePortraitH = window.innerHeight;
       }
-      if (keyboardBarOpen) syncArabicKeyboardUI();
+      if (keyboardBarOpen) {
+        syncArabicKeyboardUI();
+        if (activeInputEl === persistentSearchInput && !searchUserScrolled) {
+          pinSearchTop();
+        }
+      }
     });
 
     function closeArabicKeyboard() {
@@ -8693,6 +8743,9 @@
       try {
         activeInputEl.focus({ preventScroll: true });
       } catch {}
+      if (activeInputEl === persistentSearchInput && !searchUserScrolled) {
+        schedulePinSearchTop();
+      }
     }
 
     let lastFocusInAt = 0;
@@ -8717,7 +8770,10 @@
         renderArabicKeyboard();
       }
       syncArabicKeyboardUI();
-      if (el.id !== 'searchInput' && el.id !== 'commentsDockInput') {
+      if (el.id === 'searchInput') {
+        searchUserScrolled = false;
+        schedulePinSearchTop();
+      } else if (el.id !== 'commentsDockInput') {
         setTimeout(() => {
           if (activeInputEl === el) {
             try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {}
