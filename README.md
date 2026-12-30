@@ -25,3 +25,8 @@ Ekranda çıkan QR kodu iPhone (Kamera) veya Android (Expo Go uygulaması) ile o
 1. **Marka & İsim:** Uygulama adını ve ikonunu (`app.json`) kesinleştirin.
 2. **Gerçek Topluluk Senkronizasyonu:** Birden fazla kullanıcının aynı sözlüğe katkı sunabilmesi için `src/storage/offlineStore.ts` katmanını Supabase veya Firebase ile eşleştirin (çevrimdışı önbellek korunur).
 3. **Mağaza Yayını:** `eas build` ile iOS (App Store) ve Android (Google Play) paketleri oluşturun.
+
+## Telif Hakkı ve Lisans
+
+© 2026 Kâmûs — **Tüm hakları saklıdır.** Bu depo açık kaynaklı değildir; yazılı izin olmaksızın kopyalanamaz, çoğaltılamaz veya başka projelerde kullanılamaz. Ayrıntılar için [LICENSE](LICENSE) dosyasına bakın. *(Üçüncü taraf kütüphaneler ve yazı tipleri kendi lisanslarına tabidir.)*
+

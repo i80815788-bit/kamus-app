@@ -1,0 +1,34 @@
+Telif Hakkı © 2026 Kâmûs (i80815788-bit). Tüm hakları saklıdır.
+Copyright © 2026 Kâmûs (i80815788-bit). All rights reserved.
+
+BU DEPO AÇIK KAYNAKLI DEĞİLDİR. / THIS REPOSITORY IS NOT OPEN SOURCE.
+
+Bu depodaki tüm özgün kaynak kodları, arayüz tasarımları, veritabanı şemaları
+(`supabase/*.sql`), derlenmiş özgün kelime verileri, örnek cümleler, kullanım
+notları ve dokümantasyon Kâmûs projesine aittir ve telif hakları ile korunmaktadır.
+
+Proje sahibinin önceden alınmış açık yazılı izni olmaksızın bu içeriklerin:
+- tamamının veya bir bölümünün kopyalanması, çoğaltılması,
+- değiştirilerek türev eser oluşturulması,
+- yeniden yayımlanması, dağıtılması, satılması veya ticari amaçla kullanılması,
+- başka bir uygulama, web sitesi veya sözlük projesinde kullanılması
+yasaktır.
+
+Üçüncü Taraf Bileşenler / Third-Party Components:
+Bu proje içinde yer alan üçüncü taraf açık kaynak kütüphaneler ve yazı tipleri
+(ör. Tailwind CSS, Supabase JS istemcisi, Noto Emoji) kendi orijinal
+lisanslarına tabidir ve bu bildirim o bileşenlerin lisans haklarını etkilemez.
+
+---
+
+All original source code, UI designs, database schemas (`supabase/*.sql`),
+curated dictionary entries, example sentences, usage notes, and documentation
+in this repository are the proprietary work of Kâmûs (i80815788-bit).
+
+Without prior explicit written permission from the copyright holder, you may
+not copy, reproduce, modify, create derivative works from, redistribute, sell,
+or commercially exploit any portion of this work, nor reuse it in another
+application, website, or dictionary project.
+
+Viewing this repository on GitHub (where publicly accessible) does not grant
+any license or permission to reuse its contents.
