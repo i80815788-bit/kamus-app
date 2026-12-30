@@ -3676,7 +3676,22 @@
       viewingProfileUserId: null,
       viewingProfileData: null,
       viewingProfileLoading: false,
-      viewingProfileReturnState: null
+      viewingProfileReturnState: null,
+      feedPosts: [],
+      feedHypedIds: [],
+      feedFilter: 'all', // 'all' | 'authority'
+      feedDraft: '',
+      feedLoading: false,
+      feedBusy: false,
+      feedCooldownUntil: 0,
+      feedLoadedOnce: false,
+      feedSchemaMissing: false,
+      feedConfirmDeleteId: null,
+      feedMenuPostId: null,
+      feedReportPostId: null,
+      feedReportReason: '',
+      blockedUsers: [],
+      showBlockedManager: false
     };
 
     /* === Favoriler (Çevrimdışı, girişsiz çalışır; ileride liste/etiket, paylaşım ve AI metin için esnek yapı) === */
@@ -4635,6 +4650,741 @@
       }
     }
 
+    /* === Topluluk Akışı (Metin odaklı, günlük sınırsız + 10 sn bekleme, link kısıtı, Hype, şikâyet ve engelleme) === */
+    const FEED_CACHE_KEY = 'kamus_feed_cache_v1';
+    const BLOCKED_CACHE_KEY = 'kamus_blocked_users_v1';
+    const FEED_MAX_CHARS = 400;
+    const FEED_COOLDOWN_MS = 10000;
+    const FEED_LINK_DETECT_RE = /(https?:\/\/|www\.|t\.me\/|bit\.ly\/|tinyurl\.com\/|[a-z0-9-]+\.(com|net|org|io|tr|me|co|edu|gov|app|link|info|xyz|dev)(\/|\b))/i;
+    const FEED_LINK_MATCH_RE = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|t\.me\/[^\s<>"]+)/gi;
+    let feedRealtimeChannel = null;
+    let feedRealtimeTimer = null;
+    let feedCooldownInterval = null;
+
+    function isRoleAuthority(role) {
+      return role === 'expert' || role === 'moderator' || role === 'admin';
+    }
+
+    function feedTextHasLink(text) {
+      return FEED_LINK_DETECT_RE.test(String(text || ''));
+    }
+
+    function renderMonoEmojis(safeHtml) {
+      try {
+        return safeHtml.replace(KAMUS_EMOJI_RE, (m) => {
+          const mono = m.replace(/\uFE0F/g, '\uFE0E');
+          return `<span class="comment-mono-emoji">${mono}</span>`;
+        });
+      } catch {
+        return safeHtml;
+      }
+    }
+
+    function renderFeedBodyText(text, isAuthorAuthority) {
+      const raw = String(text ?? '');
+      if (!isAuthorAuthority) return renderCommentText(raw);
+      let out = '';
+      let lastIdx = 0;
+      FEED_LINK_MATCH_RE.lastIndex = 0;
+      let match;
+      while ((match = FEED_LINK_MATCH_RE.exec(raw)) !== null) {
+        const before = raw.slice(lastIdx, match.index);
+        if (before) out += renderMonoEmojis(escapeHtml(before));
+        let urlRaw = match[0];
+        let trail = '';
+        while (/[.,;:!?)]$/.test(urlRaw)) {
+          trail = urlRaw.slice(-1) + trail;
+          urlRaw = urlRaw.slice(0, -1);
+        }
+        const href = /^https?:\/\//i.test(urlRaw) ? urlRaw : `https://${urlRaw}`;
+        if (/^https?:\/\//i.test(href)) {
+          out += `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer nofollow" class="underline underline-offset-2 break-all transition-opacity hover:opacity-70" style="color: var(--text);">${escapeHtml(urlRaw)}</a>`;
+        } else {
+          out += escapeHtml(urlRaw);
+        }
+        if (trail) out += escapeHtml(trail);
+        lastIdx = match.index + match[0].length;
+      }
+      const rest = raw.slice(lastIdx);
+      if (rest) out += renderMonoEmojis(escapeHtml(rest));
+      return out;
+    }
+
+    function normalizeFeedPostRow(row) {
+      if (!row || typeof row !== 'object') return null;
+      const prof = row.profiles || {};
+      return {
+        id: String(row.id || ''),
+        authorId: String(row.author_id || row.authorId || ''),
+        body: String(row.body || ''),
+        hypeCount: Math.max(0, Number(row.hype_count ?? row.hypeCount ?? 0) || 0),
+        createdAt: row.created_at || row.createdAt || '',
+        authorName: String(prof.display_name || row.display_name || row.authorName || 'Üye'),
+        authorRole: String(prof.role || row.role || row.authorRole || 'member'),
+        authorBadge: String(prof.badge || row.badge || row.authorBadge || '')
+      };
+    }
+
+    function loadFeedCache() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(FEED_CACHE_KEY) || '[]');
+        if (!Array.isArray(raw)) return [];
+        return raw.map(normalizeFeedPostRow).filter(p => p && p.id);
+      } catch {
+        return [];
+      }
+    }
+
+    function saveFeedCache(rows) {
+      try {
+        localStorage.setItem(FEED_CACHE_KEY, JSON.stringify((rows || []).slice(0, 60)));
+      } catch {}
+    }
+
+    function loadBlockedUsersCache() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(BLOCKED_CACHE_KEY) || '[]');
+        if (!Array.isArray(raw)) return [];
+        return raw.filter(x => x && x.id).map(x => ({
+          id: String(x.id),
+          name: String(x.name || 'Üye')
+        }));
+      } catch {
+        return [];
+      }
+    }
+
+    function saveBlockedUsersCache(rows) {
+      try {
+        localStorage.setItem(BLOCKED_CACHE_KEY, JSON.stringify(rows || []));
+      } catch {}
+    }
+
+    function getFeedCooldownLeftSec() {
+      const rem = state.feedCooldownUntil - Date.now();
+      return rem > 0 ? Math.ceil(rem / 1000) : 0;
+    }
+
+    function syncFeedComposerButton() {
+      const btn = document.getElementById('feedSubmitBtn');
+      const countEl = document.getElementById('feedCharCount');
+      const inputEl = document.getElementById('feedComposerInput');
+      const len = inputEl ? inputEl.value.length : (state.feedDraft || '').length;
+      if (countEl) {
+        countEl.textContent = `${len}/${FEED_MAX_CHARS}`;
+      }
+      if (!btn) return;
+      const cd = getFeedCooldownLeftSec();
+      const hasText = inputEl ? inputEl.value.trim().length > 0 : (state.feedDraft || '').trim().length > 0;
+      if (state.feedBusy) {
+        btn.textContent = 'Paylaşılıyor...';
+        btn.disabled = true;
+        btn.style.opacity = '0.5';
+      } else if (cd > 0) {
+        btn.textContent = `Bekle (${cd}s)`;
+        btn.disabled = true;
+        btn.style.opacity = '0.5';
+      } else {
+        btn.textContent = 'Paylaş';
+        btn.disabled = !hasText;
+        btn.style.opacity = hasText ? '1' : '0.45';
+      }
+    }
+
+    function startFeedCooldownTicker() {
+      if (feedCooldownInterval) clearInterval(feedCooldownInterval);
+      feedCooldownInterval = setInterval(() => {
+        const cd = getFeedCooldownLeftSec();
+        syncFeedComposerButton();
+        if (cd <= 0) {
+          clearInterval(feedCooldownInterval);
+          feedCooldownInterval = null;
+        }
+      }, 400);
+    }
+
+    function canDeleteFeedPost(post) {
+      if (!isUserSignedIn() || !post) return false;
+      if (post.authorId === state.authUser.id) return true;
+      if (isUserAdmin()) return true;
+      if (isUserAuthority() && post.authorRole !== 'admin') return true;
+      return false;
+    }
+
+    function getFilteredFeedPosts() {
+      const blockedSet = new Set((state.blockedUsers || []).map(b => b.id));
+      const all = Array.isArray(state.feedPosts) ? state.feedPosts : [];
+      return all.filter(p => {
+        if (!p || !p.id) return false;
+        if (blockedSet.has(p.authorId)) return false;
+        if (state.feedFilter === 'authority' && !isRoleAuthority(p.authorRole)) return false;
+        return true;
+      });
+    }
+
+    function renderFeedPostItem(post) {
+      const isAuth = isRoleAuthority(post.authorRole);
+      const isOwn = isUserSignedIn() && post.authorId === state.authUser.id;
+      const isHyped = Array.isArray(state.feedHypedIds) && state.feedHypedIds.includes(post.id);
+      const canDel = canDeleteFeedPost(post);
+      const confirmDel = state.feedConfirmDeleteId === post.id;
+      const menuOpen = state.feedMenuPostId === post.id;
+      const reportOpen = state.feedReportPostId === post.id;
+      const initial = (post.authorName || 'Ü').trim().charAt(0).toLocaleUpperCase('tr') || 'Ü';
+      const tickSvg = isAuth
+        ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0" style="color: var(--text);" aria-label="Yetkili"><path d="M20 6 9 17l-5-5"/></svg>`
+        : '';
+      const hypeSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${isHyped ? '2.7' : '2.1'}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+      const trashSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+      const moreSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>`;
+
+      const subMeta = [];
+      if (isAuth && post.authorBadge) subMeta.push(post.authorBadge);
+      else if (isAuth) subMeta.push('Yetkili');
+
+      return `
+        <article class="px-4 py-3.5 space-y-2">
+          <div class="flex items-start gap-2.5">
+            <button type="button" data-feed-open-profile="${escapeHtml(post.authorId)}" class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-opacity hover:opacity-75" style="background-color: ${isAuth ? 'var(--inv-bg)' : 'var(--badge-bg)'}; color: ${isAuth ? 'var(--inv-text)' : 'var(--text)'};" aria-label="${escapeHtml(post.authorName)} profilini aç">
+              ${escapeHtml(initial)}
+            </button>
+            <div class="flex-1 min-w-0 space-y-1">
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <button type="button" data-feed-open-profile="${escapeHtml(post.authorId)}" class="flex items-center gap-1 min-w-0 text-left hover:opacity-75 transition-opacity">
+                  <span class="text-[13px] font-semibold truncate" style="color: var(--text);">${escapeHtml(post.authorName)}</span>
+                  ${tickSvg}
+                  ${subMeta.length > 0 ? `<span class="text-[11px] truncate hidden sm:inline" style="color: var(--text-muted);">· ${escapeHtml(subMeta.join(' · '))}</span>` : ''}
+                  ${post.createdAt ? `<span class="text-[11px] shrink-0" style="color: var(--text-muted);">· ${escapeHtml(formatRelativeTr(post.createdAt))}</span>` : ''}
+                </button>
+                ${!isOwn && isUserSignedIn() ? `
+                  <button type="button" data-feed-menu="${escapeHtml(post.id)}" class="w-7 h-7 -mr-1.5 rounded-full flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" style="color: var(--text-muted);" aria-label="Gönderi seçenekleri" title="Seçenekler">
+                    ${moreSvg}
+                  </button>
+                ` : ''}
+              </div>
+              ${isAuth && subMeta.length > 0 ? `<p class="text-[10.5px] -mt-0.5 truncate sm:hidden" style="color: var(--text-muted);">${escapeHtml(subMeta.join(' · '))}</p>` : ''}
+              <p class="text-[14px] leading-relaxed whitespace-pre-wrap break-words" style="color: var(--text);">${renderFeedBodyText(post.body, isAuth)}</p>
+
+              <div class="flex items-center justify-between gap-3 pt-1">
+                <button type="button" data-feed-hype="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--inv-text)' : 'var(--text-muted)'}; background-color: ${isHyped ? 'var(--inv-bg)' : 'transparent'}; font-variant-numeric: tabular-nums;" aria-pressed="${isHyped}">
+                  ${hypeSvg}
+                  <span class="${isHyped ? 'font-semibold' : 'font-medium'}">${post.hypeCount > 0 ? post.hypeCount : 'Hype'}</span>
+                </button>
+
+                ${canDel ? (confirmDel ? `
+                  <div class="inline-flex items-center gap-1.5 text-[11px]">
+                    <span style="color: var(--text-muted);">Silinsin mi?</span>
+                    <button type="button" data-feed-delete-confirm="${escapeHtml(post.id)}" class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Sil</button>
+                    <button type="button" data-feed-delete-cancel="${escapeHtml(post.id)}" class="btn-ghost px-2 py-0.5 rounded-full font-medium">Vazgeç</button>
+                  </div>
+                ` : `
+                  <button type="button" data-feed-delete-ask="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 -mr-2 rounded-full text-[11px] transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Gönderiyi sil">
+                    ${trashSvg}
+                    <span>Sil</span>
+                  </button>
+                `) : ''}
+              </div>
+
+              ${menuOpen && !isOwn && isUserSignedIn() ? `
+                <div class="mt-2 pt-2 border-t hairline flex flex-wrap items-center gap-2">
+                  <button type="button" data-feed-report-open="${escapeHtml(post.id)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Şikâyet Et</button>
+                  <button type="button" data-feed-block-user="${escapeHtml(post.authorId)}" data-feed-block-name="${escapeHtml(post.authorName)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Bu kişiyi engelle</button>
+                  <button type="button" data-feed-menu-close="${escapeHtml(post.id)}" class="px-2 py-1 text-[11px]" style="color: var(--text-muted);">Kapat</button>
+                </div>
+              ` : ''}
+
+              ${reportOpen && !isOwn && isUserSignedIn() ? `
+                <div class="mt-2 pt-2 border-t hairline space-y-2">
+                  <p class="text-[11px] font-medium" style="color: var(--text-secondary);">Şikâyet sebebi (isteğe bağlı):</p>
+                  <input type="text" data-feed-report-input="${escapeHtml(post.id)}" maxlength="200" value="${escapeHtml(state.feedReportReason || '')}" placeholder="Ör. reklam, spam, yanlış yönlendirme..." class="input-field w-full px-3 py-1.5 rounded-lg text-xs" />
+                  <div class="flex items-center gap-2">
+                    <button type="button" data-feed-report-submit="${escapeHtml(post.id)}" class="btn-primary px-3 py-1 rounded-full text-[11px] font-semibold">Şikâyeti Gönder</button>
+                    <button type="button" data-feed-report-cancel="${escapeHtml(post.id)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Vazgeç</button>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderFeedListInnerHtml() {
+      const items = getFilteredFeedPosts();
+      if (state.feedSchemaMissing) {
+        return `
+          <div class="px-6 py-10 text-center space-y-1.5">
+            <p class="text-sm font-semibold" style="color: var(--text);">Akış henüz veritabanında açılmadı.</p>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">Supabase SQL Editor'de <code class="font-mono">supabase/feed.sql</code> dosyasını bir kez çalıştırdıktan sonra akış aktif olur.</p>
+          </div>
+        `;
+      }
+      if (!initSupabaseClient()) {
+        return `
+          <div class="px-6 py-10 text-center space-y-1.5">
+            <p class="text-sm font-semibold" style="color: var(--text);">Akış canlı sürümde aktiftir.</p>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">İnternet bağlantısı olan PWA sürümünde topluluk paylaşımlarını burada görüp yazabilirsin.</p>
+          </div>
+        `;
+      }
+      if (state.feedLoading && items.length === 0) {
+        return `<div class="px-4 py-10 text-center text-xs" style="color: var(--text-muted);">Akış yükleniyor...</div>`;
+      }
+      if (items.length === 0) {
+        const isAuthFilter = state.feedFilter === 'authority';
+        return `
+          <div class="px-6 py-10 text-center space-y-1.5">
+            <p class="text-sm font-semibold" style="color: var(--text);">${isAuthFilter ? 'Yetkili paylaşımı henüz yok.' : 'Akış şimdilik sakin.'}</p>
+            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">${isAuthFilter ? 'Tümü filtresine geçip topluluk paylaşımlarına bakabilirsin.' : 'İlk kelime notunu veya sınav sorunu sen paylaşabilirsin.'}</p>
+          </div>
+        `;
+      }
+      return `<div class="divide-y hairline">${items.map(renderFeedPostItem).join('')}</div>`;
+    }
+
+    function bindFeedListEvents(container) {
+      if (!container) return;
+
+      container.querySelectorAll('[data-feed-open-profile]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const uidVal = btn.dataset.feedOpenProfile;
+          if (uidVal) openPublicProfile(uidVal);
+        });
+      });
+
+      container.querySelectorAll('[data-feed-hype]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.feedHype;
+          if (pid) toggleFeedHype(pid);
+        });
+      });
+
+      container.querySelectorAll('[data-feed-delete-ask]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.feedConfirmDeleteId = btn.dataset.feedDeleteAsk || null;
+          state.feedMenuPostId = null;
+          state.feedReportPostId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-feed-delete-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.feedConfirmDeleteId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-feed-delete-confirm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.feedDeleteConfirm;
+          if (pid) deleteFeedPost(pid);
+        });
+      });
+
+      container.querySelectorAll('[data-feed-menu]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.feedMenu || null;
+          state.feedMenuPostId = (state.feedMenuPostId === pid) ? null : pid;
+          state.feedReportPostId = null;
+          state.feedConfirmDeleteId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-feed-menu-close]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.feedMenuPostId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-feed-report-open]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.feedReportPostId = btn.dataset.feedReportOpen || null;
+          state.feedMenuPostId = null;
+          state.feedReportReason = '';
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-feed-report-input]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          state.feedReportReason = inp.value;
+        });
+      });
+
+      container.querySelectorAll('[data-feed-report-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.feedReportPostId = null;
+          state.feedReportReason = '';
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-feed-report-submit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.feedReportSubmit;
+          if (pid) submitFeedReport(pid, state.feedReportReason);
+        });
+      });
+
+      container.querySelectorAll('[data-feed-block-user]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const uidVal = btn.dataset.feedBlockUser;
+          const uName = btn.dataset.feedBlockName || 'Üye';
+          if (uidVal) blockFeedUser(uidVal, uName);
+        });
+      });
+    }
+
+    function refreshFeedViewSafely() {
+      if (state.tab !== 'profile' || state.viewingProfileUserId || state.profileTab !== 'feed') return;
+      const listEl = document.getElementById('feedListContainer');
+      const activeEl = document.activeElement;
+      if (listEl && activeEl && (activeEl.id === 'feedComposerInput' || activeEl.dataset.feedReportInput)) {
+        listEl.innerHTML = renderFeedListInnerHtml();
+        bindFeedListEvents(listEl);
+        return;
+      }
+      renderProfileTab();
+    }
+
+    async function loadMyFeedHypes() {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !navigator.onLine) {
+        if (!isUserSignedIn()) state.feedHypedIds = [];
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('feed_hypes')
+          .select('post_id')
+          .eq('user_id', state.authUser.id)
+          .limit(300);
+        if (!error && Array.isArray(data)) {
+          state.feedHypedIds = data.map(r => String(r.post_id));
+        }
+      } catch {}
+    }
+
+    async function loadMyBlockedUsers() {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn()) {
+        state.blockedUsers = [];
+        return;
+      }
+      if (!navigator.onLine) {
+        state.blockedUsers = loadBlockedUsersCache();
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('user_blocks')
+          .select('blocked_id, profiles!user_blocks_blocked_id_fkey(display_name)')
+          .eq('blocker_id', state.authUser.id)
+          .limit(200);
+        if (!error && Array.isArray(data)) {
+          state.blockedUsers = data.map(r => ({
+            id: String(r.blocked_id),
+            name: String((r.profiles && r.profiles.display_name) || 'Üye')
+          }));
+          saveBlockedUsersCache(state.blockedUsers);
+        }
+      } catch {}
+    }
+
+    async function loadFeedPosts(force = false) {
+      if (!force && !state.feedLoadedOnce && state.feedPosts.length === 0) {
+        const cached = loadFeedCache();
+        if (cached.length > 0) state.feedPosts = cached;
+      }
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) {
+        refreshFeedViewSafely();
+        return;
+      }
+      state.feedLoading = true;
+      if (state.feedPosts.length === 0) refreshFeedViewSafely();
+      try {
+        const { data, error } = await sb
+          .from('feed_posts')
+          .select('id, author_id, body, hype_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
+          .eq('is_hidden', false)
+          .order('created_at', { ascending: false })
+          .limit(80);
+        if (error) {
+          const msg = String(error.message || '').toLowerCase();
+          if (error.code === '42P01' || msg.includes('does not exist') || msg.includes('feed_posts')) {
+            state.feedSchemaMissing = true;
+          }
+          return;
+        }
+        state.feedSchemaMissing = false;
+        state.feedLoadedOnce = true;
+        if (Array.isArray(data)) {
+          state.feedPosts = data.map(normalizeFeedPostRow).filter(p => p && p.id);
+          saveFeedCache(state.feedPosts);
+        }
+        if (isUserSignedIn()) {
+          await Promise.all([loadMyFeedHypes(), loadMyBlockedUsers()]);
+        }
+      } catch {} finally {
+        state.feedLoading = false;
+        refreshFeedViewSafely();
+      }
+    }
+
+    function subscribeFeedRealtime() {
+      const sb = initSupabaseClient();
+      if (!sb || feedRealtimeChannel) return;
+      try {
+        feedRealtimeChannel = sb
+          .channel('kamus-feed-live')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'feed_posts' }, () => {
+            clearTimeout(feedRealtimeTimer);
+            feedRealtimeTimer = setTimeout(() => {
+              if (state.tab === 'profile' && state.profileTab === 'feed' && !state.viewingProfileUserId) {
+                loadFeedPosts(true);
+              } else {
+                state.feedLoadedOnce = false;
+              }
+            }, 400);
+          })
+          .subscribe();
+      } catch {}
+    }
+
+    async function submitFeedPost() {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Paylaşım canlı sitede aktiftir');
+        return false;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Akışta paylaşım yapmak için Google hesabınla giriş yap.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Paylaşım için internet bağlantısı gerekiyor');
+        return false;
+      }
+      const text = String(state.feedDraft || '').trim();
+      if (!text) {
+        showToast('Boş gönderi paylaşılamaz');
+        return false;
+      }
+      if (text.length > FEED_MAX_CHARS) {
+        showToast(`En fazla ${FEED_MAX_CHARS} karakter yazabilirsin`);
+        return false;
+      }
+      if (!isUserAuthority() && feedTextHasLink(text)) {
+        showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
+        return false;
+      }
+      const cd = getFeedCooldownLeftSec();
+      if (cd > 0) {
+        showToast(`Lütfen ${cd} saniye bekleyin`);
+        return false;
+      }
+      if (state.feedBusy) return false;
+      state.feedBusy = true;
+      syncFeedComposerButton();
+      try {
+        const { data, error } = await sb.rpc('create_feed_post', { p_body: text });
+        if (error || !data) {
+          const msg = String((error && error.message) || '').toLowerCase();
+          if (msg.includes('create_feed_post') || (error && error.code === '42883')) {
+            state.feedSchemaMissing = true;
+            showToast('Önce Supabase SQL kurulumu (feed.sql) yapılmalı');
+          } else {
+            showToast('Paylaşılamadı, tekrar deneyin');
+          }
+          return false;
+        }
+        if (!data.ok) {
+          if (data.error === 'cooldown') {
+            const waitSec = Number(data.retry_after_sec) || 10;
+            state.feedCooldownUntil = Date.now() + waitSec * 1000;
+            startFeedCooldownTicker();
+            showToast(`Kısa nefes payı: ${waitSec} sn sonra tekrar dene`);
+          } else if (data.error === 'links_authority_only') {
+            showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
+          } else if (data.error === 'too_long') {
+            showToast(`En fazla ${FEED_MAX_CHARS} karakter yazabilirsin`);
+          } else if (data.error === 'not_authenticated') {
+            openAuthModal('Paylaşım yapmak için Google hesabınla giriş yap.');
+          } else {
+            showToast('Paylaşılamadı, tekrar deneyin');
+          }
+          return false;
+        }
+        state.feedDraft = '';
+        state.feedCooldownUntil = Date.now() + FEED_COOLDOWN_MS;
+        startFeedCooldownTicker();
+        const created = normalizeFeedPostRow(data.post);
+        if (created && created.id) {
+          state.feedPosts = [created, ...state.feedPosts.filter(p => p.id !== created.id)];
+          saveFeedCache(state.feedPosts);
+        }
+        state.feedSchemaMissing = false;
+        renderProfileTab();
+        showToast('Akışta paylaşıldı');
+        return true;
+      } catch {
+        showToast('Paylaşılamadı, tekrar deneyin');
+        return false;
+      } finally {
+        state.feedBusy = false;
+        syncFeedComposerButton();
+      }
+    }
+
+    async function toggleFeedHype(postId) {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Bu özellik canlı sitede aktiftir');
+        return;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Hype vermek için Google hesabınla giriş yap.');
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('Hype için internet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        const { data, error } = await sb.rpc('toggle_feed_hype', { p_post_id: postId });
+        if (error || !data || !data.ok) {
+          showToast('Hype güncellenemedi');
+          return;
+        }
+        const hyped = Boolean(data.hyped);
+        const count = Math.max(0, Number(data.hype_count ?? 0) || 0);
+        if (hyped) {
+          if (!state.feedHypedIds.includes(postId)) state.feedHypedIds = [...state.feedHypedIds, postId];
+        } else {
+          state.feedHypedIds = state.feedHypedIds.filter(id => id !== postId);
+        }
+        state.feedPosts = state.feedPosts.map(p => p.id === postId ? { ...p, hypeCount: count } : p);
+        saveFeedCache(state.feedPosts);
+        refreshFeedViewSafely();
+      } catch {
+        showToast('Hype güncellenemedi');
+      }
+    }
+
+    async function deleteFeedPost(postId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn()) return;
+      if (!navigator.onLine) {
+        showToast('Silmek için internet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        const { error } = await sb.from('feed_posts').delete().eq('id', postId);
+        if (error) {
+          showToast('Gönderi silinemedi');
+          return;
+        }
+        state.feedConfirmDeleteId = null;
+        state.feedPosts = state.feedPosts.filter(p => p.id !== postId);
+        saveFeedCache(state.feedPosts);
+        refreshFeedViewSafely();
+        showToast('Gönderi silindi');
+      } catch {
+        showToast('Gönderi silinemedi');
+      }
+    }
+
+    async function submitFeedReport(postId, reasonText) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn()) return;
+      if (!navigator.onLine) {
+        showToast('Şikâyet için internet bağlantısı gerekiyor');
+        return;
+      }
+      const cleanReason = String(reasonText || '').trim().slice(0, 200) || null;
+      try {
+        const { error } = await sb.from('feed_reports').insert({
+          post_id: postId,
+          reporter_id: state.authUser.id,
+          reason: cleanReason
+        });
+        if (error) {
+          if (error.code === '23505') {
+            showToast('Bu gönderiyi zaten şikâyet ettin');
+          } else {
+            showToast('Şikâyet gönderilemedi');
+            return;
+          }
+        } else {
+          showToast('Şikâyetin iletildi · Teşekkürler');
+        }
+        state.feedReportPostId = null;
+        state.feedReportReason = '';
+        refreshFeedViewSafely();
+      } catch {
+        showToast('Şikâyet gönderilemedi');
+      }
+    }
+
+    async function blockFeedUser(userId, displayName) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !userId || userId === state.authUser.id) return;
+      if (!navigator.onLine) {
+        showToast('Engelleme için internet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        const { error } = await sb.from('user_blocks').upsert(
+          { blocker_id: state.authUser.id, blocked_id: userId },
+          { onConflict: 'blocker_id,blocked_id' }
+        );
+        if (error) {
+          showToast('Engellenemedi');
+          return;
+        }
+        if (!state.blockedUsers.some(b => b.id === userId)) {
+          state.blockedUsers = [...state.blockedUsers, { id: userId, name: displayName || 'Üye' }];
+          saveBlockedUsersCache(state.blockedUsers);
+        }
+        state.feedMenuPostId = null;
+        state.feedReportPostId = null;
+        refreshFeedViewSafely();
+        showToast(`${displayName || 'Kullanıcı'} engellendi`);
+      } catch {
+        showToast('Engellenemedi');
+      }
+    }
+
+    async function unblockFeedUser(userId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !userId) return;
+      if (!navigator.onLine) {
+        showToast('İnternet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        const { error } = await sb
+          .from('user_blocks')
+          .delete()
+          .eq('blocker_id', state.authUser.id)
+          .eq('blocked_id', userId);
+        if (error) {
+          showToast('Engel kaldırılamadı');
+          return;
+        }
+        state.blockedUsers = state.blockedUsers.filter(b => b.id !== userId);
+        saveBlockedUsersCache(state.blockedUsers);
+        refreshFeedViewSafely();
+        showToast('Engel kaldırıldı');
+      } catch {
+        showToast('Engel kaldırılamadı');
+      }
+    }
+
     async function openPublicProfile(userId) {
       if (!userId) return;
       // Kendi adına tıklandıysa doğrudan kendi Profilini aç
@@ -4718,6 +5468,14 @@
       state.viewingProfileUserId = null;
       state.viewingProfileData = null;
       state.viewingProfileReturnState = null;
+      state.feedHypedIds = [];
+      state.blockedUsers = [];
+      state.feedDraft = '';
+      state.feedConfirmDeleteId = null;
+      state.feedMenuPostId = null;
+      state.feedReportPostId = null;
+      state.feedReportReason = '';
+      state.showBlockedManager = false;
       clearProfileActivityCache();
       clearMyContributionsCache();
       syncCommentsDockAvatar();
@@ -5062,6 +5820,7 @@
       }
       loadApprovedContributions();
       subscribeContributionsRealtime();
+      subscribeFeedRealtime();
       try {
         const { data } = await sb.auth.getSession();
         state.authUser = (data && data.session && data.session.user) ? data.session.user : null;
@@ -8029,6 +8788,17 @@
           getItems: () => getResolvedFavorites()
         },
         {
+          id: 'feed',
+          label: 'Akış',
+          statLabel: 'Akış',
+          visible: true,
+          requiresAuth: false,
+          showInStats: false,
+          emptyTitle: 'Akış şimdilik sakin.',
+          emptySub: 'İlk kelime notunu veya sınav sorunu sen paylaşabilirsin.',
+          getItems: () => getFilteredFeedPosts()
+        },
+        {
           id: 'hypes',
           label: "Hype'lar",
           statLabel: 'Hype',
@@ -8227,7 +8997,7 @@
 
       const gearSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 .99-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 .99 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51.99H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`;
 
-      const statsTabs = signedIn ? tabs : tabs.filter(t => !t.requiresAuth);
+      const statsTabs = (signedIn ? tabs : tabs.filter(t => !t.requiresAuth)).filter(t => t.showInStats !== false);
       const statsHtml = statsTabs.length > 0 ? `
         <div class="flex items-center flex-wrap gap-x-4 gap-y-1 pt-2 text-xs">
           ${statsTabs.map(t => {
@@ -8269,6 +9039,67 @@
             </div>`
           : `<div class="divide-y hairline">${activeItems.map(item => renderFavoriteProfileItem(item)).join('')}</div>`;
         feedBodyHtml = `${exportBarHtml}${favListHtml}`;
+      } else if (activeTab && activeTab.id === 'feed') {
+        const infoSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>`;
+        const noticeHtml = `
+          <div class="px-4 py-2 border-b hairline flex items-center gap-1.5 text-[11px] leading-snug" style="background-color: var(--surface-subtle); color: var(--text-muted);">
+            ${infoSvg}
+            <span>Akış topluluk paylaşımıdır · Onaylı bilgiler kelime kartlarındadır.</span>
+          </div>
+        `;
+        const draftLen = (state.feedDraft || '').length;
+        const cdLeft = getFeedCooldownLeftSec();
+        const canSubmitNow = !state.feedBusy && cdLeft === 0 && String(state.feedDraft || '').trim().length > 0;
+        const composerHtml = signedIn ? `
+          <div class="px-4 py-3 border-b hairline space-y-2">
+            <textarea id="feedComposerInput" rows="3" maxlength="${FEED_MAX_CHARS}" placeholder="Bir kelime notu, tuzak veya sınav sorusu paylaş..." class="input-field w-full px-3 py-2.5 rounded-xl text-[13.5px] leading-relaxed resize-none">${escapeHtml(state.feedDraft || '')}</textarea>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0 text-[11px]" style="color: var(--text-muted);">
+                <span id="feedCharCount" style="font-variant-numeric: tabular-nums;">${draftLen}/${FEED_MAX_CHARS}</span>
+                ${!isUserAuthority() ? `<span class="truncate">· Link yalnızca yetkililere açık</span>` : ''}
+              </div>
+              <button id="feedSubmitBtn" type="button" class="btn-primary px-4 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-opacity" ${canSubmitNow ? '' : 'disabled'} style="opacity: ${canSubmitNow ? '1' : '0.45'};">
+                ${state.feedBusy ? 'Paylaşılıyor...' : (cdLeft > 0 ? `Bekle (${cdLeft}s)` : 'Paylaş')}
+              </button>
+            </div>
+          </div>
+        ` : `
+          <div class="px-4 py-2.5 border-b hairline flex items-center justify-between gap-2">
+            <p class="text-[11.5px] leading-snug" style="color: var(--text-muted);">Paylaşmak veya Hype atmak için Google ile giriş yap.</p>
+            <button id="feedGuestSignInBtn" type="button" class="btn-primary px-3 py-1.5 rounded-full text-[11px] font-semibold shrink-0">Giriş Yap</button>
+          </div>
+        `;
+        const blockedCount = Array.isArray(state.blockedUsers) ? state.blockedUsers.length : 0;
+        const filterHtml = `
+          <div class="px-4 py-2 border-b hairline flex items-center justify-between gap-2">
+            <div class="inline-flex items-center gap-1" role="group" aria-label="Akış filtresi">
+              <button type="button" data-feed-filter="all" class="px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition-opacity" style="${state.feedFilter === 'all' ? 'background-color: var(--inv-bg); color: var(--inv-text);' : 'color: var(--text-muted);'}">Tümü</button>
+              <button type="button" data-feed-filter="authority" class="px-2.5 py-1 rounded-full text-[11.5px] font-semibold transition-opacity" style="${state.feedFilter === 'authority' ? 'background-color: var(--inv-bg); color: var(--inv-text);' : 'color: var(--text-muted);'}">Yetkililer</button>
+            </div>
+            ${blockedCount > 0 ? `
+              <button id="toggleBlockedUsersBtn" type="button" class="text-[11px] underline underline-offset-2 shrink-0" style="color: var(--text-muted);">Engellenenler (${blockedCount})</button>
+            ` : `
+              <button id="refreshFeedBtn" type="button" class="text-[11px] transition-opacity hover:opacity-75 shrink-0" style="color: var(--text-muted);">Yenile</button>
+            `}
+          </div>
+        `;
+        const blockedHtml = (state.showBlockedManager && blockedCount > 0) ? `
+          <div class="px-4 py-2.5 border-b hairline space-y-1.5" style="background-color: var(--surface-subtle);">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold" style="color: var(--text-secondary);">Engellediğin kişiler</span>
+              <button id="refreshFeedBtn" type="button" class="text-[11px]" style="color: var(--text-muted);">Akışı yenile</button>
+            </div>
+            <div class="divide-y hairline">
+              ${state.blockedUsers.map(b => `
+                <div class="py-1.5 flex items-center justify-between gap-2 text-xs">
+                  <span class="truncate" style="color: var(--text);">${escapeHtml(b.name || 'Üye')}</span>
+                  <button type="button" data-feed-unblock="${escapeHtml(b.id)}" class="btn-ghost px-2.5 py-0.5 rounded-full text-[11px] font-medium shrink-0">Engeli Kaldır</button>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : '';
+        feedBodyHtml = `${noticeHtml}${composerHtml}${filterHtml}${blockedHtml}<div id="feedListContainer">${renderFeedListInnerHtml()}</div>`;
       } else if (!signedIn) {
         feedBodyHtml = `
           <div class="px-4 py-8 text-center space-y-4">
@@ -8445,8 +9276,69 @@
           renderProfileTab();
           if (nextTab === 'contributions' && isUserSignedIn()) loadMyContributions(false);
           else if (nextTab === 'reviews' && isUserAuthority()) loadPendingContributions();
+          else if (nextTab === 'feed') loadFeedPosts(false);
         });
       });
+
+      const feedGuestBtn = document.getElementById('feedGuestSignInBtn');
+      if (feedGuestBtn) {
+        feedGuestBtn.addEventListener('click', () => {
+          openAuthModal('Akışta paylaşım yapmak veya Hype vermek için Google hesabınla giriş yap.');
+        });
+      }
+
+      const feedComposer = document.getElementById('feedComposerInput');
+      if (feedComposer) {
+        feedComposer.addEventListener('input', () => {
+          state.feedDraft = feedComposer.value;
+          syncFeedComposerButton();
+        });
+        feedComposer.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            submitFeedPost();
+          }
+        });
+      }
+
+      const feedSubmit = document.getElementById('feedSubmitBtn');
+      if (feedSubmit) {
+        feedSubmit.addEventListener('click', () => submitFeedPost());
+      }
+
+      main.querySelectorAll('[data-feed-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const flt = btn.dataset.feedFilter;
+          if (!flt || flt === state.feedFilter) return;
+          state.feedFilter = flt;
+          renderProfileTab();
+        });
+      });
+
+      const toggleBlockedBtn = document.getElementById('toggleBlockedUsersBtn');
+      if (toggleBlockedBtn) {
+        toggleBlockedBtn.addEventListener('click', () => {
+          state.showBlockedManager = !state.showBlockedManager;
+          renderProfileTab();
+        });
+      }
+
+      const refreshFeedBtn = document.getElementById('refreshFeedBtn');
+      if (refreshFeedBtn) {
+        refreshFeedBtn.addEventListener('click', () => loadFeedPosts(true));
+      }
+
+      main.querySelectorAll('[data-feed-unblock]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const uidVal = btn.dataset.feedUnblock;
+          if (uidVal) unblockFeedUser(uidVal);
+        });
+      });
+
+      const feedListEl = document.getElementById('feedListContainer');
+      if (feedListEl) {
+        bindFeedListEvents(feedListEl);
+      }
 
       main.querySelectorAll('[data-profile-word-id]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -8997,10 +9889,13 @@
       state.tab = onOwnProfile ? 'search' : 'profile';
       render();
       window.scrollTo({ top: 0, behavior: 'instant' });
-      if (state.tab === 'profile' && isUserSignedIn()) {
-        loadMyProfileActivity(false);
-        loadMyContributions(false);
-        if (isUserAuthority()) loadPendingContributions();
+      if (state.tab === 'profile') {
+        if (state.profileTab === 'feed') loadFeedPosts(false);
+        if (isUserSignedIn()) {
+          loadMyProfileActivity(false);
+          loadMyContributions(false);
+          if (isUserAuthority()) loadPendingContributions();
+        }
       }
     });
 
