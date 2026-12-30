@@ -3067,12 +3067,258 @@
       }
     }
 
+    function applyUserArdRootBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+      const pushPrep = (target, pr) => {
+        if (!target) return;
+        if (!Array.isArray(target.prepositions)) target.prepositions = [];
+        if (target.prepositions.some(x => x.id === pr.id || stripHareke(x.prep || '') === stripHareke(pr.prep || ''))) return;
+        target.prepositions.push(pr);
+      };
+      const pushExample = (target, ex) => {
+        if (!target) return;
+        if (!Array.isArray(target.examples)) target.examples = [];
+        if (target.examples.some(x => x.id === ex.id || stripHareke(x.arabic || '') === stripHareke(ex.arabic || ''))) return;
+        target.examples.push(ex);
+      };
+      const prependMeaning = (target, m) => {
+        if (!target) return;
+        if (!Array.isArray(target.meanings)) target.meanings = [];
+        if (target.meanings.some(x => x.id === m.id || (x.text || '').trim().toLocaleLowerCase('tr') === m.text.trim().toLocaleLowerCase('tr'))) return;
+        target.meanings.unshift(m);
+      };
+
+      const TRAP_NOTE = 'Tuzak: تَعَرَّضَ لِـ ile تَعَارَضَ مَعَ şıklarda yan yana gelirse karıştırma! Birinde "maruz kalmak", öbüründe "çelişmek" var.';
+
+      const newVerbs = [
+        {
+          id: 'w_ub_taarrada',
+          arabic: 'تَعَرَّضَ',
+          translit: 'te‘arrada',
+          root: 'ع-ر-ض',
+          pos: 'Fiil',
+          bab: 'تفعّل',
+          dialect: 'Fasih',
+          createdAt: '2026-12-30',
+          verbForms: {
+            maziTr: 'Maruz kaldı',
+            muzari: 'يَتَعَرَّضُ',
+            muzariTr: 'Maruz kalıyor',
+            masdar: 'تَعَرُّضٌ',
+            masdarTr: 'Maruz kalmak',
+            emir: 'تَعَرَّضْ',
+            emirTr: 'Maruz kal'
+          },
+          prepositions: [
+            { id: 'p_taarrada_li', prep: 'لِـ', meaning: '-e maruz kalmak' }
+          ],
+          meanings: [
+            {
+              id: 'w_ub_taarrada_m1',
+              text: 'Maruz kalmak, uğramak',
+              note: `لِـ harf-i ceriyle (-e maruz kaldı) kullanılır. ${TRAP_NOTE}`,
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-30'
+            }
+          ],
+          examples: [
+            {
+              id: 'w_ub_taarrada_e1',
+              arabic: 'تَعَرَّضَ لِلْهُجُومِ.',
+              turkish: 'Saldırıya uğradı.',
+              context: 'Günlük',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0
+            }
+          ],
+          comments: []
+        },
+        {
+          id: 'w_ub_arrada',
+          arabic: 'عَرَّضَ',
+          translit: '‘arrada',
+          root: 'ع-ر-ض',
+          pos: 'Fiil',
+          bab: 'تفعيل',
+          dialect: 'Fasih',
+          createdAt: '2026-12-30',
+          verbForms: {
+            maziTr: 'Maruz bıraktı',
+            muzari: 'يُعَرِّضُ',
+            muzariTr: 'Maruz bırakıyor',
+            masdar: 'تَعْرِيضٌ',
+            masdarTr: 'Maruz bırakmak',
+            emir: 'عَرِّضْ',
+            emirTr: 'Maruz bırak'
+          },
+          prepositions: [
+            { id: 'p_arrada_li', prep: 'لِـ', meaning: '-i … -e maruz bırakmak' }
+          ],
+          meanings: [
+            {
+              id: 'w_ub_arrada_m1',
+              text: 'Maruz bırakmak',
+              note: 'لِـ harf-i ceriyle (-i … -e maruz bıraktı) kullanılır.',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-30'
+            }
+          ],
+          examples: [
+            {
+              id: 'w_ub_arrada_e1',
+              arabic: 'عَرَّضَهُ لِلْخَطَرِ.',
+              turkish: 'Onu tehlikeye maruz bıraktı.',
+              context: 'Günlük',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0
+            }
+          ],
+          comments: []
+        },
+        {
+          id: 'w_ub_arada_4',
+          arabic: 'أَعْرَضَ',
+          translit: 'a‘rada',
+          root: 'ع-ر-ض',
+          pos: 'Fiil',
+          bab: 'إفعال',
+          dialect: 'Fasih',
+          createdAt: '2026-12-30',
+          verbForms: {
+            maziTr: 'Yüz çevirdi',
+            muzari: 'يُعْرِضُ',
+            muzariTr: 'Yüz çeviriyor',
+            masdar: 'إِعْرَاضٌ',
+            masdarTr: 'Yüz çevirmek',
+            emir: 'أَعْرِضْ',
+            emirTr: 'Yüz çevir'
+          },
+          prepositions: [
+            { id: 'p_arada_an', prep: 'عَنْ', meaning: '-den yüz çevirmek' }
+          ],
+          meanings: [
+            {
+              id: 'w_ub_arada_4_m1',
+              text: 'Yüz çevirmek',
+              note: 'عَنْ harf-i ceriyle (-den yüz çevirdi) kullanılır.',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-30'
+            }
+          ],
+          examples: [],
+          comments: []
+        },
+        {
+          id: 'w_ub_aarada',
+          arabic: 'عَارَضَ',
+          translit: '‘ârada',
+          root: 'ع-ر-ض',
+          pos: 'Fiil',
+          bab: 'مفاعلة',
+          dialect: 'Fasih',
+          createdAt: '2026-12-30',
+          verbForms: {
+            maziTr: 'Karşı çıktı',
+            muzari: 'يُعَارِضُ',
+            muzariTr: 'Karşı çıkıyor',
+            masdar: 'مُعَارَضَةٌ',
+            masdarTr: 'Karşı çıkmak',
+            emir: 'عَارِضْ',
+            emirTr: 'Karşı çık'
+          },
+          prepositions: [],
+          meanings: [
+            {
+              id: 'w_ub_aarada_m1',
+              text: 'Karşı çıkmak',
+              note: '-e karşı çıktı (doğrudan nesne ile kullanılır).',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-30'
+            }
+          ],
+          examples: [],
+          comments: []
+        }
+      ];
+
+      for (const item of newVerbs) {
+        if (!byId.has(item.id) && !entries.some(e => e.pos === 'Fiil' && e.arabic === item.arabic)) {
+          entries.push(item);
+          byId.set(item.id, item);
+        }
+      }
+
+      // Mevcut تَعَارَضَ (we_87f25e31) kaydını eski anlamını silmeden zenginleştir
+      const taarada = byId.get('we_87f25e31');
+      if (taarada) {
+        taarada.root = 'ع-ر-ض';
+        taarada.bab = 'تفاعل';
+        taarada.translit = taarada.translit || 'te‘ârada';
+        taarada.verbForms = {
+          ...(taarada.verbForms || {}),
+          maziTr: 'Çelişti',
+          muzariTr: 'Çelişiyor',
+          masdarTr: 'Çelişmek',
+          emirTr: 'Çeliş'
+        };
+        prependMeaning(taarada, {
+          id: 'we_87f25e31_m_ub1',
+          text: 'Çelişmek',
+          note: `مَعَ harf-i ceriyle (ile çelişti) kullanılır. ${TRAP_NOTE}`,
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0,
+          verified: false,
+          createdAt: '2026-12-30'
+        });
+        pushPrep(taarada, { id: 'p_taarada_maa', prep: 'مَعَ', meaning: 'ile çelişmek' });
+      }
+
+      // Aynı kökteki eksik kök bağlantısını tamamla (yalnızca boşsa)
+      ['wf_50edcc38', 'we_3c77984f', 'we_363a7f83'].forEach(rid => {
+        const target = byId.get(rid);
+        if (target && (!target.root || target.root === '—')) {
+          target.root = 'ع-ر-ض';
+        }
+      });
+
+      // İlgili isim (تَعَرُّضٌ) kartına da saldırıya uğrama örneğini ekle
+      const taarrudN = byId.get('wf_50edcc38');
+      if (taarrudN) {
+        pushExample(taarrudN, {
+          id: 'wf_50edcc38_ex_ard1',
+          arabic: 'تَعَرَّضَ لِلْهُجُومِ.',
+          turkish: 'Saldırıya uğradı.',
+          context: 'Günlük',
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0
+        });
+      }
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
     applyUserIdiomsAndHealthBatch(SEED_ENTRIES);
     applyTurkishUsageBatch(SEED_ENTRIES);
     applyUserTerbiyesizBatch(SEED_ENTRIES);
+    applyUserArdRootBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
