@@ -3711,7 +3711,22 @@
       feedExpandedIds: [],
       feedReturnFromDetail: false,
       feedReturnScrollY: 0,
-      feedMissingWord: null
+      feedMissingWord: null,
+      missingWords: [],
+      missingWordsSchemaMissing: false,
+      missingWordHypedIds: [],
+      missingCommentHypedIds: [],
+      missingCommentsByWord: {},
+      missingCommentsLoadingId: null,
+      expandedMissingCommentsId: null,
+      missingCommentDrafts: {},
+      missingCommentBusyId: null,
+      missingWordConfirmCloseId: null,
+      missingCommentConfirmDeleteId: null,
+      missingCommentReportId: null,
+      missingCommentReportReason: '',
+      missingReportedLocalKeys: [],
+      pendingAddPrefillWord: ''
     };
 
     /* === Favoriler (Çevrimdışı, girişsiz çalışır; ileride liste/etiket, paylaşım ve AI metin için esnek yapı) === */
@@ -5108,8 +5123,588 @@
       `;
     }
 
+    /* === Sessiz "Bulamadım", Anonim "Aranan kelime" Kartları & Hype Sıralı Yorumlar === */
+    const MISSING_DEVICE_KEY_STORAGE = 'kamus_device_key_v1';
+    const MISSING_REPORTED_STORAGE = 'kamus_missing_reported_v1';
+    const MISSING_CACHE_STORAGE = 'kamus_missing_words_cache_v1';
+    const MISSING_COMMENT_MAX_CHARS = 1000;
+
+    function getKamusDeviceKey() {
+      try {
+        let key = localStorage.getItem(MISSING_DEVICE_KEY_STORAGE);
+        if (key && key.length >= 16 && key.length <= 80) return key;
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          key = 'dk_' + window.crypto.randomUUID().replace(/-/g, '');
+        } else {
+          key = 'dk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 10);
+        }
+        localStorage.setItem(MISSING_DEVICE_KEY_STORAGE, key);
+        return key;
+      } catch {
+        return 'dk_mem_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      }
+    }
+
+    function loadMissingReportedKeys() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(MISSING_REPORTED_STORAGE) || '[]');
+        return Array.isArray(raw) ? raw.map(String) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveMissingReportedKeys(keys) {
+      try {
+        localStorage.setItem(MISSING_REPORTED_STORAGE, JSON.stringify((keys || []).slice(-300)));
+      } catch {}
+    }
+
+    function loadMissingWordsCache() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(MISSING_CACHE_STORAGE) || '[]');
+        if (!Array.isArray(raw)) return [];
+        return raw.map(normalizeMissingWordRow).filter(x => x && x.id);
+      } catch {
+        return [];
+      }
+    }
+
+    function saveMissingWordsCache(rows) {
+      try {
+        localStorage.setItem(MISSING_CACHE_STORAGE, JSON.stringify((rows || []).slice(0, 60)));
+      } catch {}
+    }
+
+    function normalizeMissingWordRow(row) {
+      if (!row || typeof row !== 'object') return null;
+      return {
+        id: String(row.id || ''),
+        displayQuery: String(row.display_query || row.displayQuery || ''),
+        normalizedQuery: String(row.normalized_query || row.normalizedQuery || ''),
+        status: String(row.status || 'open'),
+        linkedWordId: row.linked_word_id || row.linkedWordId || null,
+        hypeCount: Math.max(0, Number(row.hype_count ?? row.hypeCount ?? 0) || 0),
+        commentCount: Math.max(0, Number(row.comment_count ?? row.commentCount ?? 0) || 0),
+        publishedAt: row.published_at || row.publishedAt || '',
+        bumpedAt: row.bumped_at || row.bumpedAt || '',
+        createdAt: row.created_at || row.createdAt || ''
+      };
+    }
+
+    function normalizeMissingCommentRow(row) {
+      if (!row || typeof row !== 'object') return null;
+      const prof = row.profiles || {};
+      return {
+        id: String(row.id || ''),
+        wordId: String(row.word_id || row.wordId || ''),
+        authorId: String(row.author_id || row.authorId || ''),
+        body: String(row.body || ''),
+        hypeCount: Math.max(0, Number(row.hype_count ?? row.hypeCount ?? 0) || 0),
+        createdAt: row.created_at || row.createdAt || '',
+        authorName: String(prof.display_name || row.display_name || row.authorName || 'Üye'),
+        authorRole: String(prof.role || row.role || row.authorRole || 'member'),
+        authorBadge: String(prof.badge || row.badge || row.authorBadge || '')
+      };
+    }
+
+    function findLinkedEntryForMissingWord(item) {
+      if (!item) return null;
+      if (item.linkedWordId) {
+        const byId = state.entries.find(e => e.id === item.linkedWordId);
+        if (byId) return byId;
+      }
+      const norm = normalizeSearch(item.normalizedQuery || item.displayQuery || '');
+      if (!norm) return null;
+      return state.entries.find(e => {
+        if (!e) return false;
+        if (e.arabic && normalizeSearch(e.arabic) === norm) return true;
+        return false;
+      }) || null;
+    }
+
+    // Tamamen sessiz: hiçbir toast, sayaç veya eşik geri bildirimi kullanıcıya gösterilmez.
+    async function reportMissingWordSilently(rawQuery) {
+      const clean = String(rawQuery || '').replace(/\s+/g, ' ').trim();
+      const norm = normalizeSearch(clean);
+      if (!clean || !norm) return;
+      if (!Array.isArray(state.missingReportedLocalKeys)) {
+        state.missingReportedLocalKeys = loadMissingReportedKeys();
+      }
+      if (!state.missingReportedLocalKeys.includes(norm)) {
+        state.missingReportedLocalKeys = [...state.missingReportedLocalKeys, norm];
+        saveMissingReportedKeys(state.missingReportedLocalKeys);
+      }
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) return;
+      try {
+        await sb.rpc('report_missing_word', {
+          p_query: clean,
+          p_device_key: getKamusDeviceKey()
+        });
+      } catch {}
+    }
+
+    async function loadMyMissingWordHypes() {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !navigator.onLine) {
+        if (!isUserSignedIn()) state.missingWordHypedIds = [];
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('missing_word_hypes')
+          .select('word_id')
+          .eq('user_id', state.authUser.id)
+          .limit(300);
+        if (!error && Array.isArray(data)) {
+          state.missingWordHypedIds = data.map(r => String(r.word_id));
+        }
+      } catch {}
+    }
+
+    async function loadMyMissingCommentHypes() {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !navigator.onLine) {
+        if (!isUserSignedIn()) state.missingCommentHypedIds = [];
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('missing_word_comment_hypes')
+          .select('comment_id')
+          .eq('user_id', state.authUser.id)
+          .limit(500);
+        if (!error && Array.isArray(data)) {
+          state.missingCommentHypedIds = data.map(r => String(r.comment_id));
+        }
+      } catch {}
+    }
+
+    async function loadMissingWords() {
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) {
+        if (state.missingWords.length === 0) {
+          state.missingWords = loadMissingWordsCache();
+        }
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('missing_words')
+          .select('id, display_query, normalized_query, status, linked_word_id, hype_count, comment_count, published_at, bumped_at, created_at')
+          .in('status', ['open', 'added'])
+          .not('published_at', 'is', null)
+          .order('bumped_at', { ascending: false })
+          .limit(60);
+        if (error) {
+          const msg = String(error.message || '').toLowerCase();
+          if (error.code === '42P01' || msg.includes('does not exist') || msg.includes('missing_words')) {
+            state.missingWordsSchemaMissing = true;
+          }
+          return;
+        }
+        state.missingWordsSchemaMissing = false;
+        if (Array.isArray(data)) {
+          state.missingWords = data.map(normalizeMissingWordRow).filter(x => x && x.id);
+          saveMissingWordsCache(state.missingWords);
+        }
+        if (isUserSignedIn()) {
+          await Promise.all([loadMyMissingWordHypes(), loadMyMissingCommentHypes()]);
+        }
+      } catch {}
+    }
+
+    async function loadMissingWordComments(wordId) {
+      const sb = initSupabaseClient();
+      if (!sb || !wordId || !navigator.onLine) return;
+      state.missingCommentsLoadingId = wordId;
+      refreshFeedViewSafely();
+      try {
+        const { data, error } = await sb
+          .from('missing_word_comments')
+          .select('id, word_id, author_id, body, hype_count, created_at, profiles!missing_word_comments_author_id_fkey(display_name, role, badge)')
+          .eq('word_id', wordId)
+          .order('hype_count', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (!error && Array.isArray(data)) {
+          state.missingCommentsByWord = {
+            ...state.missingCommentsByWord,
+            [wordId]: data.map(normalizeMissingCommentRow).filter(c => c && c.id)
+          };
+        }
+        if (isUserSignedIn()) {
+          await loadMyMissingCommentHypes();
+        }
+      } catch {} finally {
+        state.missingCommentsLoadingId = null;
+        refreshFeedViewSafely();
+      }
+    }
+
+    async function toggleMissingWordHype(wordId) {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Bu özellik canlı sitede aktiftir');
+        return;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Hype vermek için Google hesabınla giriş yap.');
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('Hype için internet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        const { data, error } = await sb.rpc('toggle_missing_word_hype', { p_word_id: wordId });
+        if (error || !data || !data.ok) {
+          showToast('Hype güncellenemedi');
+          return;
+        }
+        const hyped = Boolean(data.hyped);
+        const count = Math.max(0, Number(data.hype_count ?? 0) || 0);
+        const bumped = data.bumped_at || null;
+        if (hyped) {
+          if (!state.missingWordHypedIds.includes(wordId)) state.missingWordHypedIds = [...state.missingWordHypedIds, wordId];
+        } else {
+          state.missingWordHypedIds = state.missingWordHypedIds.filter(id => id !== wordId);
+        }
+        state.missingWords = state.missingWords.map(w =>
+          w.id === wordId ? { ...w, hypeCount: count, bumpedAt: bumped || w.bumpedAt } : w
+        );
+        saveMissingWordsCache(state.missingWords);
+        refreshFeedViewSafely();
+      } catch {
+        showToast('Hype güncellenemedi');
+      }
+    }
+
+    async function submitMissingWordComment(wordId) {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Bu özellik canlı sitede aktiftir');
+        return false;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Yorum yazmak için Google hesabınla giriş yap.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Yorum için internet bağlantısı gerekiyor');
+        return false;
+      }
+      const draft = String((state.missingCommentDrafts && state.missingCommentDrafts[wordId]) || '').trim();
+      if (!draft) {
+        showToast('Boş yorum gönderilemez');
+        return false;
+      }
+      if (draft.length > MISSING_COMMENT_MAX_CHARS) {
+        showToast(`En fazla ${MISSING_COMMENT_MAX_CHARS} karakter yazabilirsin`);
+        return false;
+      }
+      if (!isUserAuthority() && feedTextHasLink(draft)) {
+        showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
+        return false;
+      }
+      if (state.missingCommentBusyId) return false;
+      state.missingCommentBusyId = wordId;
+      refreshFeedViewSafely();
+      try {
+        const { data, error } = await sb.rpc('create_missing_word_comment', {
+          p_word_id: wordId,
+          p_body: draft
+        });
+        if (error || !data) {
+          showToast('Yorum gönderilemedi');
+          return false;
+        }
+        if (!data.ok) {
+          if (data.error === 'cooldown') showToast(`Kısa bekleme: ${data.retry_after_sec || 10} sn sonra tekrar dene`);
+          else if (data.error === 'links_authority_only') showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
+          else if (data.error === 'too_long') showToast(`En fazla ${MISSING_COMMENT_MAX_CHARS} karakter yazabilirsin`);
+          else showToast('Yorum gönderilemedi');
+          return false;
+        }
+        state.missingCommentDrafts = { ...state.missingCommentDrafts, [wordId]: '' };
+        const created = normalizeMissingCommentRow(data.comment);
+        if (created && created.id) {
+          const prev = state.missingCommentsByWord[wordId] || [];
+          const next = [created, ...prev.filter(c => c.id !== created.id)]
+            .sort((a, b) => (b.hypeCount - a.hypeCount) || (new Date(b.createdAt) - new Date(a.createdAt)));
+          state.missingCommentsByWord = { ...state.missingCommentsByWord, [wordId]: next };
+          state.missingWords = state.missingWords.map(w =>
+            w.id === wordId ? { ...w, commentCount: Math.max(w.commentCount + 1, next.length) } : w
+          );
+          saveMissingWordsCache(state.missingWords);
+        }
+        return true;
+      } catch {
+        showToast('Yorum gönderilemedi');
+        return false;
+      } finally {
+        state.missingCommentBusyId = null;
+        refreshFeedViewSafely();
+      }
+    }
+
+    async function toggleMissingWordCommentHype(commentId, wordId) {
+      const sb = initSupabaseClient();
+      if (!sb) return;
+      if (!isUserSignedIn()) {
+        openAuthModal('Hype vermek için Google hesabınla giriş yap.');
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('İnternet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        const { data, error } = await sb.rpc('toggle_missing_word_comment_hype', { p_comment_id: commentId });
+        if (error || !data || !data.ok) {
+          showToast('Hype güncellenemedi');
+          return;
+        }
+        const hyped = Boolean(data.hyped);
+        const count = Math.max(0, Number(data.hype_count ?? 0) || 0);
+        if (hyped) {
+          if (!state.missingCommentHypedIds.includes(commentId)) state.missingCommentHypedIds = [...state.missingCommentHypedIds, commentId];
+        } else {
+          state.missingCommentHypedIds = state.missingCommentHypedIds.filter(id => id !== commentId);
+        }
+        const list = (state.missingCommentsByWord[wordId] || [])
+          .map(c => c.id === commentId ? { ...c, hypeCount: count } : c)
+          .sort((a, b) => (b.hypeCount - a.hypeCount) || (new Date(b.createdAt) - new Date(a.createdAt)));
+        state.missingCommentsByWord = { ...state.missingCommentsByWord, [wordId]: list };
+        refreshFeedViewSafely();
+      } catch {
+        showToast('Hype güncellenemedi');
+      }
+    }
+
+    async function deleteMissingWordComment(commentId, wordId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !navigator.onLine) return;
+      try {
+        const { error } = await sb.from('missing_word_comments').delete().eq('id', commentId);
+        if (error) {
+          showToast('Yorum silinemedi');
+          return;
+        }
+        state.missingCommentConfirmDeleteId = null;
+        const list = (state.missingCommentsByWord[wordId] || []).filter(c => c.id !== commentId);
+        state.missingCommentsByWord = { ...state.missingCommentsByWord, [wordId]: list };
+        state.missingWords = state.missingWords.map(w =>
+          w.id === wordId ? { ...w, commentCount: Math.max(0, w.commentCount - 1) } : w
+        );
+        saveMissingWordsCache(state.missingWords);
+        refreshFeedViewSafely();
+        showToast('Yorum silindi');
+      } catch {
+        showToast('Yorum silinemedi');
+      }
+    }
+
+    async function submitMissingWordCommentReport(commentId, reasonText) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !navigator.onLine) return;
+      try {
+        const { error } = await sb.from('missing_word_comment_reports').insert({
+          comment_id: commentId,
+          reporter_id: state.authUser.id,
+          reason: String(reasonText || '').trim().slice(0, 200) || null
+        });
+        if (error && error.code === '23505') {
+          showToast('Bu yorumu zaten şikâyet ettin');
+        } else if (error) {
+          showToast('Şikâyet gönderilemedi');
+          return;
+        } else {
+          showToast('Şikâyetin iletildi · Teşekkürler');
+        }
+        state.missingCommentReportId = null;
+        state.missingCommentReportReason = '';
+        refreshFeedViewSafely();
+      } catch {
+        showToast('Şikâyet gönderilemedi');
+      }
+    }
+
+    async function closeMissingWord(wordId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserAuthority() || !navigator.onLine) return;
+      try {
+        const { data, error } = await sb.rpc('close_missing_word', { p_word_id: wordId });
+        if (error || !data || !data.ok) {
+          showToast('Kart kapatılamadı');
+          return;
+        }
+        state.missingWordConfirmCloseId = null;
+        if (state.expandedMissingCommentsId === wordId) state.expandedMissingCommentsId = null;
+        state.missingWords = state.missingWords.filter(w => w.id !== wordId);
+        saveMissingWordsCache(state.missingWords);
+        refreshFeedViewSafely();
+        showToast('Kart kapatıldı');
+      } catch {
+        showToast('Kart kapatılamadı');
+      }
+    }
+
+    function renderMissingWordCommentItem(c) {
+      const isAuth = isRoleAuthority(c.authorRole);
+      const isOwn = isUserSignedIn() && c.authorId === state.authUser.id;
+      const isHyped = Array.isArray(state.missingCommentHypedIds) && state.missingCommentHypedIds.includes(c.id);
+      const canDel = isUserSignedIn() && (isOwn || isUserAdmin() || (isUserAuthority() && c.authorRole !== 'admin'));
+      const confirmDel = state.missingCommentConfirmDeleteId === c.id;
+      const reportOpen = state.missingCommentReportId === c.id;
+      const tickSvg = isAuth
+        ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0" style="color: var(--text);" aria-label="Yetkili"><path d="M20 6 9 17l-5-5"/></svg>`
+        : '';
+      const hypeSvg = `<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${isHyped ? '2.7' : '2.1'}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+      return `
+        <div class="py-2.5 space-y-1">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <button type="button" data-feed-open-profile="${escapeHtml(c.authorId)}" class="flex items-center gap-1 min-w-0 text-[11.5px] hover:opacity-75">
+              <span class="font-semibold truncate" style="color: var(--text);">${escapeHtml(c.authorName)}</span>
+              ${tickSvg}
+              ${isAuth && c.authorBadge ? `<span class="truncate hidden sm:inline" style="color: var(--text-muted);">· ${escapeHtml(c.authorBadge)}</span>` : ''}
+              ${c.createdAt ? `<span class="shrink-0" style="color: var(--text-muted);">· ${escapeHtml(formatRelativeTr(c.createdAt))}</span>` : ''}
+            </button>
+          </div>
+          <p dir="auto" class="text-[13px] leading-relaxed whitespace-pre-wrap break-words" style="color: var(--text); unicode-bidi: plaintext;">${renderFeedBodyText(c.body, isAuth)}</p>
+          <div class="flex items-center justify-between gap-2 pt-0.5">
+            <button type="button" data-mw-comment-hype="${escapeHtml(c.id)}" data-mw-word-id="${escapeHtml(c.wordId)}" class="inline-flex items-center gap-1 px-2 py-0.5 -ml-2 rounded-full text-[11px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--inv-text)' : 'var(--text-muted)'}; background-color: ${isHyped ? 'var(--inv-bg)' : 'transparent'}; font-variant-numeric: tabular-nums;" aria-pressed="${isHyped}">
+              ${hypeSvg}
+              <span class="${isHyped ? 'font-semibold' : 'font-medium'}">${c.hypeCount > 0 ? c.hypeCount : 'Hype'}</span>
+            </button>
+            <div class="flex items-center gap-2 text-[10.5px]" style="color: var(--text-muted);">
+              ${!isOwn && isUserSignedIn() ? `<button type="button" data-mw-comment-report-open="${escapeHtml(c.id)}" class="hover:opacity-75">Şikâyet Et</button>` : ''}
+              ${canDel ? (confirmDel ? `
+                <button type="button" data-mw-comment-delete-confirm="${escapeHtml(c.id)}" data-mw-word-id="${escapeHtml(c.wordId)}" class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Sil</button>
+                <button type="button" data-mw-comment-delete-cancel class="hover:opacity-75">Vazgeç</button>
+              ` : `<button type="button" data-mw-comment-delete-ask="${escapeHtml(c.id)}" class="hover:opacity-75">Sil</button>`) : ''}
+            </div>
+          </div>
+          ${reportOpen && !isOwn && isUserSignedIn() ? `
+            <div class="pt-1.5 space-y-1.5">
+              <input type="text" data-mw-comment-report-input="${escapeHtml(c.id)}" maxlength="200" value="${escapeHtml(state.missingCommentReportReason || '')}" placeholder="Şikâyet sebebi (isteğe bağlı)..." class="input-field w-full px-2.5 py-1 rounded-lg text-[11px]" />
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-mw-comment-report-submit="${escapeHtml(c.id)}" class="btn-primary px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold">Gönder</button>
+                <button type="button" data-mw-comment-report-cancel class="btn-ghost px-2 py-0.5 rounded-full text-[10.5px]">Vazgeç</button>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderMissingWordCard(item) {
+      const linked = findLinkedEntryForMissingWord(item);
+      const isAdded = Boolean(linked) || item.status === 'added';
+      const isHyped = Array.isArray(state.missingWordHypedIds) && state.missingWordHypedIds.includes(item.id);
+      const isExpanded = state.expandedMissingCommentsId === item.id;
+      const isArabic = countArabicBaseLetters(item.displayQuery) > 0;
+      const ts = item.bumpedAt || item.publishedAt || item.createdAt;
+      const confirmClose = state.missingWordConfirmCloseId === item.id;
+      const hypeSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${isHyped ? '2.7' : '2.1'}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+      const commentSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
+      const blockedSet = new Set((state.blockedUsers || []).map(b => b.id));
+      const comments = (state.missingCommentsByWord[item.id] || []).filter(c => !blockedSet.has(c.authorId));
+      const draft = (state.missingCommentDrafts && state.missingCommentDrafts[item.id]) || '';
+      const busy = state.missingCommentBusyId === item.id;
+
+      const commentsHtml = isExpanded ? `
+        <div class="mt-2.5 pt-2.5 border-t hairline space-y-2">
+          ${isUserSignedIn() ? `
+            <div class="space-y-1.5">
+              <textarea dir="auto" rows="2" maxlength="${MISSING_COMMENT_MAX_CHARS}" data-mw-comment-input="${escapeHtml(item.id)}" placeholder="Türkçe veya Arapça bilgi / açıklama ekle..." class="input-field w-full px-3 py-2 rounded-xl text-[12.5px] leading-relaxed resize-none" style="unicode-bidi: plaintext;">${escapeHtml(draft)}</textarea>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10.5px]" style="color: var(--text-muted);">${isUserAuthority() ? 'En çok Hype alan yorum üstte görünür' : 'Link yalnızca yetkililere açık · en çok Hype üstte'}</span>
+                <button type="button" data-mw-comment-submit="${escapeHtml(item.id)}" class="btn-primary px-3 py-1 rounded-full text-[11px] font-semibold shrink-0" ${busy ? 'disabled style="opacity:0.5;"' : ''}>${busy ? 'Gönderiliyor...' : 'Yorum Yap'}</button>
+              </div>
+            </div>
+          ` : `
+            <div class="py-1.5 flex items-center justify-between gap-2 text-[11px]" style="color: var(--text-muted);">
+              <span>Yorum yazmak veya Hype vermek için giriş yap.</span>
+              <button type="button" data-mw-guest-signin class="btn-primary px-2.5 py-1 rounded-full text-[10.5px] font-semibold shrink-0">Giriş Yap</button>
+            </div>
+          `}
+          ${state.missingCommentsLoadingId === item.id && comments.length === 0 ? `
+            <p class="py-3 text-center text-[11px]" style="color: var(--text-muted);">Yorumlar yükleniyor...</p>
+          ` : (comments.length === 0 ? `
+            <p class="py-2 text-center text-[11px]" style="color: var(--text-muted);">Henüz yorum yok. İlk bilgiyi sen paylaşabilirsin.</p>
+          ` : `
+            <div class="divide-y hairline">
+              ${comments.map(renderMissingWordCommentItem).join('')}
+            </div>
+          `)}
+        </div>
+      ` : '';
+
+      return `
+        <article class="px-4 py-3.5 space-y-2" data-mw-card-id="${escapeHtml(item.id)}">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-1.5 min-w-0 text-[11px]" style="color: var(--text-muted);">
+              <span class="px-2 py-0.5 rounded-full font-semibold shrink-0" style="background-color: var(--badge-bg); color: var(--text-secondary);">Aranan kelime</span>
+              ${ts ? `<span class="shrink-0">· ${escapeHtml(formatRelativeTr(ts))}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${isAdded ? (linked ? `
+                <button type="button" data-mw-open-linked="${escapeHtml(linked.id)}" class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Eklendi ✓</button>
+              ` : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Eklendi ✓</span>`) : ''}
+              ${isUserAuthority() && !isAdded ? (confirmClose ? `
+                <div class="inline-flex items-center gap-1 text-[10.5px]">
+                  <button type="button" data-mw-close-confirm="${escapeHtml(item.id)}" class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Kapat</button>
+                  <button type="button" data-mw-close-cancel style="color: var(--text-muted);">Vazgeç</button>
+                </div>
+              ` : `<button type="button" data-mw-close-ask="${escapeHtml(item.id)}" class="text-[11px] transition-opacity hover:opacity-70" style="color: var(--text-muted);">Kapat</button>`) : ''}
+            </div>
+          </div>
+
+          <p dir="auto" class="${isArabic ? `ar-text ${arFontClass()} text-[22px] leading-snug text-right` : 'text-[16px] font-semibold leading-snug text-left'} break-words" style="color: var(--text); unicode-bidi: plaintext;">
+            ${linked ? `<button type="button" data-mw-open-linked="${escapeHtml(linked.id)}" class="${isArabic ? 'text-right' : 'text-left'} hover:opacity-75 transition-opacity">${escapeHtml(item.displayQuery)}</button>` : escapeHtml(item.displayQuery)}
+          </p>
+
+          <div class="flex items-center justify-between gap-2 pt-0.5">
+            <div class="flex items-center gap-2">
+              <button type="button" data-mw-hype="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--inv-text)' : 'var(--text-muted)'}; background-color: ${isHyped ? 'var(--inv-bg)' : 'transparent'}; font-variant-numeric: tabular-nums;" aria-pressed="${isHyped}">
+                ${hypeSvg}
+                <span class="${isHyped ? 'font-semibold' : 'font-medium'}">${item.hypeCount > 0 ? item.hypeCount : 'Hype'}</span>
+              </button>
+              <button type="button" data-mw-toggle-comments="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isExpanded ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;">
+                ${commentSvg}
+                <span class="${isExpanded ? 'font-semibold' : 'font-medium'}">${item.commentCount > 0 ? `Yorum (${item.commentCount})` : 'Yorum'}</span>
+              </button>
+            </div>
+            ${!isAdded ? `<button type="button" data-mw-add-word="${escapeHtml(item.displayQuery)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0">Ekle</button>` : ''}
+          </div>
+          ${commentsHtml}
+        </article>
+      `;
+    }
+
+    function getUnifiedFeedTimeline() {
+      const posts = getFilteredFeedPosts().map(p => ({
+        _kind: 'post',
+        _sortTs: p.createdAt ? new Date(p.createdAt).getTime() : 0,
+        data: p
+      }));
+      if (state.feedFilter === 'authority') {
+        return posts;
+      }
+      const missing = (Array.isArray(state.missingWords) ? state.missingWords : [])
+        .filter(w => w && w.id && w.status !== 'closed')
+        .map(w => ({
+          _kind: 'missing',
+          _sortTs: new Date(w.bumpedAt || w.publishedAt || w.createdAt || 0).getTime(),
+          data: w
+        }));
+      return [...posts, ...missing].sort((a, b) => b._sortTs - a._sortTs);
+    }
+
     function renderFeedListInnerHtml() {
-      const items = getFilteredFeedPosts();
+      const timeline = getUnifiedFeedTimeline();
       if (state.feedSchemaMissing) {
         return `
           <div class="px-6 py-10 text-center space-y-1.5">
@@ -5126,10 +5721,10 @@
           </div>
         `;
       }
-      if (state.feedLoading && items.length === 0) {
+      if (state.feedLoading && timeline.length === 0) {
         return `<div class="px-4 py-10 text-center text-xs" style="color: var(--text-muted);">Akış yükleniyor...</div>`;
       }
-      if (items.length === 0) {
+      if (timeline.length === 0) {
         const isAuthFilter = state.feedFilter === 'authority';
         return `
           <div class="px-6 py-10 text-center space-y-1.5">
@@ -5147,7 +5742,10 @@
           </div>
         </div>
       ` : '';
-      return `<div class="divide-y hairline">${items.map(renderFeedPostItem).join('')}</div>${missingBannerHtml}`;
+      const cardsHtml = timeline.map(entry =>
+        entry._kind === 'missing' ? renderMissingWordCard(entry.data) : renderFeedPostItem(entry.data)
+      ).join('');
+      return `<div class="divide-y hairline">${cardsHtml}</div>${missingBannerHtml}`;
     }
 
     function bindFeedListEvents(container) {
@@ -5294,13 +5892,171 @@
           refreshFeedViewSafely();
         });
       });
+
+      container.querySelectorAll('[data-mw-hype]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwHype;
+          if (wid) toggleMissingWordHype(wid);
+        });
+      });
+
+      container.querySelectorAll('[data-mw-toggle-comments]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwToggleComments;
+          if (!wid) return;
+          if (state.expandedMissingCommentsId === wid) {
+            state.expandedMissingCommentsId = null;
+            refreshFeedViewSafely();
+          } else {
+            state.expandedMissingCommentsId = wid;
+            refreshFeedViewSafely();
+            loadMissingWordComments(wid);
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-mw-guest-signin]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          openAuthModal('Yorum yazmak veya Hype vermek için Google hesabınla giriş yap.');
+        });
+      });
+
+      container.querySelectorAll('[data-mw-add-word]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.pendingAddPrefillWord = btn.dataset.mwAddWord || '';
+          state.detailHistory = [];
+          state.selectedWordId = null;
+          state.tab = 'add';
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
+
+      container.querySelectorAll('[data-mw-open-linked]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwOpenLinked;
+          if (!wid) return;
+          state.feedReturnFromDetail = true;
+          state.feedReturnScrollY = window.scrollY || 0;
+          state.detailHistory = [];
+          state.selectedWordId = wid;
+          state.showCommentsPage = false;
+          state.replyToCommentId = null;
+          state.commentContextTarget = null;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
+
+      container.querySelectorAll('[data-mw-close-ask]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.missingWordConfirmCloseId = btn.dataset.mwCloseAsk || null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-close-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.missingWordConfirmCloseId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-close-confirm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwCloseConfirm;
+          if (wid) closeMissingWord(wid);
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-input]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const wid = inp.dataset.mwCommentInput;
+          if (!wid) return;
+          state.missingCommentDrafts = { ...state.missingCommentDrafts, [wid]: inp.value };
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-submit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwCommentSubmit;
+          if (wid) submitMissingWordComment(wid);
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-hype]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.mwCommentHype;
+          const wid = btn.dataset.mwWordId;
+          if (cid && wid) toggleMissingWordCommentHype(cid, wid);
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-delete-ask]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.missingCommentConfirmDeleteId = btn.dataset.mwCommentDeleteAsk || null;
+          state.missingCommentReportId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-delete-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.missingCommentConfirmDeleteId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-delete-confirm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.mwCommentDeleteConfirm;
+          const wid = btn.dataset.mwWordId;
+          if (cid && wid) deleteMissingWordComment(cid, wid);
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-report-open]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.missingCommentReportId = btn.dataset.mwCommentReportOpen || null;
+          state.missingCommentReportReason = '';
+          state.missingCommentConfirmDeleteId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-report-input]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          state.missingCommentReportReason = inp.value;
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-report-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.missingCommentReportId = null;
+          state.missingCommentReportReason = '';
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-comment-report-submit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.mwCommentReportSubmit;
+          if (cid) submitMissingWordCommentReport(cid, state.missingCommentReportReason);
+        });
+      });
     }
 
     function refreshFeedViewSafely() {
       if (state.tab !== 'profile' || state.viewingProfileUserId || state.profileTab !== 'feed') return;
       const listEl = document.getElementById('feedListContainer');
       const activeEl = document.activeElement;
-      if (listEl && activeEl && (activeEl.id === 'feedComposerInput' || activeEl.dataset.feedReportInput)) {
+      if (listEl && activeEl && (
+        activeEl.id === 'feedComposerInput'
+        || (activeEl.dataset && (activeEl.dataset.feedReportInput || activeEl.dataset.mwCommentInput || activeEl.dataset.mwCommentReportInput))
+      )) {
+        if (activeEl.dataset && (activeEl.dataset.mwCommentInput || activeEl.dataset.mwCommentReportInput)) {
+          return;
+        }
         listEl.innerHTML = renderFeedListInnerHtml();
         bindFeedListEvents(listEl);
         return;
@@ -5356,6 +6112,11 @@
       if (!force && !state.feedLoadedOnce && state.feedPosts.length === 0) {
         const cached = loadFeedCache();
         if (cached.length > 0) state.feedPosts = cached;
+        const cachedMissing = loadMissingWordsCache();
+        if (cachedMissing.length > 0 && state.missingWords.length === 0) state.missingWords = cachedMissing;
+      }
+      if (!Array.isArray(state.missingReportedLocalKeys) || state.missingReportedLocalKeys.length === 0) {
+        state.missingReportedLocalKeys = loadMissingReportedKeys();
       }
       const sb = initSupabaseClient();
       if (!sb || !navigator.onLine) {
@@ -5363,14 +6124,17 @@
         return;
       }
       state.feedLoading = true;
-      if (state.feedPosts.length === 0) refreshFeedViewSafely();
+      if (state.feedPosts.length === 0 && state.missingWords.length === 0) refreshFeedViewSafely();
       try {
-        const { data, error } = await sb
-          .from('feed_posts')
-          .select('id, author_id, body, hype_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
-          .eq('is_hidden', false)
-          .order('created_at', { ascending: false })
-          .limit(80);
+        const [{ data, error }] = await Promise.all([
+          sb
+            .from('feed_posts')
+            .select('id, author_id, body, hype_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
+            .eq('is_hidden', false)
+            .order('created_at', { ascending: false })
+            .limit(80),
+          loadMissingWords()
+        ]);
         if (error) {
           const msg = String(error.message || '').toLowerCase();
           if (error.code === '42P01' || msg.includes('does not exist') || msg.includes('feed_posts')) {
@@ -5408,6 +6172,20 @@
                 state.feedLoadedOnce = false;
               }
             }, 400);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'missing_words' }, () => {
+            clearTimeout(feedRealtimeTimer);
+            feedRealtimeTimer = setTimeout(() => {
+              if (state.tab === 'profile' && state.profileTab === 'feed' && !state.viewingProfileUserId) {
+                loadMissingWords().then(() => refreshFeedViewSafely());
+              }
+            }, 400);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'missing_word_comments' }, (payload) => {
+            const wid = (payload && ((payload.new && payload.new.word_id) || (payload.old && payload.old.word_id))) || null;
+            if (wid && state.expandedMissingCommentsId === wid && state.tab === 'profile' && state.profileTab === 'feed') {
+              loadMissingWordComments(wid);
+            }
           })
           .subscribe();
       } catch {}
@@ -5740,6 +6518,13 @@
       state.feedReportPostId = null;
       state.feedReportReason = '';
       state.showBlockedManager = false;
+      state.missingWordHypedIds = [];
+      state.missingCommentHypedIds = [];
+      state.missingCommentDrafts = {};
+      state.missingWordConfirmCloseId = null;
+      state.missingCommentConfirmDeleteId = null;
+      state.missingCommentReportId = null;
+      state.missingCommentReportReason = '';
       clearProfileActivityCache();
       clearMyContributionsCache();
       syncCommentsDockAvatar();
@@ -6082,6 +6867,7 @@
         syncCommentsDockAvatar();
         return;
       }
+      state.missingReportedLocalKeys = loadMissingReportedKeys();
       loadApprovedContributions();
       subscribeContributionsRealtime();
       subscribeFeedRealtime();
@@ -7093,12 +7879,15 @@
         </div>
       ` : '';
 
+      const curNormForMissing = normalizeSearch(state.searchQuery || '');
+      const alreadyReportedMissing = curNormForMissing && Array.isArray(state.missingReportedLocalKeys) && state.missingReportedLocalKeys.includes(curNormForMissing);
       const listHtml = !hasQuery ? '' : (filtered.length === 0 ? `
         ${lockedHintHtml}
         <div class="card-surface rounded-2xl p-6 text-center space-y-3 mt-2">
           <p class="text-sm font-medium">${lockedMatches.length > 0 ? 'Aktif sözlükte eşleşme yok' : `“${escapeHtml(state.searchQuery)}” için sonuç bulunamadı`}</p>
           <p class="text-xs" style="color: var(--text-muted);">Harekeli veya harekesiz yazabilirsiniz. İsterseniz “+” ile başka lehçe indirebilir veya bu kelimeyi ekleyebilirsiniz.</p>
-          <div class="flex items-center justify-center gap-2">
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button id="missingWordReportBtn" type="button" class="btn-ghost px-4 py-2 rounded-full text-xs font-medium" ${alreadyReportedMissing ? 'disabled style="opacity:0.45;"' : ''}>Bulamadım</button>
             <button id="emptyDialectBtn" class="btn-ghost px-4 py-2 rounded-full text-xs font-medium">+ Lehçe İndir</button>
             <button id="emptyAddBtn" class="btn-primary px-4 py-2 rounded-full text-xs font-medium">Yeni Kelime Ekle</button>
           </div>
@@ -7241,7 +8030,10 @@
               ${listHtml}
             </div>
             ${filtered.length > 0 ? `
-              <p class="pt-3 pb-2 text-center text-xs" style="color: var(--text-muted);">${filtered.length} kelime</p>
+              <div class="pt-3 pb-3 flex flex-col items-center gap-2">
+                <p class="text-center text-xs" style="color: var(--text-muted);">${filtered.length} kelime</p>
+                <button id="missingWordReportBtn" type="button" class="btn-ghost px-4 py-1.5 rounded-full text-xs font-medium" ${alreadyReportedMissing ? 'disabled style="opacity:0.45;"' : ''}>Bulamadım</button>
+              </div>
             ` : ''}
           ` : ''}
         </div>
@@ -7319,6 +8111,17 @@
           window.scrollTo({ top: 0, behavior: 'instant' });
         });
       });
+
+      const missingWordBtn = document.getElementById('missingWordReportBtn');
+      if (missingWordBtn) {
+        missingWordBtn.addEventListener('click', () => {
+          const qVal = String(state.searchQuery || '').trim();
+          if (!qVal || missingWordBtn.disabled) return;
+          missingWordBtn.disabled = true;
+          missingWordBtn.style.opacity = '0.45';
+          reportMissingWordSilently(qVal);
+        });
+      }
 
       const emptyAddBtn = document.getElementById('emptyAddBtn');
       if (emptyAddBtn) {
@@ -8834,6 +9637,18 @@
       }
       if (fArabic) {
         fArabic.addEventListener('input', updateAddBabSlot);
+      }
+      if (state.pendingAddPrefillWord) {
+        const prefill = String(state.pendingAddPrefillWord).trim();
+        state.pendingAddPrefillWord = '';
+        if (prefill) {
+          if (countArabicBaseLetters(prefill) > 0 && fArabic) {
+            fArabic.value = prefill;
+          } else {
+            const fMeaning = document.getElementById('fMeaning');
+            if (fMeaning) fMeaning.value = prefill;
+          }
+        }
       }
       if (fRoot) {
         const formatRootInput = (preserveCursor) => {
