@@ -3299,6 +3299,182 @@
       }
     }
 
+    function applyUserMinPrepBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+      const pushPrep = (target, pr) => {
+        if (!target) return;
+        if (!Array.isArray(target.prepositions)) target.prepositions = [];
+        if (target.prepositions.some(x => x.id === pr.id || stripHareke(x.prep || '') === stripHareke(pr.prep || ''))) return;
+        target.prepositions.push(pr);
+      };
+      const pushExample = (target, ex) => {
+        if (!target) return;
+        if (!Array.isArray(target.examples)) target.examples = [];
+        if (target.examples.some(x => x.id === ex.id || stripHareke(x.arabic || '') === stripHareke(ex.arabic || ''))) return;
+        target.examples.push(ex);
+      };
+      const prependMeaning = (target, m) => {
+        if (!target) return;
+        if (!Array.isArray(target.meanings)) target.meanings = [];
+        if (target.meanings.some(x => x.id === m.id || (x.text || '').trim().toLocaleLowerCase('tr') === m.text.trim().toLocaleLowerCase('tr'))) return;
+        target.meanings.unshift(m);
+      };
+      const minNote = (trPhrase) => `Türkçesi "-den" değil, ama Arapçası مِنْ harf-i ceriyle (${trPhrase}) kullanılır.`;
+
+      // 1) حَدَّ (wf_c7abaf6d) — -i sınırladı: حَدَّ مِنْ
+      const hadda = byId.get('wf_c7abaf6d');
+      if (hadda) {
+        hadda.verbForms = {
+          ...(hadda.verbForms || {}),
+          maziTr: 'Sınırladı',
+          muzariTr: 'Sınırlıyor',
+          masdarTr: 'Sınırlamak',
+          emirTr: 'Sınırla'
+        };
+        const m0 = (hadda.meanings || []).find(m => m.id === 'wy_aacc5b_m1');
+        if (m0 && !m0.note) m0.note = minNote('-i sınırladı');
+        pushPrep(hadda, { id: 'p_hadda_min', prep: 'مِنْ', meaning: '-i sınırlamak' });
+      }
+
+      // 2) قَلَّلَ (we_a272eaa1) — -i azalttı: قَلَّلَ مِنْ
+      const qallala = byId.get('we_a272eaa1');
+      if (qallala) {
+        qallala.bab = qallala.bab || 'تفعيل';
+        qallala.verbForms = {
+          ...(qallala.verbForms || {}),
+          maziTr: 'Azalttı',
+          muzariTr: 'Azaltıyor',
+          masdarTr: 'Azaltmak',
+          emirTr: 'Azalt'
+        };
+        prependMeaning(qallala, {
+          id: 'we_a272eaa1_m_min1',
+          text: 'Azaltmak',
+          note: minNote('-i azalttı'),
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0,
+          verified: false,
+          createdAt: '2026-12-30'
+        });
+        pushPrep(qallala, { id: 'p_qallala_min', prep: 'مِنْ', meaning: '-i azaltmak' });
+      }
+
+      // 3) زَادَ (we_c3868b5a) — -i artırdı: زَادَ مِنْ
+      const zada = byId.get('we_c3868b5a');
+      if (zada) {
+        zada.verbForms = {
+          ...(zada.verbForms || {}),
+          maziTr: 'Artırdı',
+          muzariTr: 'Artırıyor',
+          masdarTr: 'Artırmak',
+          emirTr: 'Artır'
+        };
+        prependMeaning(zada, {
+          id: 'we_c3868b5a_m_min1',
+          text: 'Artırmak',
+          note: minNote('-i artırdı'),
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0,
+          verified: false,
+          createdAt: '2026-12-30'
+        });
+        pushPrep(zada, { id: 'p_zada_min', prep: 'مِنْ', meaning: '-i artırmak' });
+      }
+
+      // 4) أَكْثَرَ (we_2d3c4189) — -i çok yaptı: أَكْثَرَ مِنْ
+      const akthara = byId.get('we_2d3c4189');
+      if (akthara) {
+        akthara.bab = akthara.bab || 'إفعال';
+        akthara.verbForms = {
+          ...(akthara.verbForms || {}),
+          maziTr: 'Çok yaptı',
+          muzariTr: 'Çok yapıyor',
+          masdarTr: 'Çok yapmak',
+          emirTr: 'Çok yap'
+        };
+        prependMeaning(akthara, {
+          id: 'we_2d3c4189_m_min1',
+          text: 'Çok yapmak, çoğaltmak',
+          note: minNote('-i çok yaptı'),
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0,
+          verified: false,
+          createdAt: '2026-12-30'
+        });
+        pushPrep(akthara, { id: 'p_akthara_min', prep: 'مِنْ', meaning: '-i çok yapmak' });
+      }
+
+      // 5) اِقْتَرَبَ (wf_dc5027fb) — -e yaklaştı: اقْتَرَبَ مِنْ + örnek cümle
+      const iqtaraba = byId.get('wf_dc5027fb');
+      if (iqtaraba) {
+        iqtaraba.arabic = 'اِقْتَرَبَ';
+        iqtaraba.bab = iqtaraba.bab || 'افتعال';
+        iqtaraba.verbForms = {
+          ...(iqtaraba.verbForms || {}),
+          maziTr: 'Yaklaştı',
+          muzariTr: 'Yaklaşıyor',
+          masdarTr: 'Yaklaşmak',
+          emirTr: 'Yaklaş'
+        };
+        pushPrep(iqtaraba, { id: 'p_iqtaraba_min', prep: 'مِنْ', meaning: '-e yaklaşmak' });
+        pushExample(iqtaraba, {
+          id: 'wf_dc5027fb_ex_min1',
+          arabic: 'اِقْتَرَبَ مِنَ الْبَابِ.',
+          turkish: 'Kapıya yaklaştı.',
+          context: 'Günlük',
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0
+        });
+      }
+
+      // 6) تَعَجَّبَ — -e şaştı: تَعَجَّبَ مِنْ (yeni fiil kaydı)
+      if (!byId.has('w_ub_taajjaba') && !entries.some(e => e.pos === 'Fiil' && stripHareke(e.arabic || '') === 'تعجب')) {
+        const taajjaba = {
+          id: 'w_ub_taajjaba',
+          arabic: 'تَعَجَّبَ',
+          translit: 'te‘accebe',
+          root: 'ع-ج-ب',
+          pos: 'Fiil',
+          bab: 'تفعّل',
+          dialect: 'Fasih',
+          createdAt: '2026-12-30',
+          verbForms: {
+            maziTr: 'Şaştı',
+            muzari: 'يَتَعَجَّبُ',
+            muzariTr: 'Şaşıyor',
+            masdar: 'تَعَجُّبٌ',
+            masdarTr: 'Şaşmak',
+            emir: 'تَعَجَّبْ',
+            emirTr: 'Şaş'
+          },
+          prepositions: [
+            { id: 'p_taajjaba_min', prep: 'مِنْ', meaning: '-e şaşmak' }
+          ],
+          meanings: [
+            {
+              id: 'w_ub_taajjaba_m1',
+              text: 'Şaşmak, hayret etmek',
+              note: minNote('-e şaştı'),
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-30'
+            }
+          ],
+          examples: [],
+          comments: []
+        };
+        entries.push(taajjaba);
+        byId.set(taajjaba.id, taajjaba);
+      }
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -3306,6 +3482,7 @@
     applyTurkishUsageBatch(SEED_ENTRIES);
     applyUserTerbiyesizBatch(SEED_ENTRIES);
     applyUserArdRootBatch(SEED_ENTRIES);
+    applyUserMinPrepBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
