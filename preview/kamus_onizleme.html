@@ -642,6 +642,22 @@
     #app[data-theme="dark"] .fb-section-sep {
       background-color: #3a3a3a;
     }
+    .feed-ar-word {
+      cursor: pointer;
+      border-radius: 4px;
+      transition: background-color 0.12s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .feed-ar-word:active,
+    .feed-ar-word:focus-visible {
+      background-color: var(--badge-bg);
+      outline: none;
+    }
+    @media (hover: hover) {
+      .feed-ar-word:hover {
+        background-color: var(--badge-bg);
+      }
+    }
     /* KAMUS_NOTO_EMOJI_START */
     @font-face {
       font-family: "KamusNotoEmoji";
@@ -3691,7 +3707,11 @@
       feedReportPostId: null,
       feedReportReason: '',
       blockedUsers: [],
-      showBlockedManager: false
+      showBlockedManager: false,
+      feedExpandedIds: [],
+      feedReturnFromDetail: false,
+      feedReturnScrollY: 0,
+      feedMissingWord: null
     };
 
     /* === Favoriler (Çevrimdışı, girişsiz çalışır; ileride liste/etiket, paylaşım ve AI metin için esnek yapı) === */
@@ -4650,13 +4670,19 @@
       }
     }
 
-    /* === Topluluk Akışı (Metin odaklı, günlük sınırsız + 10 sn bekleme, link kısıtı, Hype, şikâyet ve engelleme) === */
+    /* === Topluluk Akışı (Metin + YDS paragraf odaklı, 2.000 kr, günlük sınırsız + 10 sn bekleme, Arapça kelimeye dokun → Detay) === */
     const FEED_CACHE_KEY = 'kamus_feed_cache_v1';
     const BLOCKED_CACHE_KEY = 'kamus_blocked_users_v1';
-    const FEED_MAX_CHARS = 400;
+    const FEED_MAX_CHARS = 2000;
+    const FEED_LONG_ARABIC_THRESHOLD = 400;
+    const FEED_PREVIEW_CHARS = 350;
     const FEED_COOLDOWN_MS = 10000;
     const FEED_LINK_DETECT_RE = /(https?:\/\/|www\.|t\.me\/|bit\.ly\/|tinyurl\.com\/|[a-z0-9-]+\.(com|net|org|io|tr|me|co|edu|gov|app|link|info|xyz|dev)(\/|\b))/i;
     const FEED_LINK_MATCH_RE = /(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|t\.me\/[^\s<>"]+)/gi;
+    const FEED_AR_BASE_LETTER_RE = /[\u0621-\u064A\u0671-\u06D3]/g;
+    const FEED_AR_TOKEN_RE = /[\u0621-\u064A\u064B-\u065F\u0670-\u06D3\u0640]+/g;
+    const FEED_AR_PREFIXES = ['وبال', 'فبال', 'وكال', 'فكال', 'ولل', 'فلل', 'وال', 'فال', 'بال', 'كال', 'لل', 'ال', 'وس', 'فس', 'و', 'ف', 'ب', 'ل', 'ك', 'س'];
+    const FEED_AR_SUFFIXES = ['كما', 'كم', 'كن', 'ها', 'هم', 'هن', 'نا', 'ات', 'ون', 'ين', 'ان', 'ه', 'ك', 'ي', 'ة', 'ت', 'ا'];
     let feedRealtimeChannel = null;
     let feedRealtimeTimer = null;
     let feedCooldownInterval = null;
@@ -4667,6 +4693,139 @@
 
     function feedTextHasLink(text) {
       return FEED_LINK_DETECT_RE.test(String(text || ''));
+    }
+
+    function countArabicBaseLetters(text) {
+      const m = String(text || '').match(FEED_AR_BASE_LETTER_RE);
+      return m ? m.length : 0;
+    }
+
+    function getFeedPreviewSlice(text) {
+      const raw = String(text || '');
+      if (raw.length <= FEED_PREVIEW_CHARS) {
+        return { text: raw, truncated: false };
+      }
+      let cut = raw.slice(0, FEED_PREVIEW_CHARS);
+      const lastSpace = Math.max(cut.lastIndexOf('\n'), cut.lastIndexOf(' '));
+      if (lastSpace > Math.floor(FEED_PREVIEW_CHARS * 0.6)) {
+        cut = cut.slice(0, lastSpace);
+      }
+      return { text: cut.trimEnd() + '…', truncated: true };
+    }
+
+    function getFeedArabicLookupCandidates(rawWord) {
+      const base = normalizeSearch(rawWord).replace(/\s+/g, '');
+      if (!base || base.length < 2) return [];
+      const seen = new Set();
+      const ordered = [];
+      const push = (val) => {
+        if (!val || val.length < 2 || seen.has(val)) return;
+        seen.add(val);
+        ordered.push(val);
+      };
+      const addVariants = (w) => {
+        push(w);
+        if (w.endsWith('ت') && w.length >= 3) push(w.slice(0, -1) + 'ه');
+        if (w.endsWith('ه') && w.length >= 3) push(w.slice(0, -1) + 'ت');
+      };
+
+      // 1. Önce en saf hali
+      addVariants(base);
+
+      // 2. Tek ön ek soyma (ör. وَالْكِتَابُ -> كتاب, لِلْهُجُومِ -> هجوم)
+      const afterPrefix = [];
+      for (const pre of FEED_AR_PREFIXES) {
+        if (base.startsWith(pre) && base.length - pre.length >= 2) {
+          const stem = base.slice(pre.length);
+          addVariants(stem);
+          afterPrefix.push(stem);
+          if ((pre === 'لل' || pre === 'ولل' || pre === 'فلل') && stem.length >= 2) {
+            addVariants('ال' + stem);
+          }
+        }
+      }
+
+      // 3. Tek son ek soyma (ör. مَدْرَسَتِهِ -> مدرسة)
+      for (const suf of FEED_AR_SUFFIXES) {
+        if (base.endsWith(suf) && base.length - suf.length >= 2) {
+          addVariants(base.slice(0, -suf.length));
+        }
+      }
+
+      // 4. Birleşik ön ek + son ek soyma (ör. وَبِالْمَدْرَسَةِ -> مدرسه)
+      for (const pStem of afterPrefix) {
+        for (const suf of FEED_AR_SUFFIXES) {
+          if (pStem.endsWith(suf) && pStem.length - suf.length >= 2) {
+            addVariants(pStem.slice(0, -suf.length));
+          }
+        }
+      }
+
+      return ordered;
+    }
+
+    function findEntryForFeedArabicWord(rawWord) {
+      const cleanRaw = String(rawWord || '').replace(/[\u0640\s]+/g, '').trim();
+      const candidates = getFeedArabicLookupCandidates(rawWord);
+      if (candidates.length === 0) return null;
+      const pools = [getAvailableEntries(), state.entries];
+      for (const pool of pools) {
+        if (!Array.isArray(pool) || pool.length === 0) continue;
+        // 0. Önce harekeli tam eşleşme (ör. تَعَرَّضَ → fiil, تَعَرُّض → isim)
+        if (cleanRaw) {
+          const exactVowelled = pool.find(e => {
+            if (!e || !e.arabic) return false;
+            const arRaw = String(e.arabic).replace(/[\u0640\s]+/g, '').trim();
+            return arRaw === cleanRaw;
+          });
+          if (exactVowelled) return exactVowelled;
+        }
+        // 1. Her aday için ana Arapça kelimede tam harekesiz eşleşme
+        for (const cand of candidates) {
+          const exact = pool.find(e => e && e.arabic && normalizeSearch(e.arabic) === cand);
+          if (exact) return exact;
+          // "عَرَّضَ لِـ" gibi edatlı kayıtlarda ilk kelimeyle eşleştir
+          const prepMatch = pool.find(e => {
+            if (!e || !e.arabic) return false;
+            const parts = normalizeSearch(e.arabic).split(' ');
+            return parts.length === 2 && parts[0] === cand && parts[1].length <= 2;
+          });
+          if (prepMatch) return prepMatch;
+        }
+        // 2. Ardından çoğul / ek formlarında ara
+        for (const cand of candidates) {
+          const pluralHit = pool.find(e => {
+            if (!e) return false;
+            const plurals = (e._searchKey && Array.isArray(e._searchKey.plurals))
+              ? e._searchKey.plurals
+              : extractPluralsFromEntry(e);
+            return plurals.some(pl => normalizeSearch(pl) === cand);
+          });
+          if (pluralHit) return pluralHit;
+        }
+      }
+      return null;
+    }
+
+    function openFeedArabicWord(rawWord) {
+      const clean = String(rawWord || '').trim();
+      if (!clean) return;
+      const matched = findEntryForFeedArabicWord(clean);
+      if (matched && matched.id) {
+        state.feedMissingWord = null;
+        state.feedReturnFromDetail = true;
+        state.feedReturnScrollY = window.scrollY || 0;
+        state.detailHistory = [];
+        state.selectedWordId = matched.id;
+        state.showCommentsPage = false;
+        state.replyToCommentId = null;
+        state.commentContextTarget = null;
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        return;
+      }
+      state.feedMissingWord = clean;
+      refreshFeedViewSafely();
     }
 
     function renderMonoEmojis(safeHtml) {
@@ -4680,16 +4839,40 @@
       }
     }
 
+    function renderFeedTextSegment(rawSeg) {
+      const seg = String(rawSeg ?? '');
+      if (!seg) return '';
+      let out = '';
+      let lastIdx = 0;
+      FEED_AR_TOKEN_RE.lastIndex = 0;
+      let m;
+      while ((m = FEED_AR_TOKEN_RE.exec(seg)) !== null) {
+        const before = seg.slice(lastIdx, m.index);
+        if (before) out += renderMonoEmojis(escapeHtml(before));
+        const tok = m[0];
+        if (countArabicBaseLetters(tok) >= 2) {
+          const safeTok = escapeHtml(tok);
+          out += `<span role="button" tabindex="0" class="feed-ar-word" data-feed-ar-word="${safeTok}">${safeTok}</span>`;
+        } else {
+          out += renderMonoEmojis(escapeHtml(tok));
+        }
+        lastIdx = m.index + tok.length;
+      }
+      const rest = seg.slice(lastIdx);
+      if (rest) out += renderMonoEmojis(escapeHtml(rest));
+      return out;
+    }
+
     function renderFeedBodyText(text, isAuthorAuthority) {
       const raw = String(text ?? '');
-      if (!isAuthorAuthority) return renderCommentText(raw);
+      if (!isAuthorAuthority) return renderFeedTextSegment(raw);
       let out = '';
       let lastIdx = 0;
       FEED_LINK_MATCH_RE.lastIndex = 0;
       let match;
       while ((match = FEED_LINK_MATCH_RE.exec(raw)) !== null) {
         const before = raw.slice(lastIdx, match.index);
-        if (before) out += renderMonoEmojis(escapeHtml(before));
+        if (before) out += renderFeedTextSegment(before);
         let urlRaw = match[0];
         let trail = '';
         while (/[.,;:!?)]$/.test(urlRaw)) {
@@ -4700,13 +4883,13 @@
         if (/^https?:\/\//i.test(href)) {
           out += `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer nofollow" class="underline underline-offset-2 break-all transition-opacity hover:opacity-70" style="color: var(--text);">${escapeHtml(urlRaw)}</a>`;
         } else {
-          out += escapeHtml(urlRaw);
+          out += renderFeedTextSegment(urlRaw);
         }
-        if (trail) out += escapeHtml(trail);
+        if (trail) out += renderFeedTextSegment(trail);
         lastIdx = match.index + match[0].length;
       }
       const rest = raw.slice(lastIdx);
-      if (rest) out += renderMonoEmojis(escapeHtml(rest));
+      if (rest) out += renderFeedTextSegment(rest);
       return out;
     }
 
@@ -4768,14 +4951,20 @@
     function syncFeedComposerButton() {
       const btn = document.getElementById('feedSubmitBtn');
       const countEl = document.getElementById('feedCharCount');
+      const hintEl = document.getElementById('feedArHint');
       const inputEl = document.getElementById('feedComposerInput');
-      const len = inputEl ? inputEl.value.length : (state.feedDraft || '').length;
+      const rawVal = inputEl ? inputEl.value : (state.feedDraft || '');
+      const len = rawVal.length;
       if (countEl) {
         countEl.textContent = `${len}/${FEED_MAX_CHARS}`;
       }
+      const needsArabic = !isUserAuthority() && rawVal.trim().length > FEED_LONG_ARABIC_THRESHOLD && countArabicBaseLetters(rawVal) < 2;
+      if (hintEl) {
+        hintEl.classList.toggle('hidden', !needsArabic);
+      }
       if (!btn) return;
       const cd = getFeedCooldownLeftSec();
-      const hasText = inputEl ? inputEl.value.trim().length > 0 : (state.feedDraft || '').trim().length > 0;
+      const hasText = rawVal.trim().length > 0;
       if (state.feedBusy) {
         btn.textContent = 'Paylaşılıyor...';
         btn.disabled = true;
@@ -4787,7 +4976,7 @@
       } else {
         btn.textContent = 'Paylaş';
         btn.disabled = !hasText;
-        btn.style.opacity = hasText ? '1' : '0.45';
+        btn.style.opacity = (hasText && !needsArabic) ? '1' : '0.45';
       }
     }
 
@@ -4842,8 +5031,17 @@
       if (isAuth && post.authorBadge) subMeta.push(post.authorBadge);
       else if (isAuth) subMeta.push('Yetkili');
 
+      const isExpanded = Array.isArray(state.feedExpandedIds) && state.feedExpandedIds.includes(post.id);
+      const preview = getFeedPreviewSlice(post.body);
+      const displayBody = (!isExpanded && preview.truncated) ? preview.text : post.body;
+      const expandBtnHtml = preview.truncated ? `
+        <button type="button" data-feed-expand="${escapeHtml(post.id)}" class="text-[11.5px] font-semibold underline underline-offset-2 transition-opacity hover:opacity-70" style="color: var(--text-secondary);">
+          ${isExpanded ? 'Kısalt' : 'Devamını oku'}
+        </button>
+      ` : '';
+
       return `
-        <article class="px-4 py-3.5 space-y-2">
+        <article class="px-4 py-3.5 space-y-2" data-feed-post-id="${escapeHtml(post.id)}">
           <div class="flex items-start gap-2.5">
             <button type="button" data-feed-open-profile="${escapeHtml(post.authorId)}" class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-opacity hover:opacity-75" style="background-color: ${isAuth ? 'var(--inv-bg)' : 'var(--badge-bg)'}; color: ${isAuth ? 'var(--inv-text)' : 'var(--text)'};" aria-label="${escapeHtml(post.authorName)} profilini aç">
               ${escapeHtml(initial)}
@@ -4863,7 +5061,8 @@
                 ` : ''}
               </div>
               ${isAuth && subMeta.length > 0 ? `<p class="text-[10.5px] -mt-0.5 truncate sm:hidden" style="color: var(--text-muted);">${escapeHtml(subMeta.join(' · '))}</p>` : ''}
-              <p class="text-[14px] leading-relaxed whitespace-pre-wrap break-words" style="color: var(--text);">${renderFeedBodyText(post.body, isAuth)}</p>
+              <p dir="auto" class="text-[14px] leading-relaxed whitespace-pre-wrap break-words" style="color: var(--text); unicode-bidi: plaintext;">${renderFeedBodyText(displayBody, isAuth)}</p>
+              ${expandBtnHtml}
 
               <div class="flex items-center justify-between gap-3 pt-1">
                 <button type="button" data-feed-hype="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--inv-text)' : 'var(--text-muted)'}; background-color: ${isHyped ? 'var(--inv-bg)' : 'transparent'}; font-variant-numeric: tabular-nums;" aria-pressed="${isHyped}">
@@ -4939,11 +5138,47 @@
           </div>
         `;
       }
-      return `<div class="divide-y hairline">${items.map(renderFeedPostItem).join('')}</div>`;
+      const missingBannerHtml = state.feedMissingWord ? `
+        <div id="feedMissingWordBar" class="fixed left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-[400px] px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2.5" style="bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); background-color: var(--inv-bg); color: var(--inv-text); box-shadow: 0 8px 24px rgba(0,0,0,0.28);">
+          <span class="text-xs min-w-0 truncate">“<span class="ar-text ${arFontClass()}" dir="rtl">${escapeHtml(state.feedMissingWord)}</span>” sözlükte yok</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-feed-missing-search="${escapeHtml(state.feedMissingWord)}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--bg); color: var(--text);">Aramada Bak</button>
+            <button type="button" data-feed-missing-close class="px-1.5 py-1 text-[11px] opacity-75 hover:opacity-100" aria-label="Kapat">✕</button>
+          </div>
+        </div>
+      ` : '';
+      return `<div class="divide-y hairline">${items.map(renderFeedPostItem).join('')}</div>${missingBannerHtml}`;
     }
 
     function bindFeedListEvents(container) {
       if (!container) return;
+
+      container.querySelectorAll('[data-feed-ar-word]').forEach(el => {
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const w = el.dataset.feedArWord;
+          if (w) openFeedArabicWord(w);
+        });
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            const w = el.dataset.feedArWord;
+            if (w) openFeedArabicWord(w);
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-feed-expand]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.feedExpand;
+          if (!pid) return;
+          const list = Array.isArray(state.feedExpandedIds) ? state.feedExpandedIds : [];
+          state.feedExpandedIds = list.includes(pid)
+            ? list.filter(id => id !== pid)
+            : [...list, pid];
+          refreshFeedViewSafely();
+        });
+      });
 
       container.querySelectorAll('[data-feed-open-profile]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -5034,6 +5269,29 @@
           const uidVal = btn.dataset.feedBlockUser;
           const uName = btn.dataset.feedBlockName || 'Üye';
           if (uidVal) blockFeedUser(uidVal, uName);
+        });
+      });
+
+      container.querySelectorAll('[data-feed-missing-search]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const q = btn.dataset.feedMissingSearch || '';
+          state.feedMissingWord = null;
+          state.feedReturnFromDetail = false;
+          state.tab = 'search';
+          state.selectedWordId = null;
+          state.searchQuery = q;
+          state.visibleCount = PAGE_SIZE;
+          const inp = document.getElementById('searchInput');
+          if (inp) inp.value = q;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
+
+      container.querySelectorAll('[data-feed-missing-close]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.feedMissingWord = null;
+          refreshFeedViewSafely();
         });
       });
     }
@@ -5178,6 +5436,10 @@
         showToast(`En fazla ${FEED_MAX_CHARS} karakter yazabilirsin`);
         return false;
       }
+      if (!isUserAuthority() && text.length > FEED_LONG_ARABIC_THRESHOLD && countArabicBaseLetters(text) < 2) {
+        showToast(`Uzun paylaşımlar Arapça metin içermeli (kısa notlar ${FEED_LONG_ARABIC_THRESHOLD} kr)`);
+        return false;
+      }
       if (!isUserAuthority() && feedTextHasLink(text)) {
         showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
         return false;
@@ -5208,6 +5470,8 @@
             state.feedCooldownUntil = Date.now() + waitSec * 1000;
             startFeedCooldownTicker();
             showToast(`Kısa nefes payı: ${waitSec} sn sonra tekrar dene`);
+          } else if (data.error === 'arabic_required_long') {
+            showToast(`Uzun paylaşımlar Arapça metin içermeli (kısa notlar ${FEED_LONG_ARABIC_THRESHOLD} kr)`);
           } else if (data.error === 'links_authority_only') {
             showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
           } else if (data.error === 'too_long') {
@@ -9044,21 +9308,25 @@
         const noticeHtml = `
           <div class="px-4 py-2 border-b hairline flex items-center gap-1.5 text-[11px] leading-snug" style="background-color: var(--surface-subtle); color: var(--text-muted);">
             ${infoSvg}
-            <span>Akış topluluk paylaşımıdır · Onaylı bilgiler kelime kartlarındadır.</span>
+            <span>Topluluk paylaşımıdır · Onaylı bilgiler kartlarda · Arapça kelimelere dokun.</span>
           </div>
         `;
-        const draftLen = (state.feedDraft || '').length;
+        const draftRaw = String(state.feedDraft || '');
+        const draftLen = draftRaw.length;
         const cdLeft = getFeedCooldownLeftSec();
-        const canSubmitNow = !state.feedBusy && cdLeft === 0 && String(state.feedDraft || '').trim().length > 0;
+        const needsArabicNow = !isUserAuthority() && draftRaw.trim().length > FEED_LONG_ARABIC_THRESHOLD && countArabicBaseLetters(draftRaw) < 2;
+        const canSubmitNow = !state.feedBusy && cdLeft === 0 && draftRaw.trim().length > 0 && !needsArabicNow;
         const composerHtml = signedIn ? `
           <div class="px-4 py-3 border-b hairline space-y-2">
-            <textarea id="feedComposerInput" rows="3" maxlength="${FEED_MAX_CHARS}" placeholder="Bir kelime notu, tuzak veya sınav sorusu paylaş..." class="input-field w-full px-3 py-2.5 rounded-xl text-[13.5px] leading-relaxed resize-none">${escapeHtml(state.feedDraft || '')}</textarea>
+            <textarea id="feedComposerInput" dir="auto" rows="4" maxlength="${FEED_MAX_CHARS}" placeholder="Kelime notu, YDS paragrafı veya kısa alıntı paylaş..." class="input-field w-full px-3 py-2.5 rounded-xl text-[13.5px] leading-relaxed resize-y" style="unicode-bidi: plaintext;">${escapeHtml(draftRaw)}</textarea>
+            <p class="text-[10.5px] leading-snug" style="color: var(--text-muted);">Telifli yazıların tamamı yerine kısa alıntı ve kaynak paylaşın.</p>
+            <p id="feedArHint" class="text-[11px] font-medium leading-snug ${needsArabicNow ? '' : 'hidden'}" style="color: var(--text-secondary);">Uzun paylaşımlar (${FEED_LONG_ARABIC_THRESHOLD}+ kr) Arapça metin içermeli.</p>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0 text-[11px]" style="color: var(--text-muted);">
                 <span id="feedCharCount" style="font-variant-numeric: tabular-nums;">${draftLen}/${FEED_MAX_CHARS}</span>
                 ${!isUserAuthority() ? `<span class="truncate">· Link yalnızca yetkililere açık</span>` : ''}
               </div>
-              <button id="feedSubmitBtn" type="button" class="btn-primary px-4 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-opacity" ${canSubmitNow ? '' : 'disabled'} style="opacity: ${canSubmitNow ? '1' : '0.45'};">
+              <button id="feedSubmitBtn" type="button" class="btn-primary px-4 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-opacity" ${(!state.feedBusy && cdLeft === 0 && draftRaw.trim().length > 0) ? '' : 'disabled'} style="opacity: ${canSubmitNow ? '1' : '0.45'};">
                 ${state.feedBusy ? 'Paylaşılıyor...' : (cdLeft > 0 ? `Bekle (${cdLeft}s)` : 'Paylaş')}
               </button>
             </div>
@@ -9805,11 +10073,21 @@
         state.commentContextTarget = null;
         if (state.detailHistory.length > 0) {
           state.selectedWordId = state.detailHistory.pop();
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
         } else {
           state.selectedWordId = null;
+          const restoreFeedScroll = state.feedReturnFromDetail && state.tab === 'profile' && state.profileTab === 'feed';
+          const savedY = state.feedReturnScrollY || 0;
+          state.feedReturnFromDetail = false;
+          state.feedReturnScrollY = 0;
+          render();
+          if (restoreFeedScroll) {
+            requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'instant' }));
+          } else {
+            window.scrollTo({ top: 0, behavior: 'instant' });
+          }
         }
-        render();
-        window.scrollTo({ top: 0, behavior: 'instant' });
       } else if (state.tab === 'dialects') {
         closeDialectModal();
       } else if (state.tab === 'settings') {

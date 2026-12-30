@@ -2,11 +2,11 @@
 -- Supabase Dashboard -> SQL Editor'de bir kez çalıştırın (çalıştırmadan önce tarayıcı çevirisini kapatın).
 -- Gereksinim: supabase/contributions.sql (public.is_authority ve public.is_admin) daha önce çalıştırılmış olmalı.
 
--- 1. Akış gönderileri tablosu (fotoğraf/video yok, en fazla 400 karakter)
+-- 1. Akış gönderileri tablosu (fotoğraf/video yok, en fazla 2000 karakter)
 create table if not exists public.feed_posts (
   id uuid primary key default gen_random_uuid(),
   author_id uuid not null references public.profiles(id) on delete cascade,
-  body text not null check (char_length(trim(body)) >= 1 and char_length(body) <= 400),
+  body text not null check (char_length(trim(body)) >= 1 and char_length(body) <= 2000),
   hype_count integer not null default 0 check (hype_count >= 0),
   is_hidden boolean not null default false,
   created_at timestamptz not null default now()
@@ -165,7 +165,8 @@ create policy "user_blocks_delete_own"
 
 -- 5. Güvenli gönderi oluşturma RPC
 --    - Google girişi şart
---    - 1..400 karakter
+--    - 1..2000 karakter
+--    - 400 karakteri aşan gönderilerde en az 2 temel Arapça harf şart (Yetkililer muaf)
 --    - Günlük sayı limiti YOK (sınırsız)
 --    - Çift tıklama / bot / spam için gönderiler arası 10 sn bekleme
 --    - Dış bağlantı (link) paylaşımı yalnızca Yetkililere açık
@@ -179,6 +180,7 @@ declare
   v_uid uuid := auth.uid();
   v_body text := trim(coalesce(p_body, ''));
   v_is_auth boolean;
+  v_ar_count integer;
   v_last_at timestamptz;
   v_elapsed numeric;
   v_retry integer;
@@ -193,11 +195,19 @@ begin
     return jsonb_build_object('ok', false, 'error', 'empty_body');
   end if;
 
-  if char_length(v_body) > 400 then
+  if char_length(v_body) > 2000 then
     return jsonb_build_object('ok', false, 'error', 'too_long');
   end if;
 
   v_is_auth := public.is_authority(v_uid);
+
+  -- Uzun gönderilerde (>400 kr) konu dışı saf Türkçe metinleri engelle; Yetkililer muaf
+  if not v_is_auth and char_length(v_body) > 400 then
+    v_ar_count := char_length(regexp_replace(v_body, E'[^\u0621-\u064A\u0671-\u06D3]+', '', 'g'));
+    if v_ar_count < 2 then
+      return jsonb_build_object('ok', false, 'error', 'arabic_required_long');
+    end if;
+  end if;
 
   -- Dış link kısıtı (normal üyeler link paylaşamaz; Türkçe kısaltmalara takılmamak için sıkı kalıp)
   if not v_is_auth and v_body ~* '(https?://|www\.|t\.me/|bit\.ly/|tinyurl\.com/|[a-z0-9-]+\.(com|net|org|io|tr|me|co|edu|gov|app|link|info|xyz|dev)(/|\y))' then
