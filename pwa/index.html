@@ -4929,6 +4929,66 @@
       } catch {}
     }
 
+    function formatAuthorityAdditionFeedText(kind, wordId, payload) {
+      const p = payload && typeof payload === 'object' ? payload : {};
+      const entry = wordId ? state.entries.find(e => e.id === wordId) : null;
+      const ar = String((entry && entry.arabic) || p.wordArabic || p.arabic || '').trim();
+      let text = '';
+      if (kind === 'meaning') {
+        const mText = String(p.text || '').trim();
+        const mNote = String(p.note || '').trim();
+        if (!ar || !mText) return '';
+        text = `Anlam eklendi: ${ar}\n“${mText}”${mNote ? `\n${mNote}` : ''}`;
+      } else if (kind === 'preposition') {
+        const prep = String(p.prep || '').trim();
+        const meaning = String(p.meaning || '').trim();
+        if (!ar || !prep) return '';
+        text = `Harf-i cer eklendi: ${ar}\n${prep}${meaning ? ` — “${meaning}”` : ''}`;
+      } else if (kind === 'example') {
+        const exAr = String(p.arabic || '').trim();
+        const exTr = String(p.turkish || '').trim();
+        if (!ar || !exAr) return '';
+        text = `Örnek cümle eklendi: ${ar}\n${exAr}${exTr ? `\n${exTr}` : ''}`;
+      } else if (kind === 'new_word') {
+        const newAr = String(p.arabic || '').trim();
+        const meaning = String(p.meaning || '').trim();
+        if (!newAr) return '';
+        text = `Yeni kelime eklendi: ${newAr}${meaning ? ` — “${meaning}”` : ''}`;
+      }
+      if (!text) return '';
+      const maxLen = typeof FEED_MAX_CHARS === 'number' ? FEED_MAX_CHARS : 2000;
+      return text.length > maxLen ? `${text.slice(0, maxLen - 1).trimEnd()}…` : text;
+    }
+
+    async function postAuthorityAdditionToFeed(kind, wordId, payload) {
+      try {
+        if (!isUserAuthority() || !navigator.onLine) return false;
+        const sb = initSupabaseClient();
+        if (!sb) return false;
+        const feedText = formatAuthorityAdditionFeedText(kind, wordId, payload);
+        if (!feedText) return false;
+        const { data, error } = await sb.rpc('create_feed_post', { p_body: feedText });
+        if (error || !data || !data.ok) {
+          if (data && data.error === 'cooldown') {
+            const waitSec = Number(data.retry_after_sec) || 10;
+            state.feedCooldownUntil = Date.now() + waitSec * 1000;
+            startFeedCooldownTicker();
+          }
+          return false;
+        }
+        state.feedCooldownUntil = Date.now() + FEED_COOLDOWN_MS;
+        startFeedCooldownTicker();
+        const created = normalizeFeedPostRow(data.post);
+        if (created && created.id) {
+          state.feedPosts = [created, ...state.feedPosts.filter(p => p.id !== created.id)];
+          saveFeedCache(state.feedPosts);
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
     async function submitContribution(kind, wordId, payload) {
       const sb = initSupabaseClient();
       if (!sb) {
@@ -4962,10 +5022,14 @@
         const row = normalizeContributionRow(data);
         state.myContributions = [row, ...state.myContributions.filter(c => c.id !== row.id)];
         saveMyContributionsCache(state.authUser.id, state.myContributions);
+        let postedToFeed = false;
         if (isUserAuthority()) {
           loadPendingContributions();
+          postedToFeed = await postAuthorityAdditionToFeed(kind, wordId, payload);
         }
-        showToast('Katkınız gönderildi · Yetkili onayı sonrası yayınlanacak');
+        showToast(postedToFeed
+          ? 'Katkınız gönderildi · Akışa da düştü'
+          : 'Katkınız gönderildi · Yetkili onayı sonrası yayınlanacak');
         return true;
       } catch {
         showToast('Katkı gönderilemedi, tekrar deneyin');
@@ -8931,6 +8995,12 @@
       }
 
       const sz = getSizeConfig();
+      const isAuthority = isUserAuthority();
+      const askFeedBtnHtml = (kind) => `
+        <button type="button" data-ask-feed="${kind}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-opacity hover:opacity-75 shrink-0" style="border: 1px solid var(--border); color: var(--text-secondary);">
+          <span>Akışa sor</span>
+        </button>
+      `;
       const meanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
 
       const isVerbWithForms = entry.pos === 'Fiil' && entry.verbForms && (entry.verbForms.muzari || entry.verbForms.masdar || entry.verbForms.emir);
@@ -8962,10 +9032,12 @@
         <section class="py-2.5 space-y-1">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-sm font-semibold">${preps.length > 0 ? `Harf-i Cer ile Kullanım (${preps.length})` : 'Harf-i Cer'}</h2>
-            <button id="toggleAddPrepBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddPrep ? 'Vazgeç' : '+ Ekle'}</button>
+            ${isAuthority
+              ? `<button id="toggleAddPrepBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddPrep ? 'Vazgeç' : '+ Ekle'}</button>`
+              : askFeedBtnHtml('prep')}
           </div>
 
-          ${state.showAddPrep ? `
+          ${isAuthority && state.showAddPrep ? `
             <form id="addPrepForm" class="py-2.5 border-b hairline space-y-2">
               <div class="flex items-center gap-2">
                 <input id="newPrepMeaning" required placeholder="Türkçe anlam..." class="input-field flex-[2] min-w-0 rounded-lg px-3 py-2 text-xs" />
@@ -8978,7 +9050,7 @@
           ${preps.length > 0 ? `
             <div class="divide-y hairline">
               ${preps.map(p => {
-                const isEditingPrep = state.editingPrepId === p.id;
+                const isEditingPrep = isAuthority && state.editingPrepId === p.id;
                 if (isEditingPrep) {
                   return `
                     <form data-edit-prep-form="${p.id}" class="py-2.5 space-y-2">
@@ -8999,9 +9071,11 @@
                     <p class="text-sm font-medium leading-snug min-w-0 flex-1">${escapeHtml(p.meaning)}</p>
                     <div class="flex items-center gap-1.5 shrink-0">
                       <span class="ar-text ${arFontClass()}" dir="rtl" style="font-size: ${prepPx}px; line-height: 1.28;">${escapeHtml(displayArabic(p.prep))}</span>
-                      <button type="button" data-start-edit-prep="${p.id}" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" aria-label="Harf-i cer kullanımını düzenle" title="Düzenle" style="color: var(--text-muted);">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                      </button>
+                      ${isAuthority ? `
+                        <button type="button" data-start-edit-prep="${p.id}" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" aria-label="Harf-i cer kullanımını düzenle" title="Düzenle" style="color: var(--text-muted);">
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                        </button>
+                      ` : ''}
                     </div>
                   </div>
                 `;
@@ -9012,7 +9086,7 @@
       ` : '';
 
       const meaningsHtml = meanings.map(m => {
-        const isEditing = state.editingMeaningId === m.id;
+        const isEditing = isAuthority && state.editingMeaningId === m.id;
         const cleanNote = m.note && !isSourceMetaNote(m.note) ? stripRedundantMuzariNote(m.note) : '';
         const showAuthor = m.author && !isSourceAuthor(m.author);
         return `
@@ -9030,20 +9104,26 @@
             ` : `
               <div class="flex items-start justify-between gap-2">
                 <p class="text-[15px] font-semibold leading-snug">${escapeHtml(m.text)}</p>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button data-start-edit-meaning="${m.id}" class="edit-m-btn w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-70" aria-label="Anlamı düzenle" title="Anlamı düzenle" style="color: var(--text-muted);">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                  </button>
-                  ${m.verified ? `
-                    <button data-verify-meaning="${m.id}" class="verify-btn w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-70" aria-label="Doğrulandı" title="Doğrulama işaretini kaldır">
-                      ${verifiedTickSvg(17)}
+                ${isAuthority ? `
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button data-start-edit-meaning="${m.id}" class="edit-m-btn w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-70" aria-label="Anlamı düzenle" title="Anlamı düzenle" style="color: var(--text-muted);">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
                     </button>
-                  ` : `
-                    <button data-verify-meaning="${m.id}" class="verify-btn w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-70" aria-label="Doğrula" title="Doğrula">
-                      <span class="text-base font-bold leading-none" style="color: var(--text);">?</span>
-                    </button>
-                  `}
-                </div>
+                    ${m.verified ? `
+                      <button data-verify-meaning="${m.id}" class="verify-btn w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-70" aria-label="Doğrulandı" title="Doğrulama işaretini kaldır">
+                        ${verifiedTickSvg(17)}
+                      </button>
+                    ` : `
+                      <button data-verify-meaning="${m.id}" class="verify-btn w-7 h-7 flex items-center justify-center transition-opacity hover:opacity-70" aria-label="Doğrula" title="Doğrula">
+                        <span class="text-base font-bold leading-none" style="color: var(--text);">?</span>
+                      </button>
+                    `}
+                  </div>
+                ` : (m.verified ? `
+                  <span class="w-6 h-6 flex items-center justify-center shrink-0" aria-label="Doğrulandı" title="Doğrulandı">
+                    ${verifiedTickSvg(15)}
+                  </span>
+                ` : '')}
               </div>
               ${cleanNote ? `<p class="text-xs leading-snug" style="color: var(--text-secondary);">${escapeHtml(cleanNote)}</p>` : ''}
             `}
@@ -9052,7 +9132,7 @@
       }).join('');
 
       const examplesHtml = entry.examples.length === 0 ? `
-        <p class="text-xs py-1.5" style="color: var(--text-muted);">Henüz örnek cümle eklenmemiş. İlk kullanım örneğini siz paylaşın.</p>
+        <p class="text-xs py-1.5" style="color: var(--text-muted);">${isAuthority ? 'Henüz örnek cümle eklenmemiş. İlk kullanım örneğini siz paylaşın.' : 'Henüz örnek cümle eklenmemiş.'}</p>
       ` : [...entry.examples].sort((a, b) => b.votes - a.votes).map(ex => `
         <div class="py-2 px-1.5 -mx-1.5 space-y-0.5 detail-target-row" data-comment-target-key="example:${escapeHtml(ex.id)}" data-comment-target-type="example" data-comment-target-label="Örnek Cümle" data-comment-target-text="${escapeHtml(ex.arabic)}" data-comment-target-tr="${escapeHtml(ex.turkish)}">
           <div class="flex items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
@@ -9269,12 +9349,14 @@
           <!-- Topluluk Anlamları (kutusuz) -->
           <div class="fb-section-sep" aria-hidden="true"></div>
           <section class="py-2.5 space-y-1">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <h2 class="text-sm font-semibold">Anlamlar (${entry.meanings.length})</h2>
-              <button id="toggleAddMeaningBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddMeaning ? 'Vazgeç' : '+ Anlam Öner'}</button>
+              ${isAuthority
+                ? `<button id="toggleAddMeaningBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddMeaning ? 'Vazgeç' : '+ Anlam Öner'}</button>`
+                : ''}
             </div>
 
-            ${state.showAddMeaning ? `
+            ${isAuthority && state.showAddMeaning ? `
               <form id="addMeaningForm" class="py-2.5 border-b hairline space-y-2">
                 <input id="newMeaningText" required placeholder="Türkçe anlamı yazın..." class="input-field w-full rounded-lg px-3 py-2 text-xs" />
                 <textarea id="newMeaningNote" rows="2" placeholder="Kullanım notu veya çoğul bilgisi (isteğe bağlı)..." class="input-field w-full rounded-lg px-3 py-2 text-xs resize-none"></textarea>
@@ -9294,12 +9376,14 @@
           <!-- Örnek Cümleler (kutusuz) -->
           <div class="fb-section-sep" aria-hidden="true"></div>
           <section class="py-2.5 space-y-1">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <h2 class="text-sm font-semibold">Örnek Cümleler (${entry.examples.length})</h2>
-              <button id="toggleAddExampleBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddExample ? 'Vazgeç' : '+ Örnek Ekle'}</button>
+              ${isAuthority
+                ? `<button id="toggleAddExampleBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddExample ? 'Vazgeç' : '+ Örnek Ekle'}</button>`
+                : askFeedBtnHtml('example')}
             </div>
 
-            ${state.showAddExample ? `
+            ${isAuthority && state.showAddExample ? `
               <form id="addExampleForm" class="py-2.5 border-b hairline space-y-2">
                 <input id="newExArabic" required placeholder="Arapça örnek cümle..." class="input-field ar-text w-full rounded-lg px-3 py-2 text-sm text-right" />
                 <input id="newExTurkish" required placeholder="Türkçe çevirisi..." class="input-field w-full rounded-lg px-3 py-2 text-xs" />
@@ -9473,9 +9557,45 @@
         });
       }
 
+      main.querySelectorAll('[data-ask-feed]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (isUserAuthority()) return;
+          if (!isUserSignedIn()) {
+            openAuthModal('Akışa soru sormak için Google hesabınla giriş yap.');
+            return;
+          }
+          const askType = btn.dataset.askFeed;
+          const arWord = String(entry.arabic || '').trim();
+          state.feedDraft = askType === 'prep'
+            ? `Bu fiil hangi harf-i cer ile kullanılır? ${arWord}`
+            : `Bu kelimeyle örnek cümle paylaşabilir misiniz? ${arWord}`;
+          state.feedReturnFromDetail = false;
+          state.selectedWordId = null;
+          state.showCommentsPage = false;
+          state.replyToCommentId = null;
+          state.commentContextTarget = null;
+          state.viewingProfileUserId = null;
+          state.viewingProfileData = null;
+          state.viewingProfileReturnState = null;
+          state.tab = 'profile';
+          state.profileTab = 'feed';
+          render();
+          loadFeedPosts(false);
+          window.scrollTo({ top: 0, behavior: 'instant' });
+          setTimeout(() => {
+            const composer = document.getElementById('feedComposerInput');
+            if (composer) {
+              composer.focus();
+              try { composer.setSelectionRange(composer.value.length, composer.value.length); } catch {}
+            }
+          }, 60);
+        });
+      });
+
       const toggleAddPrepBtn = document.getElementById('toggleAddPrepBtn');
       if (toggleAddPrepBtn) {
         toggleAddPrepBtn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
           state.showAddPrep = !state.showAddPrep;
           state.editingPrepId = null;
           renderDetailView();
@@ -9486,6 +9606,7 @@
       if (addPrepForm) {
         addPrepForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (!isUserAuthority()) return;
           const prepVal = document.getElementById('newPrepAr').value.trim();
           const meaningVal = document.getElementById('newPrepMeaning').value.trim();
           if (!prepVal || !meaningVal) return;
@@ -9503,6 +9624,7 @@
 
       main.querySelectorAll('[data-start-edit-prep]').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
           state.editingPrepId = btn.dataset.startEditPrep;
           state.showAddPrep = false;
           renderDetailView();
@@ -9518,6 +9640,7 @@
 
       main.querySelectorAll('[data-delete-prep]').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
           const pid = btn.dataset.deletePrep;
           entry.prepositions = (entry.prepositions || []).filter(p => p.id !== pid);
           state.editingPrepId = null;
@@ -9530,6 +9653,7 @@
       main.querySelectorAll('[data-edit-prep-form]').forEach(form => {
         form.addEventListener('submit', (e) => {
           e.preventDefault();
+          if (!isUserAuthority()) return;
           const pid = form.dataset.editPrepForm;
           const prepVal = form.elements.prep.value.trim();
           const meaningVal = form.elements.meaning.value.trim();
@@ -9618,6 +9742,7 @@
 
       document.querySelectorAll('[data-start-edit-meaning]').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
           state.editingMeaningId = btn.dataset.startEditMeaning;
           renderDetailView();
         });
@@ -9633,6 +9758,7 @@
       document.querySelectorAll('[data-edit-meaning-form]').forEach(form => {
         form.addEventListener('submit', (e) => {
           e.preventDefault();
+          if (!isUserAuthority()) return;
           const mid = form.dataset.editMeaningForm;
           const m = entry.meanings.find(x => x.id === mid);
           if (!m) return;
@@ -9650,6 +9776,7 @@
 
       document.querySelectorAll('[data-delete-meaning]').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
           if (entry.meanings.length <= 1) return;
           const mid = btn.dataset.deleteMeaning;
           entry.meanings = entry.meanings.filter(x => x.id !== mid);
@@ -9662,6 +9789,7 @@
 
       document.querySelectorAll('.verify-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
           const mid = btn.dataset.verifyMeaning;
           const m = entry.meanings.find(x => x.id === mid);
           if (!m) return;
@@ -9689,20 +9817,29 @@
         });
       });
 
-      document.getElementById('toggleAddMeaningBtn').addEventListener('click', () => {
-        state.showAddMeaning = !state.showAddMeaning;
-        renderDetailView();
-      });
+      const toggleAddMeaningBtn = document.getElementById('toggleAddMeaningBtn');
+      if (toggleAddMeaningBtn) {
+        toggleAddMeaningBtn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
+          state.showAddMeaning = !state.showAddMeaning;
+          renderDetailView();
+        });
+      }
 
-      document.getElementById('toggleAddExampleBtn').addEventListener('click', () => {
-        state.showAddExample = !state.showAddExample;
-        renderDetailView();
-      });
+      const toggleAddExampleBtn = document.getElementById('toggleAddExampleBtn');
+      if (toggleAddExampleBtn) {
+        toggleAddExampleBtn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
+          state.showAddExample = !state.showAddExample;
+          renderDetailView();
+        });
+      }
 
       const meaningForm = document.getElementById('addMeaningForm');
       if (meaningForm) {
         meaningForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (!isUserAuthority()) return;
           const text = document.getElementById('newMeaningText').value.trim();
           const note = document.getElementById('newMeaningNote').value.trim();
           if (!text) return;
@@ -9722,6 +9859,7 @@
       if (exampleForm) {
         exampleForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (!isUserAuthority()) return;
           const arabic = document.getElementById('newExArabic').value.trim();
           const turkish = document.getElementById('newExTurkish').value.trim();
           const context = document.getElementById('newExContext').value;
