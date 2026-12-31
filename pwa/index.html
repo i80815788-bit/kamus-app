@@ -4077,7 +4077,15 @@
       missingCommentReportId: null,
       missingCommentReportReason: '',
       missingReportedLocalKeys: [],
+      missingFieldsByWord: {},
+      missingFieldHypedIds: [],
+      missingFieldsSchemaMissing: false,
+      expandedMissingField: null,
+      missingFieldDrafts: {},
+      missingFieldBusyKey: null,
+      missingFieldConfirmDeleteId: null,
       pendingAddPrefillWord: '',
+      pendingAddPrefillData: null,
       feedCommentsByPost: {},
       feedCommentHypedIds: [],
       expandedFeedCommentsPostId: null,
@@ -6048,9 +6056,11 @@
           state.missingWords = data.map(normalizeMissingWordRow).filter(x => x && x.id);
           saveMissingWordsCache(state.missingWords);
         }
+        const tasks = [loadMissingWordFields(state.missingWords.map(w => w.id))];
         if (isUserSignedIn()) {
-          await Promise.all([loadMyMissingWordHypes(), loadMyMissingCommentHypes()]);
+          tasks.push(loadMyMissingWordHypes(), loadMyMissingCommentHypes(), loadMyMissingFieldHypes());
         }
+        await Promise.all(tasks);
       } catch {}
     }
 
@@ -6341,6 +6351,256 @@
       `;
     }
 
+    const MISSING_FIELD_META = [
+      { key: 'meaning', label: 'Anlam', maxText: 200 },
+      { key: 'translit', label: 'Okunuş', maxText: 120 },
+      { key: 'root', label: 'Kök', maxText: 40 },
+      { key: 'pos', label: 'Tür', maxText: 20 },
+      { key: 'prep', label: 'Harf-i Cer', maxText: 60, maxExtra: 200 },
+      { key: 'example', label: 'Örnek', maxText: 400, maxExtra: 400 }
+    ];
+    const MISSING_POS_CHOICES = ['İsim', 'Fiil', 'Harf'];
+
+    function normalizeMissingFieldRow(row) {
+      if (!row || typeof row !== 'object') return null;
+      const prof = row.profiles || {};
+      return {
+        id: String(row.id || ''),
+        wordId: String(row.word_id || row.wordId || ''),
+        fieldKey: String(row.field_key || row.fieldKey || ''),
+        valueText: String(row.value_text ?? row.valueText ?? '').trim(),
+        valueExtra: String(row.value_extra ?? row.valueExtra ?? '').trim(),
+        authorId: String(row.author_id || row.authorId || ''),
+        hypeCount: Math.max(0, Number(row.hype_count ?? row.hypeCount ?? 0) || 0),
+        createdAt: row.created_at || row.createdAt || '',
+        updatedAt: row.updated_at || row.updatedAt || '',
+        authorName: String(prof.display_name || row.display_name || row.authorName || 'Üye'),
+        authorRole: String(prof.role || row.role || row.authorRole || 'member'),
+        authorBadge: String(prof.badge || row.badge || row.authorBadge || '')
+      };
+    }
+
+    function sortMissingFieldRows(rows) {
+      return [...(rows || [])].sort((a, b) => {
+        if ((b.hypeCount || 0) !== (a.hypeCount || 0)) return (b.hypeCount || 0) - (a.hypeCount || 0);
+        const tb = b.updatedAt || b.createdAt || '';
+        const ta = a.updatedAt || a.createdAt || '';
+        return tb.localeCompare(ta);
+      });
+    }
+
+    function getMissingWordFieldsFor(wordId, fieldKey = null) {
+      const blockedSet = new Set((state.blockedUsers || []).map(b => b.id));
+      const all = ((state.missingFieldsByWord && state.missingFieldsByWord[wordId]) || [])
+        .filter(f => f && f.id && !blockedSet.has(f.authorId));
+      const filtered = fieldKey ? all.filter(f => f.fieldKey === fieldKey) : all;
+      return sortMissingFieldRows(filtered);
+    }
+
+    function getMissingWordBestFields(wordId) {
+      const best = {};
+      for (const meta of MISSING_FIELD_META) {
+        const list = getMissingWordFieldsFor(wordId, meta.key);
+        best[meta.key] = list.length > 0 ? list[0] : null;
+      }
+      return best;
+    }
+
+    function buildMissingWordAddPrefill(item) {
+      if (!item) return null;
+      const best = getMissingWordBestFields(item.id);
+      const q = String(item.displayQuery || '').trim();
+      const isAr = countArabicBaseLetters(q) > 0;
+      return {
+        wordId: item.id,
+        arabic: isAr ? q : '',
+        pos: best.pos ? best.pos.valueText : '',
+        meaning: best.meaning ? best.meaning.valueText : (!isAr ? q : ''),
+        translit: best.translit ? best.translit.valueText : '',
+        root: best.root ? best.root.valueText : '',
+        prep: best.prep ? best.prep.valueText : '',
+        prepMeaning: best.prep ? best.prep.valueExtra : '',
+        exArabic: best.example ? best.example.valueText : '',
+        exTurkish: best.example ? best.example.valueExtra : ''
+      };
+    }
+
+    async function loadMyMissingFieldHypes() {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !navigator.onLine) {
+        if (!isUserSignedIn()) state.missingFieldHypedIds = [];
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('missing_word_field_hypes')
+          .select('field_id')
+          .eq('user_id', state.authUser.id)
+          .limit(500);
+        if (!error && Array.isArray(data)) {
+          state.missingFieldHypedIds = data.map(r => String(r.field_id));
+        }
+      } catch {}
+    }
+
+    async function loadMissingWordFields(wordIds) {
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) return;
+      const ids = Array.isArray(wordIds) ? wordIds.filter(Boolean).slice(0, 80) : [];
+      if (ids.length === 0) return;
+      try {
+        const { data, error } = await sb
+          .from('missing_word_fields')
+          .select('id, word_id, field_key, value_text, value_extra, author_id, hype_count, created_at, updated_at, profiles!missing_word_fields_author_id_fkey(display_name, role, badge)')
+          .in('word_id', ids)
+          .order('hype_count', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(500);
+        if (error) {
+          const msg = String(error.message || '').toLowerCase();
+          if (error.code === '42P01' || msg.includes('missing_word_fields')) {
+            state.missingFieldsSchemaMissing = true;
+          }
+          return;
+        }
+        state.missingFieldsSchemaMissing = false;
+        const grouped = {};
+        for (const wid of ids) grouped[wid] = [];
+        if (Array.isArray(data)) {
+          for (const raw of data) {
+            const norm = normalizeMissingFieldRow(raw);
+            if (!norm || !norm.id) continue;
+            if (!grouped[norm.wordId]) grouped[norm.wordId] = [];
+            grouped[norm.wordId].push(norm);
+          }
+        }
+        state.missingFieldsByWord = { ...state.missingFieldsByWord, ...grouped };
+      } catch {}
+    }
+
+    async function submitMissingWordField(wordId, fieldKey, rawText, rawExtra = '') {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Bu özellik canlı sürümde aktiftir');
+        return false;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Katkı eklemek için Google hesabınla giriş yap.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Katkı göndermek için internet bağlantısı gerekiyor');
+        return false;
+      }
+      const valText = String(rawText || '').trim();
+      const valExtra = String(rawExtra || '').trim();
+      if (!valText) return false;
+      if (!isUserAuthority() && (feedTextHasLink(valText) || feedTextHasLink(valExtra))) {
+        showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
+        return false;
+      }
+      const busyKey = `${wordId}:${fieldKey}`;
+      if (state.missingFieldBusyKey === busyKey) return false;
+      state.missingFieldBusyKey = busyKey;
+      refreshFeedViewSafely();
+      try {
+        const { data, error } = await sb.rpc('submit_missing_word_field', {
+          p_word_id: wordId,
+          p_field_key: fieldKey,
+          p_value_text: valText,
+          p_value_extra: valExtra || null
+        });
+        if (error || !data) {
+          const msg = String((error && error.message) || '').toLowerCase();
+          if (msg.includes('submit_missing_word_field') || (error && error.code === '42883')) {
+            state.missingFieldsSchemaMissing = true;
+            showToast('Önce Supabase SQL kurulumu (missing_word_fields.sql) yapılmalı');
+          } else {
+            showToast('Kaydedilemedi, tekrar deneyin');
+          }
+          return false;
+        }
+        if (!data.ok) {
+          const errMap = {
+            not_authenticated: 'Önce Google hesabınla giriş yap',
+            cooldown: 'Birkaç saniye bekleyip tekrar dene',
+            links_authority_only: 'Dış bağlantı yalnızca Yetkililere açık',
+            too_long: 'Metin çok uzun'
+          };
+          showToast(errMap[data.error] || 'Kaydedilemedi, tekrar deneyin');
+          return false;
+        }
+        const saved = normalizeMissingFieldRow(data.item);
+        if (saved && saved.id) {
+          const prev = (state.missingFieldsByWord[wordId] || []).filter(f => f.id !== saved.id);
+          state.missingFieldsByWord = {
+            ...state.missingFieldsByWord,
+            [wordId]: sortMissingFieldRows([saved, ...prev])
+          };
+        }
+        if (fieldKey !== 'pos') {
+          state.missingFieldDrafts = { ...state.missingFieldDrafts, [busyKey]: { text: '', extra: '' } };
+        }
+        const targetCard = state.missingWords.find(w => w.id === wordId);
+        if (targetCard) targetCard.bumpedAt = new Date().toISOString();
+        showToast('Katkı kaydedildi');
+        return true;
+      } catch {
+        showToast('Kaydedilemedi, tekrar deneyin');
+        return false;
+      } finally {
+        state.missingFieldBusyKey = null;
+        refreshFeedViewSafely();
+      }
+    }
+
+    async function toggleMissingWordFieldHype(fieldId, wordId) {
+      const sb = initSupabaseClient();
+      if (!sb || !fieldId) return;
+      if (!isUserSignedIn()) {
+        openAuthModal('Hype vermek için Google hesabınla giriş yap.');
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('İnternet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        const { data, error } = await sb.rpc('toggle_missing_word_field_hype', { p_field_id: fieldId });
+        if (error || !data || !data.ok) return;
+        const set = new Set(state.missingFieldHypedIds || []);
+        if (data.hyped) set.add(fieldId);
+        else set.delete(fieldId);
+        state.missingFieldHypedIds = [...set];
+        const list = (state.missingFieldsByWord[wordId] || []).map(f =>
+          f.id === fieldId ? { ...f, hypeCount: Math.max(0, Number(data.hype_count) || 0) } : f
+        );
+        state.missingFieldsByWord = {
+          ...state.missingFieldsByWord,
+          [wordId]: sortMissingFieldRows(list)
+        };
+        refreshFeedViewSafely();
+      } catch {}
+    }
+
+    async function deleteMissingWordField(fieldId, wordId) {
+      const sb = initSupabaseClient();
+      if (!sb || !fieldId || !isUserSignedIn() || !navigator.onLine) return;
+      try {
+        const { data, error } = await sb.rpc('delete_missing_word_field', { p_field_id: fieldId });
+        if (error || !data || !data.ok) {
+          showToast('Silinemedi');
+          return;
+        }
+        state.missingFieldConfirmDeleteId = null;
+        state.missingFieldsByWord = {
+          ...state.missingFieldsByWord,
+          [wordId]: (state.missingFieldsByWord[wordId] || []).filter(f => f.id !== fieldId)
+        };
+        refreshFeedViewSafely();
+      } catch {}
+    }
+
     function renderMissingWordCard(item) {
       const linked = findLinkedEntryForMissingWord(item);
       const isAdded = Boolean(linked) || item.status === 'added';
@@ -6349,10 +6609,157 @@
       const isArabic = countArabicBaseLetters(item.displayQuery) > 0;
       const ts = item.bumpedAt || item.publishedAt || item.createdAt;
       const confirmClose = state.missingWordConfirmCloseId === item.id;
-      const hypeSvg = filled => filled
-        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
-        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
+      const bestFields = getMissingWordBestFields(item.id);
+      const openFieldKey = (state.expandedMissingField && state.expandedMissingField.wordId === item.id)
+        ? state.expandedMissingField.fieldKey
+        : null;
+      const bestPosVal = bestFields.pos ? bestFields.pos.valueText : '';
+      const hidePrepChip = (bestPosVal === 'İsim' || bestPosVal === 'Harf') && !bestFields.prep && openFieldKey !== 'prep';
+      const visibleFields = MISSING_FIELD_META.filter(m => !(m.key === 'prep' && hidePrepChip));
+
+      const hypeSvg = (filled, size = 15) => filled
+        ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
+        : `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
       const commentSvg = `<svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
+      const plusSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`;
+      const sendSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>`;
+      const trashSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+      const tinyTickSvg = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+
+      // Dolmuş alanlardan tek satırlık sade özet
+      const summaryParts = [];
+      if (bestFields.pos) summaryParts.push(escapeHtml(bestFields.pos.valueText));
+      if (bestFields.meaning) summaryParts.push(escapeHtml(bestFields.meaning.valueText));
+      if (bestFields.translit) summaryParts.push(`/${escapeHtml(bestFields.translit.valueText)}/`);
+      if (bestFields.root) summaryParts.push(`<span class="ar-text ${arFontClass()} text-[13px]" dir="rtl">${escapeHtml(bestFields.root.valueText)}</span>`);
+      const summaryHtml = summaryParts.length > 0
+        ? `<p class="text-[12.5px] leading-snug truncate" style="color: var(--text-secondary);">${summaryParts.join(' · ')}</p>`
+        : '';
+
+      const chipsHtml = `
+        <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+          ${visibleFields.map(meta => {
+            const list = getMissingWordFieldsFor(item.id, meta.key);
+            const hasAny = list.length > 0;
+            const isOpen = openFieldKey === meta.key;
+            const chipStyle = isOpen
+              ? 'background-color: var(--inv-bg); color: var(--inv-text); border: 1px solid var(--inv-bg);'
+              : (hasAny
+                ? 'background-color: var(--badge-bg); color: var(--text); border: 1px solid var(--border);'
+                : 'background-color: transparent; color: var(--text-secondary); border: 1px solid var(--border);');
+            return `
+              <button type="button" data-mw-field-toggle="${escapeHtml(item.id)}" data-mw-field-key="${meta.key}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-opacity hover:opacity-75" style="${chipStyle}" aria-expanded="${isOpen}">
+                <span>${meta.label}</span>
+                ${hasAny ? tinyTickSvg : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      let fieldPanelHtml = '';
+      if (openFieldKey) {
+        const meta = MISSING_FIELD_META.find(m => m.key === openFieldKey);
+        const list = getMissingWordFieldsFor(item.id, openFieldKey);
+        const busyKey = `${item.id}:${openFieldKey}`;
+        const draftObj = (state.missingFieldDrafts && state.missingFieldDrafts[busyKey]) || { text: '', extra: '' };
+        const isBusy = state.missingFieldBusyKey === busyKey;
+        const myOwnPos = (openFieldKey === 'pos' && isUserSignedIn())
+          ? ((list.find(f => f.authorId === state.authUser.id) || {}).valueText || '')
+          : '';
+
+        const listHtml = list.length > 0 ? `
+          <div class="divide-y hairline">
+            ${list.map(f => {
+              const fHyped = Array.isArray(state.missingFieldHypedIds) && state.missingFieldHypedIds.includes(f.id);
+              const isOwnF = isUserSignedIn() && f.authorId === state.authUser.id;
+              const canDelF = isUserSignedIn() && (isOwnF || isUserAdmin() || (isUserAuthority() && f.authorRole !== 'admin'));
+              const confirmDelF = state.missingFieldConfirmDeleteId === f.id;
+              let valHtml = '';
+              if (f.fieldKey === 'root') {
+                valHtml = `<span class="ar-text ${arFontClass()} text-[15px]" dir="rtl">${escapeHtml(f.valueText)}</span>`;
+              } else if (f.fieldKey === 'prep') {
+                valHtml = `<span class="ar-text ${arFontClass()} text-[15px]" dir="rtl">${escapeHtml(f.valueText)}</span>${f.valueExtra ? `<span class="text-[12px]" style="color: var(--text-secondary);"> — ${escapeHtml(f.valueExtra)}</span>` : ''}`;
+              } else if (f.fieldKey === 'example') {
+                valHtml = `<p class="ar-text ${arFontClass()} text-[14.5px] leading-snug text-right" dir="rtl">${escapeHtml(f.valueText)}</p>${f.valueExtra ? `<p class="text-[11.5px] leading-snug" style="color: var(--text-secondary);">${escapeHtml(f.valueExtra)}</p>` : ''}`;
+              } else {
+                valHtml = `<span class="text-[12.5px] font-medium">${escapeHtml(f.valueText)}</span>`;
+              }
+              return `
+                <div class="py-1.5 flex items-start justify-between gap-2">
+                  <div class="min-w-0 flex-1 space-y-0.5">${valHtml}</div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-mw-field-hype="${escapeHtml(f.id)}" data-mw-word-id="${escapeHtml(item.id)}" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] transition-opacity hover:opacity-75" style="color: ${fHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${fHyped}">
+                      ${hypeSvg(fHyped, 13)}
+                      ${f.hypeCount > 0 ? `<span class="${fHyped ? 'font-semibold' : 'font-medium'}">${f.hypeCount}</span>` : ''}
+                    </button>
+                    ${canDelF ? (confirmDelF ? `
+                      <button type="button" data-mw-field-del-confirm="${escapeHtml(f.id)}" data-mw-word-id="${escapeHtml(item.id)}" class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Sil</button>
+                      <button type="button" data-mw-field-del-cancel class="text-[10px]" style="color: var(--text-muted);">İptal</button>
+                    ` : `
+                      <button type="button" data-mw-field-del-ask="${escapeHtml(f.id)}" class="w-6 h-6 inline-flex items-center justify-center rounded-full hover:opacity-75" style="color: var(--text-muted);" aria-label="Sil" title="Sil">${trashSvg}</button>
+                    `) : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '';
+
+        let inputHtml = '';
+        if (!isUserSignedIn()) {
+          inputHtml = `
+            <div class="flex items-center justify-between gap-2 pt-1 text-[11px]" style="color: var(--text-muted);">
+              <span>Katkı eklemek için giriş yap.</span>
+              <button type="button" data-mw-guest-signin class="btn-primary px-2.5 py-1 rounded-full text-[10.5px] font-semibold shrink-0">Giriş Yap</button>
+            </div>
+          `;
+        } else if (openFieldKey === 'pos') {
+          inputHtml = `
+            <div class="flex items-center gap-1.5 pt-1">
+              ${MISSING_POS_CHOICES.map(choice => {
+                const picked = myOwnPos === choice;
+                return `<button type="button" data-mw-pos-pick="${escapeHtml(item.id)}" data-mw-pos-val="${choice}" class="flex-1 py-1.5 rounded-full text-[11.5px] font-semibold transition-opacity hover:opacity-80" style="${picked ? 'background-color: var(--inv-bg); color: var(--inv-text); border: 1px solid var(--inv-bg);' : 'border: 1px solid var(--border); color: var(--text);'}" ${isBusy ? 'disabled' : ''}>${choice}</button>`;
+              }).join('')}
+            </div>
+          `;
+        } else if (openFieldKey === 'prep') {
+          inputHtml = `
+            <div class="flex items-center gap-1.5 pt-1">
+              <input type="text" data-mw-field-extra="${escapeHtml(item.id)}" data-mw-field-key="prep" maxlength="200" value="${escapeHtml(draftObj.extra)}" placeholder="Türkçe anlam..." class="input-field flex-[2] min-w-0 px-2.5 py-1.5 rounded-lg text-[12px]" />
+              <input type="text" dir="rtl" data-mw-field-input="${escapeHtml(item.id)}" data-mw-field-key="prep" maxlength="60" value="${escapeHtml(draftObj.text)}" placeholder="فِي / عَنْ" class="input-field ar-text ${arFontClass()} flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-[14px] text-right" />
+              <button type="button" data-mw-field-submit="${escapeHtml(item.id)}" data-mw-field-key="prep" class="btn-primary w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0" aria-label="Gönder" title="Gönder" ${isBusy ? 'disabled style="opacity:0.5;"' : ''}>${sendSvg}</button>
+            </div>
+          `;
+        } else if (openFieldKey === 'example') {
+          inputHtml = `
+            <div class="space-y-1.5 pt-1">
+              <input type="text" dir="rtl" data-mw-field-input="${escapeHtml(item.id)}" data-mw-field-key="example" maxlength="400" value="${escapeHtml(draftObj.text)}" placeholder="Arapça örnek cümle..." class="input-field ar-text ${arFontClass()} w-full px-2.5 py-1.5 rounded-lg text-[14px] text-right" />
+              <div class="flex items-center gap-1.5">
+                <input type="text" data-mw-field-extra="${escapeHtml(item.id)}" data-mw-field-key="example" maxlength="400" value="${escapeHtml(draftObj.extra)}" placeholder="Türkçe çevirisi..." class="input-field flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-[12px]" />
+                <button type="button" data-mw-field-submit="${escapeHtml(item.id)}" data-mw-field-key="example" class="btn-primary w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0" aria-label="Gönder" title="Gönder" ${isBusy ? 'disabled style="opacity:0.5;"' : ''}>${sendSvg}</button>
+              </div>
+            </div>
+          `;
+        } else {
+          const isRtlField = openFieldKey === 'root';
+          const phMap = { meaning: 'Türkçe anlam...', translit: 'Örn: gamm', root: 'Örn: غ م م' };
+          inputHtml = `
+            <div class="flex items-center gap-1.5 pt-1">
+              <input type="text" ${isRtlField ? 'dir="rtl"' : ''} data-mw-field-input="${escapeHtml(item.id)}" data-mw-field-key="${openFieldKey}" maxlength="${meta ? meta.maxText : 200}" value="${escapeHtml(draftObj.text)}" placeholder="${phMap[openFieldKey] || ''}" class="input-field ${isRtlField ? `ar-text ${arFontClass()} text-right text-[14px]` : 'text-[12px]'} flex-1 min-w-0 px-2.5 py-1.5 rounded-lg" />
+              <button type="button" data-mw-field-submit="${escapeHtml(item.id)}" data-mw-field-key="${openFieldKey}" class="btn-primary w-8 h-8 rounded-full inline-flex items-center justify-center shrink-0" aria-label="Gönder" title="Gönder" ${isBusy ? 'disabled style="opacity:0.5;"' : ''}>${sendSvg}</button>
+            </div>
+          `;
+        }
+
+        fieldPanelHtml = `
+          <div class="pt-2 mt-1 border-t hairline space-y-1.5">
+            ${listHtml}
+            ${inputHtml}
+          </div>
+        `;
+      }
+
       const blockedSet = new Set((state.blockedUsers || []).map(b => b.id));
       const comments = (state.missingCommentsByWord[item.id] || []).filter(c => !blockedSet.has(c.authorId));
       const draft = (state.missingCommentDrafts && state.missingCommentDrafts[item.id]) || '';
@@ -6390,7 +6797,7 @@
         <article class="px-4 py-3.5 space-y-2" data-mw-card-id="${escapeHtml(item.id)}">
           <div class="flex items-center justify-between gap-2 min-w-0">
             <div class="flex items-center gap-1.5 min-w-0 text-[11px]" style="color: var(--text-muted);">
-              <span class="px-2 py-0.5 rounded-full font-semibold shrink-0" style="background-color: var(--badge-bg); color: var(--text-secondary);">Aranan kelime</span>
+              <span class="px-2 py-0.5 rounded-full font-semibold shrink-0" style="background-color: var(--badge-bg); color: var(--text-secondary);">Katkıya açık</span>
               ${ts ? `<span class="shrink-0">· ${escapeHtml(formatRelativeTr(ts))}</span>` : ''}
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -6410,10 +6817,14 @@
             ${linked ? `<button type="button" data-mw-open-linked="${escapeHtml(linked.id)}" class="${isArabic ? 'text-right' : 'text-left'} hover:opacity-75 transition-opacity">${escapeHtml(item.displayQuery)}</button>` : escapeHtml(item.displayQuery)}
           </p>
 
+          ${summaryHtml}
+          ${chipsHtml}
+          ${fieldPanelHtml}
+
           <div class="flex items-center justify-between gap-2 pt-0.5">
             <div class="flex items-center gap-2">
               <button type="button" data-mw-hype="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${isHyped}">
-                ${hypeSvg(isHyped)}
+                ${hypeSvg(isHyped, 15)}
                 ${item.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${item.hypeCount}</span>` : ''}
               </button>
               <button type="button" data-mw-toggle-comments="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isExpanded ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isExpanded}">
@@ -6421,7 +6832,7 @@
                 ${item.commentCount > 0 ? `<span class="${isExpanded ? 'font-semibold' : 'font-medium'}">${item.commentCount}</span>` : ''}
               </button>
             </div>
-            ${!isAdded ? `<button type="button" data-mw-add-word="${escapeHtml(item.displayQuery)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0">Ekle</button>` : ''}
+            <button type="button" data-mw-add-word="${escapeHtml(item.displayQuery)}" data-mw-word-id="${escapeHtml(item.id)}" class="inline-flex items-center justify-center w-7 h-7 -mr-1 rounded-full transition-opacity hover:opacity-75" style="border: 1px solid var(--border); color: var(--text-secondary);" aria-label="Katkı Yap" title="Katkı Yap">${plusSvg}</button>
           </div>
           ${commentsHtml}
         </article>
@@ -6665,9 +7076,128 @@
         });
       });
 
+      container.querySelectorAll('[data-mw-field-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwFieldToggle;
+          const key = btn.dataset.mwFieldKey;
+          if (!wid || !key) return;
+          if (state.expandedMissingField && state.expandedMissingField.wordId === wid && state.expandedMissingField.fieldKey === key) {
+            state.expandedMissingField = null;
+          } else {
+            state.expandedMissingField = { wordId: wid, fieldKey: key };
+            state.missingFieldConfirmDeleteId = null;
+          }
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-pos-pick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwPosPick;
+          const posVal = btn.dataset.mwPosVal;
+          if (!wid || !posVal) return;
+          submitMissingWordField(wid, 'pos', posVal, '');
+        });
+      });
+
+      container.querySelectorAll('[data-mw-field-input]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const wid = inp.dataset.mwFieldInput;
+          const key = inp.dataset.mwFieldKey;
+          if (!wid || !key) return;
+          const k = `${wid}:${key}`;
+          const prev = (state.missingFieldDrafts && state.missingFieldDrafts[k]) || { text: '', extra: '' };
+          state.missingFieldDrafts = { ...state.missingFieldDrafts, [k]: { ...prev, text: inp.value } };
+        });
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const wid = inp.dataset.mwFieldInput;
+            const key = inp.dataset.mwFieldKey;
+            if (!wid || !key) return;
+            const k = `${wid}:${key}`;
+            const cur = (state.missingFieldDrafts && state.missingFieldDrafts[k]) || { text: '', extra: '' };
+            submitMissingWordField(wid, key, inp.value, cur.extra);
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-mw-field-extra]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const wid = inp.dataset.mwFieldExtra;
+          const key = inp.dataset.mwFieldKey;
+          if (!wid || !key) return;
+          const k = `${wid}:${key}`;
+          const prev = (state.missingFieldDrafts && state.missingFieldDrafts[k]) || { text: '', extra: '' };
+          state.missingFieldDrafts = { ...state.missingFieldDrafts, [k]: { ...prev, extra: inp.value } };
+        });
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const wid = inp.dataset.mwFieldExtra;
+            const key = inp.dataset.mwFieldKey;
+            if (!wid || !key) return;
+            const k = `${wid}:${key}`;
+            const cur = (state.missingFieldDrafts && state.missingFieldDrafts[k]) || { text: '', extra: '' };
+            submitMissingWordField(wid, key, cur.text, inp.value);
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-mw-field-submit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwFieldSubmit;
+          const key = btn.dataset.mwFieldKey;
+          if (!wid || !key) return;
+          const k = `${wid}:${key}`;
+          const cur = (state.missingFieldDrafts && state.missingFieldDrafts[k]) || { text: '', extra: '' };
+          const textEl = container.querySelector(`[data-mw-field-input="${wid}"][data-mw-field-key="${key}"]`);
+          const extraEl = container.querySelector(`[data-mw-field-extra="${wid}"][data-mw-field-key="${key}"]`);
+          submitMissingWordField(wid, key, textEl ? textEl.value : cur.text, extraEl ? extraEl.value : cur.extra);
+        });
+      });
+
+      container.querySelectorAll('[data-mw-field-hype]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const fid = btn.dataset.mwFieldHype;
+          const wid = btn.dataset.mwWordId;
+          if (fid && wid) toggleMissingWordFieldHype(fid, wid);
+        });
+      });
+
+      container.querySelectorAll('[data-mw-field-del-ask]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.missingFieldConfirmDeleteId = btn.dataset.mwFieldDelAsk || null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-field-del-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.missingFieldConfirmDeleteId = null;
+          refreshFeedViewSafely();
+        });
+      });
+
+      container.querySelectorAll('[data-mw-field-del-confirm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const fid = btn.dataset.mwFieldDelConfirm;
+          const wid = btn.dataset.mwWordId;
+          if (fid && wid) deleteMissingWordField(fid, wid);
+        });
+      });
+
       container.querySelectorAll('[data-mw-add-word]').forEach(btn => {
         btn.addEventListener('click', () => {
-          state.pendingAddPrefillWord = btn.dataset.mwAddWord || '';
+          const wid = btn.dataset.mwWordId || '';
+          const item = wid ? state.missingWords.find(w => w.id === wid) : null;
+          if (item) {
+            state.pendingAddPrefillData = buildMissingWordAddPrefill(item);
+            state.pendingAddPrefillWord = '';
+          } else {
+            state.pendingAddPrefillData = null;
+            state.pendingAddPrefillWord = btn.dataset.mwAddWord || '';
+          }
           state.detailHistory = [];
           state.selectedWordId = null;
           state.tab = 'add';
@@ -7042,6 +7572,12 @@
             const wid = (payload && ((payload.new && payload.new.word_id) || (payload.old && payload.old.word_id))) || null;
             if (wid && state.expandedMissingCommentsId === wid && state.tab === 'profile' && state.profileTab === 'feed') {
               loadMissingWordComments(wid);
+            }
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'missing_word_fields' }, (payload) => {
+            const wid = (payload && ((payload.new && payload.new.word_id) || (payload.old && payload.old.word_id))) || null;
+            if (wid && state.tab === 'profile' && state.profileTab === 'feed' && !state.viewingProfileUserId) {
+              loadMissingWordFields([wid]).then(() => refreshFeedViewSafely());
             }
           })
           .subscribe();
@@ -10574,7 +11110,26 @@
       if (fArabic) {
         fArabic.addEventListener('input', updateAddBabSlot);
       }
-      if (state.pendingAddPrefillWord) {
+      if (state.pendingAddPrefillData && typeof state.pendingAddPrefillData === 'object') {
+        const pd = state.pendingAddPrefillData;
+        state.pendingAddPrefillData = null;
+        state.pendingAddPrefillWord = '';
+        const fTranslit = document.getElementById('fTranslit');
+        const fMeaning = document.getElementById('fMeaning');
+        const fNote = document.getElementById('fNote');
+        const fExArabic = document.getElementById('fExArabic');
+        const fExTurkish = document.getElementById('fExTurkish');
+        if (pd.pos && fPos && POS_LIST.includes(pd.pos)) fPos.value = pd.pos;
+        if (pd.arabic && fArabic) fArabic.value = pd.arabic;
+        if (pd.translit && fTranslit) fTranslit.value = pd.translit;
+        if (pd.root && fRoot) fRoot.value = formatRootDisplay(pd.root);
+        if (pd.meaning && fMeaning) fMeaning.value = pd.meaning;
+        if (pd.exArabic && fExArabic) fExArabic.value = pd.exArabic;
+        if (pd.exTurkish && fExTurkish) fExTurkish.value = pd.exTurkish;
+        if (pd.prep && fNote && !fNote.value.trim()) {
+          fNote.value = `Harf-i cer: ${pd.prep}${pd.prepMeaning ? ` — ${pd.prepMeaning}` : ''}`;
+        }
+      } else if (state.pendingAddPrefillWord) {
         const prefill = String(state.pendingAddPrefillWord).trim();
         state.pendingAddPrefillWord = '';
         if (prefill) {
