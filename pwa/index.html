@@ -3515,6 +3515,332 @@
       }
     }
 
+    /* Kullanıcı eklemesi: الِاتِّجَاهَاتُ — Yönler (24 kelime / ifade) */
+    function applyUserDirectionsBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const normAr = (s) => stripHareke(String(s || ''))
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ـ/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const prependMeaning = (entry, mObj) => {
+        if (!entry) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const targetNorm = String(mObj.text || '').toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === mObj.id || String(m.text || '').toLocaleLowerCase('tr').trim() === targetNorm)) {
+          return;
+        }
+        entry.meanings.unshift(mObj);
+      };
+
+      const pushExample = (entry, exObj) => {
+        if (!entry) return;
+        entry.examples = Array.isArray(entry.examples) ? entry.examples : [];
+        if (entry.examples.some(x => x.id === exObj.id || stripHareke(x.arabic || '') === stripHareke(exObj.arabic || ''))) {
+          return;
+        }
+        entry.examples.push(exObj);
+      };
+
+      const upsertNew = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const key = normAr(spec.arabic);
+        const existingSame = entries.find(e => e.pos !== 'Fiil' && normAr(e.arabic) === key);
+        if (existingSame) return existingSame;
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          dialect: 'Fasih',
+          createdAt: '2026-12-31',
+          prepositions: [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0,
+              verified: false,
+              createdAt: '2026-12-31'
+            }
+          ],
+          examples: spec.example ? [
+            {
+              id: `${spec.id}_ex1`,
+              arabic: spec.example.ar,
+              turkish: spec.example.tr,
+              context: spec.example.ctx || 'Günlük',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0
+            }
+          ] : [],
+          comments: []
+        };
+        if (spec.subType) entry.subType = spec.subType;
+        if (Array.isArray(spec.relatedIds)) entry.relatedIds = [...spec.relatedIds];
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // --- Mevcut kayıtları zenginleştir (hiçbir anlam silinmez) ---
+      const enrichExisting = (id, opts) => {
+        const e = byId.get(id);
+        if (!e) return;
+        if (opts.arabic) e.arabic = opts.arabic;
+        if (opts.root && (!e.root || e.root === '—')) e.root = opts.root;
+        if (opts.translit && !e.translit) e.translit = opts.translit;
+        if (opts.meaning) {
+          prependMeaning(e, {
+            id: `${id}_m_dir`,
+            text: opts.meaning,
+            note: opts.note || '',
+            author: 'Kâmûs Editör',
+            votes: 0,
+            userVote: 0,
+            verified: false,
+            createdAt: '2026-12-31'
+          });
+        } else if (opts.note && Array.isArray(e.meanings) && e.meanings[0] && !(e.meanings[0].note || '').includes(opts.note)) {
+          e.meanings[0].note = [e.meanings[0].note, opts.note].filter(Boolean).join(' ');
+        }
+        if (opts.example) {
+          pushExample(e, {
+            id: `${id}_ex_dir`,
+            arabic: opts.example.ar,
+            turkish: opts.example.tr,
+            context: opts.example.ctx || 'Günlük',
+            author: 'Kâmûs Editör',
+            votes: 0,
+            userVote: 0
+          });
+        }
+      };
+
+      enrichExisting('we_5f5a06e1', {
+        arabic: 'اِتِّجَاهٌ',
+        root: 'و-ج-ه',
+        meaning: 'Yön, doğrultu',
+        note: 'Çoğulu: الِاتِّجَاهَاتُ / اِتِّجَاهَاتٌ (yönler).'
+      });
+      enrichExisting('wf_7dd314df', {
+        arabic: 'يَمِينٌ',
+        root: 'ي-م-ن',
+        translit: 'yemîn',
+        note: 'Belirli hali: الْيَمِينُ (sağ).',
+        example: { ar: 'اِتَّجِهْ إِلَى الْيَمِينِ.', tr: 'Sağa dön / yönel.' }
+      });
+      enrichExisting('wf_b81145cf', {
+        arabic: 'يَسَارٌ',
+        root: 'ي-س-ر',
+        translit: 'yesâr',
+        note: 'Belirli hali: الْيَسَارُ (sol).',
+        example: { ar: 'اَلْمَسْجِدُ عَلَى الْيَسَارِ.', tr: 'Cami sol taraftadır.' }
+      });
+      enrichExisting('wf_f474d430', {
+        arabic: 'أَمَامَ',
+        root: 'أ-م-م',
+        note: 'Zarf kullanımı: أَمَامَ (ön, önünde).',
+        example: { ar: 'أَنَا أَمَامَ الْبَيْتِ.', tr: 'Evin önündeyim.' }
+      });
+      enrichExisting('w_fawqa', {
+        meaning: 'Üst, üstünde, yukarıda',
+        example: { ar: 'اَلْكِتَابُ فَوْقَ الطَّاوِلَةِ.', tr: 'Kitap masanın üstündedir.' }
+      });
+      enrichExisting('w_tahta', {
+        meaning: 'Alt, altında, aşağıda',
+        example: { ar: 'اَلْقَلَمُ تَحْتَ الْكُرْسِيِّ.', tr: 'Kalem sandalyenin altındadır.' }
+      });
+      enrichExisting('wf_b5c05de8', {
+        arabic: 'شَرْقٌ',
+        root: 'ش-ر-ق',
+        translit: 'şark',
+        example: { ar: 'تُشْرِقُ الشَّمْسُ مِنَ الشَّرْقِ.', tr: 'Güneş doğudan doğar.' }
+      });
+      enrichExisting('we_1715c7a9', {
+        arabic: 'شَمَالٌ',
+        root: 'ش-م-ل',
+        translit: 'şemâl',
+        meaning: 'Kuzey'
+      });
+      enrichExisting('we_84217472', {
+        arabic: 'جَنُوبٌ',
+        root: 'ج-ن-ب',
+        translit: 'cenûb',
+        example: { ar: 'تَقَعُ الْمَدِينَةُ فِي الْجَنُوبِ.', tr: 'Şehir güneyde yer alır.' }
+      });
+      enrichExisting('wf_3dfbe0a2', {
+        arabic: 'دَاخِلَ',
+        root: 'د-خ-ل',
+        translit: 'dâhile',
+        meaning: 'İç, içinde',
+        example: { ar: 'هُوَ دَاخِلَ الْغُرْفَةِ.', tr: 'O odanın içindedir.' }
+      });
+      enrichExisting('wf_7edc7750', {
+        arabic: 'خَارِجَ',
+        root: 'خ-ر-ج',
+        translit: 'hârice',
+        meaning: 'Dış, dışında',
+        example: { ar: 'اِنْتَظِرْ خَارِجَ الْقَاعَةِ.', tr: 'Salonun dışında bekle.' }
+      });
+      enrichExisting('wp2_5f4b149a', {
+        arabic: 'حَوْلَ',
+        root: 'ح-و-ل',
+        translit: 'havle',
+        meaning: 'Çevre, etraf, etrafında',
+        example: { ar: 'جَلَسُوا حَوْلَ الطَّاوِلَةِ.', tr: 'Masanın etrafına oturdular.' }
+      });
+      enrichExisting('we_df1932f7', {
+        arabic: 'مَائِلٌ',
+        root: 'م-ي-ل',
+        translit: 'mâil',
+        meaning: 'Çapraz, eğik'
+      });
+      enrichExisting('wp2_72e24c21', {
+        arabic: 'مُبَاشِرَةً',
+        root: 'ب-ش-ر',
+        translit: 'mübâşereten',
+        meaning: 'Doğrudan, dümdüz',
+        example: { ar: 'اِذْهَبْ مُبَاشِرَةً.', tr: 'Dümdüz / doğrudan git.' }
+      });
+
+      // --- Eksik olan yön kelimeleri ve ifadeleri (yeni kayıtlar) ---
+      upsertNew({
+        id: 'w_ub_ittijahat',
+        arabic: 'الِاتِّجَاهَاتُ',
+        translit: 'el-itticâhât',
+        root: 'و-ج-ه',
+        pos: 'İsim',
+        meaning: 'Yönler',
+        note: 'Tekili: اِتِّجَاهٌ (yön, doğrultu).'
+      });
+      upsertNew({
+        id: 'w_ub_khalfa',
+        arabic: 'خَلْفَ',
+        translit: 'halfe',
+        root: 'خ-ل-ف',
+        pos: 'İsim',
+        meaning: 'Arka, arkasında',
+        example: { ar: 'اَلْمَوْقِفُ خَلْفَ الْمَبْنَى.', tr: 'Durak binanın arkasındadır.' }
+      });
+      upsertNew({
+        id: 'w_ub_gharb',
+        arabic: 'غَرْبٌ',
+        translit: 'garb',
+        root: 'غ-ر-ب',
+        pos: 'İsim',
+        meaning: 'Batı',
+        example: { ar: 'تَغْرُبُ الشَّمْسُ فِي الْغَرْبِ.', tr: 'Güneş batıda batar.' }
+      });
+      upsertNew({
+        id: 'w_ub_shamal_sharqi',
+        arabic: 'شَمَالٌ شَرْقِيٌّ',
+        translit: 'şemâlün şarkıyy',
+        root: '—',
+        pos: 'İsim',
+        meaning: 'Kuzeydoğu'
+      });
+      upsertNew({
+        id: 'w_ub_shamal_gharbi',
+        arabic: 'شَمَالٌ غَرْبِيٌّ',
+        translit: 'şemâlün garbiyy',
+        root: '—',
+        pos: 'İsim',
+        meaning: 'Kuzeybatı'
+      });
+      upsertNew({
+        id: 'w_ub_janub_sharqi',
+        arabic: 'جَنُوبٌ شَرْقِيٌّ',
+        translit: 'cenûbün şarkıyy',
+        root: '—',
+        pos: 'İsim',
+        meaning: 'Güneydoğu'
+      });
+      upsertNew({
+        id: 'w_ub_janub_gharbi',
+        arabic: 'جَنُوبٌ غَرْبِيٌّ',
+        translit: 'cenûbün garbiyy',
+        root: '—',
+        pos: 'İsim',
+        meaning: 'Güneybatı'
+      });
+      upsertNew({
+        id: 'w_ub_muqabila',
+        arabic: 'مُقَابِلَ',
+        translit: 'mukâbile',
+        root: 'ق-ب-ل',
+        pos: 'İsim',
+        meaning: 'Karşı, karşısında',
+        example: { ar: 'اَلْمَكْتَبَةُ مُقَابِلَ الْجَامِعَةِ.', tr: 'Kütüphane üniversitenin karşısındadır.' }
+      });
+      upsertNew({
+        id: 'w_ub_bayna',
+        arabic: 'بَيْنَ',
+        translit: 'beyne',
+        root: 'ب-ي-ن',
+        pos: 'İsim',
+        meaning: 'Ara, arasında',
+        example: { ar: 'اَلْمَتْحَفُ بَيْنَ الْفُنْدُقِ وَالْمَحَطَّةِ.', tr: 'Müze otel ile istasyonun arasındadır.' }
+      });
+      upsertNew({
+        id: 'w_ub_ila_al_amam',
+        arabic: 'إِلَى الْأَمَامِ',
+        translit: 'ile’l-emâm',
+        root: '—',
+        pos: 'İsim',
+        meaning: 'İleri, ileriye doğru',
+        example: { ar: 'تَقَدَّمْ إِلَى الْأَمَامِ.', tr: 'İleri doğru ilerle.' }
+      });
+      upsertNew({
+        id: 'w_ub_ila_al_khalf',
+        arabic: 'إِلَى الْخَلْفِ',
+        translit: 'ile’l-half',
+        root: '—',
+        pos: 'İsim',
+        meaning: 'Geri, geriye doğru',
+        example: { ar: 'عُدْ إِلَى الْخَلْفِ خُطْوَةً.', tr: 'Bir adım geri dön.' }
+      });
+      upsertNew({
+        id: 'w_ub_bizawiya',
+        arabic: 'بِزَاوِيَةٍ',
+        translit: 'bi-zâviyetin',
+        root: 'ز-و-ي',
+        pos: 'İsim',
+        meaning: 'Çapraz, açılı olarak'
+      });
+      upsertNew({
+        id: 'w_ub_ala_tuli',
+        arabic: 'عَلَى طُولِ',
+        translit: 'alâ tûli',
+        root: 'ط-و-ل',
+        pos: 'İsim',
+        meaning: 'Boyunca',
+        example: { ar: 'سِرْ عَلَى طُولِ الشَّارِعِ.', tr: 'Cadde boyunca yürü.' }
+      });
+
+      // Ana yönler arasında ilişkili kelime bağları
+      const cardinalIds = ['wf_7dd314df', 'wf_b81145cf', 'wf_f474d430', 'w_ub_khalfa', 'w_fawqa', 'w_tahta', 'wf_b5c05de8', 'w_ub_gharb', 'we_1715c7a9', 'we_84217472'];
+      for (const cid of cardinalIds) {
+        const entry = byId.get(cid);
+        if (!entry) continue;
+        const set = new Set(Array.isArray(entry.relatedIds) ? entry.relatedIds : []);
+        for (const other of cardinalIds) {
+          if (other !== cid && byId.has(other)) set.add(other);
+        }
+        entry.relatedIds = Array.from(set);
+      }
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -3523,6 +3849,7 @@
     applyUserTerbiyesizBatch(SEED_ENTRIES);
     applyUserArdRootBatch(SEED_ENTRIES);
     applyUserMinPrepBatch(SEED_ENTRIES);
+    applyUserDirectionsBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
