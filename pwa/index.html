@@ -5463,9 +5463,11 @@
       const tickSvg = isAuth
         ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0" style="color: var(--text);" aria-label="Yetkili"><path d="M20 6 9 17l-5-5"/></svg>`
         : '';
-      const hypeSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${isHyped ? '2.7' : '2.1'}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
-      const commentSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
-      const trashSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+      const hypeSvg = filled => filled
+        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
+      const commentSvg = `<svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
+      const trashSvg = `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
       const moreSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>`;
 
       const subMeta = [];
@@ -5540,11 +5542,11 @@
 
               <div class="flex items-center justify-between gap-3 pt-1">
                 <div class="flex items-center gap-2">
-                  <button type="button" data-feed-hype="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--inv-text)' : 'var(--text-muted)'}; background-color: ${isHyped ? 'var(--inv-bg)' : 'transparent'}; font-variant-numeric: tabular-nums;" aria-pressed="${isHyped}">
-                    ${hypeSvg}
-                    <span class="${isHyped ? 'font-semibold' : 'font-medium'}">${post.hypeCount > 0 ? post.hypeCount : 'Hype'}</span>
+                  <button type="button" data-feed-hype="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${isHyped}">
+                    ${hypeSvg(isHyped)}
+                    ${post.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${post.hypeCount}</span>` : ''}
                   </button>
-                  <button type="button" data-fc-toggle="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isCommentsOpen ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" aria-expanded="${isCommentsOpen}">
+                  <button type="button" data-fc-toggle="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isCommentsOpen ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isCommentsOpen}">
                     ${commentSvg}
                     ${post.commentCount > 0 ? `<span class="${isCommentsOpen ? 'font-semibold' : 'font-medium'}">${post.commentCount}</span>` : ''}
                   </button>
@@ -5557,9 +5559,8 @@
                     <button type="button" data-feed-delete-cancel="${escapeHtml(post.id)}" class="btn-ghost px-2 py-0.5 rounded-full font-medium">Vazgeç</button>
                   </div>
                 ` : `
-                  <button type="button" data-feed-delete-ask="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 -mr-2 rounded-full text-[11px] transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Gönderiyi sil">
+                  <button type="button" data-feed-delete-ask="${escapeHtml(post.id)}" class="inline-flex items-center justify-center w-7 h-7 -mr-1.5 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Sil" title="Sil">
                     ${trashSvg}
-                    <span>Sil</span>
                   </button>
                 `) : ''}
               </div>
@@ -5820,7 +5821,10 @@
       const tickSvg = isAuth
         ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0" style="color: var(--text);" aria-label="Yetkili"><path d="M20 6 9 17l-5-5"/></svg>`
         : '';
-      const hypeSvg = `<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${isHyped ? '2.7' : '2.1'}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+      const hypeSvg = filled => filled
+        ? `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
+        : `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
+      const trashSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
       return `
         <div class="py-2.5 space-y-1">
           <div class="flex items-center justify-between gap-2 min-w-0">
@@ -5833,16 +5837,16 @@
           </div>
           <p dir="auto" class="text-[13px] leading-relaxed whitespace-pre-wrap break-words" style="color: var(--text); unicode-bidi: plaintext;">${renderFeedBodyText(c.body, isAuth)}</p>
           <div class="flex items-center justify-between gap-2 pt-0.5">
-            <button type="button" data-fc-hype="${escapeHtml(c.id)}" data-fc-post-id="${escapeHtml(c.postId)}" class="inline-flex items-center gap-1 px-2 py-0.5 -ml-2 rounded-full text-[11px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--inv-text)' : 'var(--text-muted)'}; background-color: ${isHyped ? 'var(--inv-bg)' : 'transparent'}; font-variant-numeric: tabular-nums;" aria-pressed="${isHyped}">
-              ${hypeSvg}
-              <span class="${isHyped ? 'font-semibold' : 'font-medium'}">${c.hypeCount > 0 ? c.hypeCount : 'Hype'}</span>
+            <button type="button" data-fc-hype="${escapeHtml(c.id)}" data-fc-post-id="${escapeHtml(c.postId)}" class="inline-flex items-center gap-1 px-2 py-0.5 -ml-2 rounded-full text-[11px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${isHyped}">
+              ${hypeSvg(isHyped)}
+              ${c.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${c.hypeCount}</span>` : ''}
             </button>
             <div class="flex items-center gap-2 text-[10.5px]" style="color: var(--text-muted);">
               ${!isOwn && isUserSignedIn() ? `<button type="button" data-fc-report-open="${escapeHtml(c.id)}" class="hover:opacity-75">Şikâyet Et</button>` : ''}
               ${canDel ? (confirmDel ? `
                 <button type="button" data-fc-delete-confirm="${escapeHtml(c.id)}" data-fc-post-id="${escapeHtml(c.postId)}" class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Sil</button>
                 <button type="button" data-fc-delete-cancel class="hover:opacity-75">Vazgeç</button>
-              ` : `<button type="button" data-fc-delete-ask="${escapeHtml(c.id)}" class="hover:opacity-75">Sil</button>`) : ''}
+              ` : `<button type="button" data-fc-delete-ask="${escapeHtml(c.id)}" class="inline-flex items-center justify-center w-6 h-6 -mr-1 rounded-full hover:opacity-75" aria-label="Sil" title="Sil">${trashSvg}</button>`) : ''}
             </div>
           </div>
           ${reportOpen && !isOwn && isUserSignedIn() ? `
@@ -6296,7 +6300,10 @@
       const tickSvg = isAuth
         ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0" style="color: var(--text);" aria-label="Yetkili"><path d="M20 6 9 17l-5-5"/></svg>`
         : '';
-      const hypeSvg = `<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${isHyped ? '2.7' : '2.1'}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
+      const hypeSvg = filled => filled
+        ? `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
+        : `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
+      const trashSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
       return `
         <div class="py-2.5 space-y-1">
           <div class="flex items-center justify-between gap-2 min-w-0">
@@ -6309,16 +6316,16 @@
           </div>
           <p dir="auto" class="text-[13px] leading-relaxed whitespace-pre-wrap break-words" style="color: var(--text); unicode-bidi: plaintext;">${renderFeedBodyText(c.body, isAuth)}</p>
           <div class="flex items-center justify-between gap-2 pt-0.5">
-            <button type="button" data-mw-comment-hype="${escapeHtml(c.id)}" data-mw-word-id="${escapeHtml(c.wordId)}" class="inline-flex items-center gap-1 px-2 py-0.5 -ml-2 rounded-full text-[11px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--inv-text)' : 'var(--text-muted)'}; background-color: ${isHyped ? 'var(--inv-bg)' : 'transparent'}; font-variant-numeric: tabular-nums;" aria-pressed="${isHyped}">
-              ${hypeSvg}
-              <span class="${isHyped ? 'font-semibold' : 'font-medium'}">${c.hypeCount > 0 ? c.hypeCount : 'Hype'}</span>
+            <button type="button" data-mw-comment-hype="${escapeHtml(c.id)}" data-mw-word-id="${escapeHtml(c.wordId)}" class="inline-flex items-center gap-1 px-2 py-0.5 -ml-2 rounded-full text-[11px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${isHyped}">
+              ${hypeSvg(isHyped)}
+              ${c.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${c.hypeCount}</span>` : ''}
             </button>
             <div class="flex items-center gap-2 text-[10.5px]" style="color: var(--text-muted);">
               ${!isOwn && isUserSignedIn() ? `<button type="button" data-mw-comment-report-open="${escapeHtml(c.id)}" class="hover:opacity-75">Şikâyet Et</button>` : ''}
               ${canDel ? (confirmDel ? `
                 <button type="button" data-mw-comment-delete-confirm="${escapeHtml(c.id)}" data-mw-word-id="${escapeHtml(c.wordId)}" class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Sil</button>
                 <button type="button" data-mw-comment-delete-cancel class="hover:opacity-75">Vazgeç</button>
-              ` : `<button type="button" data-mw-comment-delete-ask="${escapeHtml(c.id)}" class="hover:opacity-75">Sil</button>`) : ''}
+              ` : `<button type="button" data-mw-comment-delete-ask="${escapeHtml(c.id)}" class="inline-flex items-center justify-center w-6 h-6 -mr-1 rounded-full hover:opacity-75" aria-label="Sil" title="Sil">${trashSvg}</button>`) : ''}
             </div>
           </div>
           ${reportOpen && !isOwn && isUserSignedIn() ? `
@@ -6326,7 +6333,7 @@
               <input type="text" data-mw-comment-report-input="${escapeHtml(c.id)}" maxlength="200" value="${escapeHtml(state.missingCommentReportReason || '')}" placeholder="Şikâyet sebebi (isteğe bağlı)..." class="input-field w-full px-2.5 py-1 rounded-lg text-[11px]" />
               <div class="flex items-center gap-1.5">
                 <button type="button" data-mw-comment-report-submit="${escapeHtml(c.id)}" class="btn-primary px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold">Gönder</button>
-                <button type="button" data-mw-comment-report-cancel class="btn-ghost px-2 py-0.5 rounded-full text-[10.5px]">Vazgeç</button>
+                <button type="button" data-mw-comment-report-cancel class="btn-ghost px-2.5 py-0.5 rounded-full text-[10.5px]">Vazgeç</button>
               </div>
             </div>
           ` : ''}
@@ -6342,8 +6349,10 @@
       const isArabic = countArabicBaseLetters(item.displayQuery) > 0;
       const ts = item.bumpedAt || item.publishedAt || item.createdAt;
       const confirmClose = state.missingWordConfirmCloseId === item.id;
-      const hypeSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${isHyped ? '2.7' : '2.1'}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`;
-      const commentSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
+      const hypeSvg = filled => filled
+        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
+      const commentSvg = `<svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
       const blockedSet = new Set((state.blockedUsers || []).map(b => b.id));
       const comments = (state.missingCommentsByWord[item.id] || []).filter(c => !blockedSet.has(c.authorId));
       const draft = (state.missingCommentDrafts && state.missingCommentDrafts[item.id]) || '';
@@ -6403,11 +6412,11 @@
 
           <div class="flex items-center justify-between gap-2 pt-0.5">
             <div class="flex items-center gap-2">
-              <button type="button" data-mw-hype="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--inv-text)' : 'var(--text-muted)'}; background-color: ${isHyped ? 'var(--inv-bg)' : 'transparent'}; font-variant-numeric: tabular-nums;" aria-pressed="${isHyped}">
-                ${hypeSvg}
-                <span class="${isHyped ? 'font-semibold' : 'font-medium'}">${item.hypeCount > 0 ? item.hypeCount : 'Hype'}</span>
+              <button type="button" data-mw-hype="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${isHyped}">
+                ${hypeSvg(isHyped)}
+                ${item.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${item.hypeCount}</span>` : ''}
               </button>
-              <button type="button" data-mw-toggle-comments="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isExpanded ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" aria-expanded="${isExpanded}">
+              <button type="button" data-mw-toggle-comments="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isExpanded ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isExpanded}">
                 ${commentSvg}
                 ${item.commentCount > 0 ? `<span class="${isExpanded ? 'font-semibold' : 'font-medium'}">${item.commentCount}</span>` : ''}
               </button>
