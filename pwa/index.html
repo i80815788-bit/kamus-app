@@ -195,6 +195,12 @@
       background-color: var(--surface-subtle);
     }
 
+    .feed-deeplink-highlight {
+      box-shadow: inset 3px 0 0 var(--text);
+      background-color: var(--surface-subtle);
+      transition: background-color 0.6s ease, box-shadow 0.6s ease;
+    }
+
     .pill-active {
       background-color: var(--inv-bg);
       color: var(--inv-text);
@@ -4094,7 +4100,10 @@
       feedCommentBusyPostId: null,
       feedCommentConfirmDeleteId: null,
       feedCommentReportId: null,
-      feedCommentReportReason: ''
+      feedCommentReportReason: '',
+      feedDeepLinkTarget: null,
+      feedDeepLinkHighlightId: null,
+      feedDeepLinkResolved: false
     };
 
     /* === Favoriler (Çevrimdışı, girişsiz çalışır; ileride liste/etiket, paylaşım ve AI metin için esnek yapı) === */
@@ -5459,6 +5468,198 @@
       });
     }
 
+    const KAMUS_SHARE_BASE_URL = 'https://i80815788-bit.github.io/kamus-app/';
+
+    function getKamusShareBaseUrl() {
+      try {
+        if (location.protocol === 'https:' && location.hostname && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+          return `${location.origin}${location.pathname}`;
+        }
+      } catch {}
+      return KAMUS_SHARE_BASE_URL;
+    }
+
+    function truncateShareExcerpt(text, maxLen = 190) {
+      const clean = String(text || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return '';
+      if (clean.length <= maxLen) return clean;
+      const slice = clean.slice(0, maxLen);
+      const lastSpace = slice.lastIndexOf(' ');
+      const cut = lastSpace > Math.floor(maxLen * 0.6) ? slice.slice(0, lastSpace) : slice;
+      return `${cut.replace(/[.,;:!?،؛]+$/u, '').trim()}…`;
+    }
+
+    function buildFeedPostShareText(post) {
+      if (!post || !post.id) return '';
+      const url = `${getKamusShareBaseUrl()}?post=${encodeURIComponent(post.id)}`;
+      const excerpt = truncateShareExcerpt(post.body, 190);
+      return excerpt
+        ? `${excerpt}\n\nDevamı ve kelime anlamları Kâmûs’ta:\n${url}`
+        : `Kâmûs’ta bir paylaşım:\n${url}`;
+    }
+
+    function buildMissingWordShareText(item) {
+      if (!item || !item.id) return '';
+      const url = `${getKamusShareBaseUrl()}?mw=${encodeURIComponent(item.id)}`;
+      const word = String(item.displayQuery || '').trim();
+      const best = typeof getMissingWordBestFields === 'function' ? getMissingWordBestFields(item.id) : {};
+      const hints = [];
+      if (best && best.pos && best.pos.valueText) hints.push(best.pos.valueText);
+      if (best && best.meaning && best.meaning.valueText) hints.push(best.meaning.valueText);
+      const head = hints.length > 0 ? `${word} (${hints.join(' · ')})` : word;
+      return `${head} — Kâmûs’ta katkıya açık kelime\nAnlamını, kökünü veya örneğini paylaş:\n${url}`;
+    }
+
+    async function shareKamusText(text) {
+      const payload = String(text || '').trim();
+      if (!payload) return;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Kâmûs', text: payload });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      let copied = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(payload);
+          copied = true;
+        }
+      } catch {}
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = payload;
+          ta.setAttribute('readonly', 'readonly');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          copied = Boolean(document.execCommand('copy'));
+          document.body.removeChild(ta);
+        } catch {}
+      }
+      showToast(copied ? 'Bağlantı kopyalandı' : 'Paylaşılamadı');
+    }
+
+    function parseInitialFeedDeepLink() {
+      try {
+        const params = new URLSearchParams(window.location.search || '');
+        const rawPost = (params.get('post') || '').trim();
+        const rawMw = (params.get('mw') || '').trim();
+        const isSafeId = (v) => /^[0-9a-zA-Z_-]{4,80}$/.test(v);
+        let target = null;
+        if (rawPost && isSafeId(rawPost)) target = { kind: 'post', id: rawPost };
+        else if (rawMw && isSafeId(rawMw)) target = { kind: 'mw', id: rawMw };
+        if (!target) return;
+        state.feedDeepLinkTarget = target;
+        state.feedDeepLinkResolved = false;
+        state.tab = 'profile';
+        state.profileTab = 'feed';
+        state.feedFilter = 'all';
+        state.selectedWordId = null;
+        state.showCommentsPage = false;
+        state.viewingProfileUserId = null;
+        state.viewingProfileData = null;
+        if (target.kind === 'post') {
+          if (!Array.isArray(state.feedExpandedIds)) state.feedExpandedIds = [];
+          if (!state.feedExpandedIds.includes(target.id)) state.feedExpandedIds = [...state.feedExpandedIds, target.id];
+        }
+      } catch {}
+    }
+
+    async function resolveFeedDeepLink() {
+      const target = state.feedDeepLinkTarget;
+      if (!target || state.feedDeepLinkResolved) return;
+      state.feedDeepLinkResolved = true;
+      const sb = initSupabaseClient();
+      let found = target.kind === 'post'
+        ? state.feedPosts.some(p => p && p.id === target.id)
+        : state.missingWords.some(w => w && w.id === target.id);
+
+      if (!found && sb && navigator.onLine) {
+        try {
+          if (target.kind === 'post') {
+            let { data, error } = await sb
+              .from('feed_posts')
+              .select('id, author_id, body, hype_count, comment_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
+              .eq('id', target.id)
+              .eq('is_hidden', false)
+              .maybeSingle();
+            if (error && String(error.message || '').toLowerCase().includes('comment_count')) {
+              const fb = await sb
+                .from('feed_posts')
+                .select('id, author_id, body, hype_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
+                .eq('id', target.id)
+                .eq('is_hidden', false)
+                .maybeSingle();
+              data = fb.data;
+              error = fb.error;
+            }
+            if (!error && data) {
+              const norm = normalizeFeedPostRow(data);
+              if (norm && norm.id) {
+                state.feedPosts = [norm, ...state.feedPosts.filter(p => p.id !== norm.id)];
+                found = true;
+              }
+            }
+          } else {
+            const { data, error } = await sb
+              .from('missing_words')
+              .select('id, display_query, normalized_query, status, linked_word_id, hype_count, comment_count, published_at, bumped_at, created_at')
+              .eq('id', target.id)
+              .in('status', ['open', 'added'])
+              .not('published_at', 'is', null)
+              .maybeSingle();
+            if (!error && data) {
+              const norm = normalizeMissingWordRow(data);
+              if (norm && norm.id) {
+                state.missingWords = [norm, ...state.missingWords.filter(w => w.id !== norm.id)];
+                if (typeof loadMissingWordFields === 'function') {
+                  await loadMissingWordFields([norm.id]);
+                }
+                found = true;
+              }
+            }
+          }
+        } catch {}
+      }
+
+      try {
+        const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+        if (window.history && window.history.replaceState && window.location.protocol !== 'file:') {
+          window.history.replaceState(null, '', cleanUrl);
+        }
+      } catch {}
+
+      if (!found) {
+        state.feedDeepLinkTarget = null;
+        showToast('Bu paylaşım artık yayında değil.');
+        return;
+      }
+
+      state.feedDeepLinkHighlightId = target.id;
+      state.feedDeepLinkTarget = null;
+      refreshFeedViewSafely();
+      setTimeout(() => {
+        const sel = target.kind === 'post'
+          ? `[data-feed-post-id="${target.id}"]`
+          : `[data-mw-card-id="${target.id}"]`;
+        const el = document.querySelector(sel);
+        if (el) {
+          try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+        }
+      }, 80);
+      setTimeout(() => {
+        state.feedDeepLinkHighlightId = null;
+        document.querySelectorAll('.feed-deeplink-highlight').forEach(node => {
+          node.classList.remove('feed-deeplink-highlight');
+        });
+      }, 3600);
+    }
+
     function renderFeedPostItem(post) {
       const isAuth = isRoleAuthority(post.authorRole);
       const isOwn = isUserSignedIn() && post.authorId === state.authUser.id;
@@ -5467,6 +5668,7 @@
       const confirmDel = state.feedConfirmDeleteId === post.id;
       const menuOpen = state.feedMenuPostId === post.id;
       const reportOpen = state.feedReportPostId === post.id;
+      const isDeepHighlight = state.feedDeepLinkHighlightId === post.id;
       const initial = (post.authorName || 'Ü').trim().charAt(0).toLocaleUpperCase('tr') || 'Ü';
       const tickSvg = isAuth
         ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="inline-block shrink-0" style="color: var(--text);" aria-label="Yetkili"><path d="M20 6 9 17l-5-5"/></svg>`
@@ -5475,6 +5677,7 @@
         ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
         : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
       const commentSvg = `<svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
+      const shareSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>`;
       const trashSvg = `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
       const moreSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>`;
 
@@ -5525,7 +5728,7 @@
       ` : '';
 
       return `
-        <article class="px-4 py-3.5 space-y-2" data-feed-post-id="${escapeHtml(post.id)}">
+        <article class="px-4 py-3.5 space-y-2 ${isDeepHighlight ? 'feed-deeplink-highlight' : ''}" data-feed-post-id="${escapeHtml(post.id)}">
           <div class="flex items-start gap-2.5">
             <button type="button" data-feed-open-profile="${escapeHtml(post.authorId)}" class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-opacity hover:opacity-75" style="background-color: ${isAuth ? 'var(--inv-bg)' : 'var(--badge-bg)'}; color: ${isAuth ? 'var(--inv-text)' : 'var(--text)'};" aria-label="${escapeHtml(post.authorName)} profilini aç">
               ${escapeHtml(initial)}
@@ -5557,6 +5760,9 @@
                   <button type="button" data-fc-toggle="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isCommentsOpen ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isCommentsOpen}">
                     ${commentSvg}
                     ${post.commentCount > 0 ? `<span class="${isCommentsOpen ? 'font-semibold' : 'font-medium'}">${post.commentCount}</span>` : ''}
+                  </button>
+                  <button type="button" data-feed-share="${escapeHtml(post.id)}" class="inline-flex items-center justify-center w-7 h-7 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Paylaş" title="Paylaş">
+                    ${shareSvg}
                   </button>
                 </div>
 
@@ -6609,6 +6815,7 @@
       const isArabic = countArabicBaseLetters(item.displayQuery) > 0;
       const ts = item.bumpedAt || item.publishedAt || item.createdAt;
       const confirmClose = state.missingWordConfirmCloseId === item.id;
+      const isDeepHighlight = state.feedDeepLinkHighlightId === item.id;
       const bestFields = getMissingWordBestFields(item.id);
       const openFieldKey = (state.expandedMissingField && state.expandedMissingField.wordId === item.id)
         ? state.expandedMissingField.fieldKey
@@ -6621,6 +6828,7 @@
         ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
         : `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
       const commentSvg = `<svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
+      const shareSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>`;
       const plusSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>`;
       const sendSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>`;
       const trashSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
@@ -6794,7 +7002,7 @@
       ` : '';
 
       return `
-        <article class="px-4 py-3.5 space-y-2" data-mw-card-id="${escapeHtml(item.id)}">
+        <article class="px-4 py-3.5 space-y-2 ${isDeepHighlight ? 'feed-deeplink-highlight' : ''}" data-mw-card-id="${escapeHtml(item.id)}">
           <div class="flex items-center justify-between gap-2 min-w-0">
             <div class="flex items-center gap-1.5 min-w-0 text-[11px]" style="color: var(--text-muted);">
               <span class="px-2 py-0.5 rounded-full font-semibold shrink-0" style="background-color: var(--badge-bg); color: var(--text-secondary);">Katkıya açık</span>
@@ -6830,6 +7038,9 @@
               <button type="button" data-mw-toggle-comments="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isExpanded ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isExpanded}">
                 ${commentSvg}
                 ${item.commentCount > 0 ? `<span class="${isExpanded ? 'font-semibold' : 'font-medium'}">${item.commentCount}</span>` : ''}
+              </button>
+              <button type="button" data-mw-share="${escapeHtml(item.id)}" class="inline-flex items-center justify-center w-7 h-7 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Paylaş" title="Paylaş">
+                ${shareSvg}
               </button>
             </div>
             <button type="button" data-mw-add-word="${escapeHtml(item.displayQuery)}" data-mw-word-id="${escapeHtml(item.id)}" class="inline-flex items-center justify-center w-7 h-7 -mr-1 rounded-full transition-opacity hover:opacity-75" style="border: 1px solid var(--border); color: var(--text-secondary);" aria-label="Katkı Yap" title="Katkı Yap">${plusSvg}</button>
@@ -6944,6 +7155,22 @@
         btn.addEventListener('click', () => {
           const pid = btn.dataset.feedHype;
           if (pid) toggleFeedHype(pid);
+        });
+      });
+
+      container.querySelectorAll('[data-feed-share]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.feedShare;
+          const post = pid ? state.feedPosts.find(p => p && p.id === pid) : null;
+          if (post) shareKamusText(buildFeedPostShareText(post));
+        });
+      });
+
+      container.querySelectorAll('[data-mw-share]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const wid = btn.dataset.mwShare;
+          const item = wid ? state.missingWords.find(w => w && w.id === wid) : null;
+          if (item) shareKamusText(buildMissingWordShareText(item));
         });
       });
 
@@ -7535,6 +7762,9 @@
       } catch {} finally {
         state.feedLoading = false;
         refreshFeedViewSafely();
+        if (state.feedDeepLinkTarget && !state.feedDeepLinkResolved) {
+          resolveFeedDeepLink();
+        }
       }
     }
 
@@ -13505,8 +13735,12 @@
     });
 
     /* İlk yükleme */
+    parseInitialFeedDeepLink();
     render();
     bootstrapSupabase();
+    if (state.feedDeepLinkTarget && !state.feedDeepLinkResolved) {
+      setTimeout(() => loadFeedPosts(true), 50);
+    }
   </script>
   <script>
     (function () {
