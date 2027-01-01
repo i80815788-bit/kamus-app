@@ -4823,6 +4823,131 @@
       });
     }
 
+    function applyUserPodcastImagesBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const enrich = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return null;
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.root && (!e.root || e.root === '—' || /\s/.test(e.root))) e.root = spec.root;
+        if (spec.meaning) prependMeaning(e, `${id}_pc_m1`, spec.meaning, spec.note || '');
+        return e;
+      };
+
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          dialect: 'Fasih',
+          createdAt: '2027-01-01',
+          prepositions: [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // Mevcut kayıtları hareke/kök/anlam olarak iyileştir (eski anlamlar korunur)
+      enrich('we_20f73a4e', { arabic: 'تَحْمِيلٌ', root: 'ح-م-ل', meaning: 'İndirme (download)' });
+      enrich('wf_4dcf6033', { arabic: 'تَنْزِيلٌ', root: 'ن-ز-ل', meaning: 'İndirme (download)' });
+      enrich('we_d66ae834', { arabic: 'رَابِطٌ', root: 'ر-ب-ط', meaning: 'Bağlantı, link' });
+      enrich('wf_ec6d9289', { arabic: 'ذَكَاءٌ اصْطِنَاعِيٌّ', translit: 'zekâ’ün ıstınâî', root: 'ذ-ك-ي' });
+      enrich('we_b7cfeb70', { arabic: 'بِالضَّبْطِ', root: 'ض-ب-ط', meaning: 'Tam olarak' });
+      enrich('we_a1951ec4', { arabic: 'فِعْلًا', root: 'ف-ع-ل', meaning: 'Gerçekten, fiilen' });
+      enrich('we_4132b073', { arabic: 'مَفْهُومٌ', root: 'ف-ه-م', meaning: 'Anlaşıldı' });
+      enrich('wf_fb15653f', { arabic: 'أَبَدًا', root: 'أ-ب-د', meaning: 'Asla, hiç' });
+      enrich('wp2_724c8a75', { arabic: 'بِالتَّأْكِيدِ', translit: 'bi’t-te’kîd', root: 'أ-ك-د' });
+      enrich('wf_1cb834f0', { arabic: 'بِسُرْعَةٍ', root: 'س-ر-ع', meaning: 'Hızlıca' });
+      enrich('wf_42c260f0', { arabic: 'طَيِّبٌ', root: 'ط-ي-ب', meaning: 'Tamam, peki' });
+      enrich('wf_a78a0bf7', { arabic: 'عَادِيٌّ', translit: 'âdî', root: 'ع-و-د', meaning: 'Normal, sıradan' });
+      enrich('we_e72d3ba6', { arabic: 'مَضْبُوطٌ', root: 'ض-ب-ط', meaning: 'Tam isabet, doğru' });
+      enrich('wf_f00eebb7', { arabic: 'أَحْيَانًا', root: 'ح-ي-ن', meaning: 'Bazen, ara sıra' });
+      enrich('wf_4ecae644', { arabic: 'مُمْكِنٌ', translit: 'mümkin', root: 'م-ك-ن' });
+      enrich('we_cee1f826', { arabic: 'أَكِيدٌ', root: 'أ-ك-د', meaning: 'Kesinlikle, kesin' });
+      enrich('wf_11a3826e', { arabic: 'تَمَامٌ', root: 'ت-م-م' });
+      enrich('w_eg_khalas', { arabic: 'خَلَاصٌ', root: 'خ-ل-ص', meaning: 'Tamam, bitti' });
+      enrich('we_befa0913', { arabic: 'يَعْنِي', root: 'ع-ن-ي', meaning: 'Yani, şey' });
+      enrich('wf_bb2dfb9e', { root: 'ك-ف-ي' });
+      enrich('we_e63a6a58', { meaning: 'Ama, fakat' });
+
+      // Yeni teknoloji terimleri (5 — التَّخْزِينُ السَّحَابِيُّ v42'de mevcut)
+      addIfMissing({ id: 'w_pc_raf_noun', arabic: 'رَفْعٌ', translit: 'ref‘', root: 'ر-ف-ع', meaning: 'Yükleme (upload)' });
+      addIfMissing({ id: 'w_pc_mutasaffih', arabic: 'مُتَصَفِّحٌ', translit: 'mütesaffih', root: 'ص-ف-ح', meaning: 'Tarayıcı (web browser)' });
+      addIfMissing({ id: 'w_pc_muharrik_bahth', arabic: 'مُحَرِّكُ بَحْثٍ', translit: 'muharrikü bahsin', root: 'ح-ر-ك', meaning: 'Arama motoru' });
+      addIfMissing({ id: 'w_pc_amn_saybarani', arabic: 'الْأَمْنُ السِّيبِرَانِيُّ', translit: 'el-emnü’s-sîbirânî', root: 'أ-م-ن', meaning: 'Siber güvenlik' });
+      addIfMissing({ id: 'w_pc_qaidat_bayanat', arabic: 'قَاعِدَةُ بَيَانَاتٍ', translit: 'kâidetü beyânâtin', root: 'ق-ع-د', meaning: 'Veri tabanı' });
+
+      // Yeni günlük konuşma & ifadeler (29)
+      addIfMissing({ id: 'w_pc_la_basa', arabic: 'لَا بَأْسَ', translit: 'lâ be’se', root: 'ب-أ-س', meaning: 'Sorun değil' });
+      addIfMissing({ id: 'w_pc_bi_ttab', arabic: 'بِالطَّبْعِ', translit: 'bi’t-tab‘', root: 'ط-ب-ع', meaning: 'Tabii ki, elbette' });
+      addIfMissing({ id: 'w_pc_maa_dhalika', arabic: 'مَعَ ذَلِكَ', translit: 'mea zâlike', root: '—', meaning: 'Bununla birlikte' });
+      addIfMissing({ id: 'w_pc_idhan', arabic: 'إِذًا', translit: 'izen', root: '—', pos: 'Harf', meaning: 'Öyleyse, o hâlde' });
+      addIfMissing({ id: 'w_pc_ala_rahab', arabic: 'عَلَى الرَّحْبِ وَالسَّعَةِ', translit: 'ale’r-rahbi ve’s-sea', root: 'ر-ح-ب', meaning: 'Başım üstüne, memnuniyetle' });
+      addIfMissing({ id: 'w_pc_habibi', arabic: 'حَبِيبِي', translit: 'habîbî', root: 'ح-ب-ب', meaning: 'Dostum, canım' });
+      addIfMissing({ id: 'w_pc_habibati', arabic: 'حَبِيبَتِي', translit: 'habîbetî', root: 'ح-ب-ب', meaning: 'Canım (kadına)' });
+      addIfMissing({ id: 'w_pc_ya_salam', arabic: 'يَا سَلَامُ', translit: 'yâ selâm', root: 'س-ل-م', meaning: 'Vay canına!' });
+      addIfMissing({ id: 'w_pc_mumkin_sual', arabic: 'مُمْكِنٌ سُؤَالٌ؟', translit: 'mümkin sü’âl?', root: 'س-أ-ل', meaning: 'Bir soru sorabilir miyim?' });
+      addIfMissing({ id: 'w_pc_bi_saraha', arabic: 'بِصَرَاحَةٍ', translit: 'bi-sarâhatin', root: 'ص-ر-ح', meaning: 'Açıkçası' });
+      addIfMissing({ id: 'w_pc_taban_la', arabic: 'طَبْعًا لَا', translit: 'tab‘an lâ', root: 'ط-ب-ع', meaning: 'Tabii ki hayır!' });
+      addIfMissing({ id: 'w_pc_uwafiqu', arabic: 'أُوَافِقُ', translit: 'uvâfiku', root: 'و-ف-ق', meaning: 'Katılıyorum', note: 'وَافَقَ fiilinin 1. tekil şahıs (ben) muzâri çekimi.' });
+      addIfMissing({ id: 'w_pc_la_uwafiqu', arabic: 'لَا أُوَافِقُ', translit: 'lâ uvâfiku', root: 'و-ف-ق', meaning: 'Katılmıyorum' });
+      addIfMissing({ id: 'w_pc_fikra_jayyida', arabic: 'فِكْرَةٌ جَيِّدَةٌ', translit: 'fikretün ceyyidetün', root: 'ف-ك-ر', meaning: 'İyi fikir' });
+      addIfMissing({ id: 'w_pc_ghayr_mafhum', arabic: 'غَيْرُ مَفْهُومٍ', translit: 'gayru mefhûmin', root: 'ف-ه-م', meaning: 'Anlaşılmadı' });
+      addIfMissing({ id: 'w_pc_hadir_expr', arabic: 'حَاضِرٌ', translit: 'hâdır', root: 'ح-ض-ر', meaning: 'Tamam, emredersiniz' });
+      addIfMissing({ id: 'w_pc_tafaddal', arabic: 'تَفَضَّلْ', translit: 'tefaddal', root: 'ف-ض-ل', meaning: 'Buyurun' });
+      addIfMissing({ id: 'w_pc_rai', arabic: 'رَائِعٌ', translit: 'râi‘', root: 'ر-و-ع', meaning: 'Harika' });
+      addIfMissing({ id: 'w_pc_muakkad', arabic: 'مُؤَكَّدٌ', translit: 'müekked', root: 'أ-ك-د', meaning: 'Kesin' });
+      addIfMissing({ id: 'w_pc_ana_jayyid', arabic: 'أَنَا جَيِّدٌ', translit: 'ene ceyyid', root: 'ج-و-د', meaning: 'İyiyim' });
+      addIfMissing({ id: 'w_pc_ala_mahlik', arabic: 'عَلَى مَهْلِكَ', translit: 'alâ mehlike', root: 'م-ه-ل', meaning: 'Yavaşça, acele etmeden' });
+      addIfMissing({ id: 'w_pc_lahiqan', arabic: 'لَاحِقًا', translit: 'lâhikan', root: 'ل-ح-ق', meaning: 'Daha sonra' });
+      addIfMissing({ id: 'w_pc_layla_saida', arabic: 'لَيْلَةً سَعِيدَةً', translit: 'leyleten saîdeten', root: 'ل-ي-ل', meaning: 'İyi geceler' });
+      addIfMissing({ id: 'w_pc_samihni', arabic: 'سَامِحْنِي', translit: 'sâmihnî', root: 'س-م-ح', meaning: 'Beni affet' });
+      addIfMissing({ id: 'w_pc_sahh', arabic: 'صَحٌّ', translit: 'sahh', root: 'ص-ح-ح', meaning: 'Doğru' });
+      addIfMissing({ id: 'w_pc_li_husn_hazz', arabic: 'لِحُسْنِ الْحَظِّ', translit: 'li-husni’l-hazz', root: 'ح-ظ-ظ', meaning: 'İyi ki, ne mutlu ki' });
+      addIfMissing({ id: 'w_pc_ala_aqall', arabic: 'عَلَى الْأَقَلِّ', translit: 'ale’l-ekall', root: 'ق-ل-ل', meaning: 'En azından, hiç değilse' });
+      addIfMissing({ id: 'w_pc_fi_haqiqa', arabic: 'فِي الْحَقِيقَةِ', translit: 'fi’l-hakîka', root: 'ح-ق-ق', meaning: 'Aslında, gerçekte' });
+      addIfMissing({ id: 'w_pc_ghaliban', arabic: 'غَالِبًا', translit: 'gâliben', root: 'غ-ل-ب', meaning: 'Genellikle, çoğunlukla' });
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -4836,6 +4961,7 @@
     applyUserSadrRootBatch(SEED_ENTRIES);
     applyUserMiscBatch2(SEED_ENTRIES);
     applyUserTechDigitalBatch(SEED_ENTRIES);
+    applyUserPodcastImagesBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
