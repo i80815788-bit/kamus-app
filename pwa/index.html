@@ -5727,13 +5727,20 @@
         </div>
       ` : '';
 
+      const arCount = countArabicBaseLetters(post.body);
+      const latCount = (String(post.body || '').match(/[a-zA-ZçÇğĞıİöÖşŞüÜ]/g) || []).length;
+      const isArabicHeavy = arCount >= 4 && arCount >= latCount;
+      const bodyFontStyle = isArabicHeavy
+        ? 'font-size: 16px; line-height: 1.85; color: var(--text); unicode-bidi: plaintext;'
+        : 'font-size: 14.5px; line-height: 1.65; color: var(--text); unicode-bidi: plaintext;';
+
       return `
         <article class="px-4 py-3.5 space-y-2 ${isDeepHighlight ? 'feed-deeplink-highlight' : ''}" data-feed-post-id="${escapeHtml(post.id)}">
-          <div class="flex items-start gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
             <button type="button" data-feed-open-profile="${escapeHtml(post.authorId)}" class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-opacity hover:opacity-75" style="background-color: ${isAuth ? 'var(--inv-bg)' : 'var(--badge-bg)'}; color: ${isAuth ? 'var(--inv-text)' : 'var(--text)'};" aria-label="${escapeHtml(post.authorName)} profilini aç">
               ${escapeHtml(initial)}
             </button>
-            <div class="flex-1 min-w-0 space-y-1">
+            <div class="flex-1 min-w-0">
               <div class="flex items-center justify-between gap-2 min-w-0">
                 <button type="button" data-feed-open-profile="${escapeHtml(post.authorId)}" class="flex items-center gap-1 min-w-0 text-left hover:opacity-75 transition-opacity">
                   <span class="text-[13px] font-semibold truncate" style="color: var(--text);">${escapeHtml(post.authorName)}</span>
@@ -5748,59 +5755,60 @@
                 ` : ''}
               </div>
               ${isAuth && subMeta.length > 0 ? `<p class="text-[10.5px] -mt-0.5 truncate sm:hidden" style="color: var(--text-muted);">${escapeHtml(subMeta.join(' · '))}</p>` : ''}
-              <p dir="auto" class="text-[14px] leading-relaxed whitespace-pre-wrap break-words" style="color: var(--text); unicode-bidi: plaintext;">${renderFeedBodyText(displayBody, isAuth)}</p>
-              ${expandBtnHtml}
-
-              <div class="flex items-center justify-between gap-3 pt-1">
-                <div class="flex items-center gap-2">
-                  <button type="button" data-feed-hype="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${isHyped}">
-                    ${hypeSvg(isHyped)}
-                    ${post.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${post.hypeCount}</span>` : ''}
-                  </button>
-                  <button type="button" data-fc-toggle="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isCommentsOpen ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isCommentsOpen}">
-                    ${commentSvg}
-                    ${post.commentCount > 0 ? `<span class="${isCommentsOpen ? 'font-semibold' : 'font-medium'}">${post.commentCount}</span>` : ''}
-                  </button>
-                  <button type="button" data-feed-share="${escapeHtml(post.id)}" class="inline-flex items-center justify-center w-7 h-7 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Paylaş" title="Paylaş">
-                    ${shareSvg}
-                  </button>
-                </div>
-
-                ${canDel ? (confirmDel ? `
-                  <div class="inline-flex items-center gap-1.5 text-[11px]">
-                    <span style="color: var(--text-muted);">Silinsin mi?</span>
-                    <button type="button" data-feed-delete-confirm="${escapeHtml(post.id)}" class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Sil</button>
-                    <button type="button" data-feed-delete-cancel="${escapeHtml(post.id)}" class="btn-ghost px-2 py-0.5 rounded-full font-medium">Vazgeç</button>
-                  </div>
-                ` : `
-                  <button type="button" data-feed-delete-ask="${escapeHtml(post.id)}" class="inline-flex items-center justify-center w-7 h-7 -mr-1.5 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Sil" title="Sil">
-                    ${trashSvg}
-                  </button>
-                `) : ''}
-              </div>
-
-              ${menuOpen && !isOwn && isUserSignedIn() ? `
-                <div class="mt-2 pt-2 border-t hairline flex flex-wrap items-center gap-2">
-                  <button type="button" data-feed-report-open="${escapeHtml(post.id)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Şikâyet Et</button>
-                  <button type="button" data-feed-block-user="${escapeHtml(post.authorId)}" data-feed-block-name="${escapeHtml(post.authorName)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Bu kişiyi engelle</button>
-                  <button type="button" data-feed-menu-close="${escapeHtml(post.id)}" class="px-2 py-1 text-[11px]" style="color: var(--text-muted);">Kapat</button>
-                </div>
-              ` : ''}
-
-              ${reportOpen && !isOwn && isUserSignedIn() ? `
-                <div class="mt-2 pt-2 border-t hairline space-y-2">
-                  <p class="text-[11px] font-medium" style="color: var(--text-secondary);">Şikâyet sebebi (isteğe bağlı):</p>
-                  <input type="text" data-feed-report-input="${escapeHtml(post.id)}" maxlength="200" value="${escapeHtml(state.feedReportReason || '')}" placeholder="Ör. reklam, spam, yanlış yönlendirme..." class="input-field w-full px-3 py-1.5 rounded-lg text-xs" />
-                  <div class="flex items-center gap-2">
-                    <button type="button" data-feed-report-submit="${escapeHtml(post.id)}" class="btn-primary px-3 py-1 rounded-full text-[11px] font-semibold">Şikâyeti Gönder</button>
-                    <button type="button" data-feed-report-cancel="${escapeHtml(post.id)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Vazgeç</button>
-                  </div>
-                </div>
-              ` : ''}
-
-              ${commentsDrawerHtml}
             </div>
           </div>
+
+          <p dir="auto" class="whitespace-pre-wrap break-words" style="${bodyFontStyle}">${renderFeedBodyText(displayBody, isAuth)}</p>
+          ${expandBtnHtml}
+
+          <div class="flex items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2">
+              <button type="button" data-feed-hype="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 -ml-2 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${isHyped}">
+                ${hypeSvg(isHyped)}
+                ${post.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${post.hypeCount}</span>` : ''}
+              </button>
+              <button type="button" data-fc-toggle="${escapeHtml(post.id)}" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11.5px] transition-opacity hover:opacity-75" style="color: ${isCommentsOpen ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isCommentsOpen}">
+                ${commentSvg}
+                ${post.commentCount > 0 ? `<span class="${isCommentsOpen ? 'font-semibold' : 'font-medium'}">${post.commentCount}</span>` : ''}
+              </button>
+              <button type="button" data-feed-share="${escapeHtml(post.id)}" class="inline-flex items-center justify-center w-7 h-7 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Paylaş" title="Paylaş">
+                ${shareSvg}
+              </button>
+            </div>
+
+            ${canDel ? (confirmDel ? `
+              <div class="inline-flex items-center gap-1.5 text-[11px]">
+                <span style="color: var(--text-muted);">Silinsin mi?</span>
+                <button type="button" data-feed-delete-confirm="${escapeHtml(post.id)}" class="px-2 py-0.5 rounded-full font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Sil</button>
+                <button type="button" data-feed-delete-cancel="${escapeHtml(post.id)}" class="btn-ghost px-2 py-0.5 rounded-full font-medium">Vazgeç</button>
+              </div>
+            ` : `
+              <button type="button" data-feed-delete-ask="${escapeHtml(post.id)}" class="inline-flex items-center justify-center w-7 h-7 -mr-1.5 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Sil" title="Sil">
+                ${trashSvg}
+              </button>
+            `) : ''}
+          </div>
+
+          ${menuOpen && !isOwn && isUserSignedIn() ? `
+            <div class="mt-2 pt-2 border-t hairline flex flex-wrap items-center gap-2">
+              <button type="button" data-feed-report-open="${escapeHtml(post.id)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Şikâyet Et</button>
+              <button type="button" data-feed-block-user="${escapeHtml(post.authorId)}" data-feed-block-name="${escapeHtml(post.authorName)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Bu kişiyi engelle</button>
+              <button type="button" data-feed-menu-close="${escapeHtml(post.id)}" class="px-2 py-1 text-[11px]" style="color: var(--text-muted);">Kapat</button>
+            </div>
+          ` : ''}
+
+          ${reportOpen && !isOwn && isUserSignedIn() ? `
+            <div class="mt-2 pt-2 border-t hairline space-y-2">
+              <p class="text-[11px] font-medium" style="color: var(--text-secondary);">Şikâyet sebebi (isteğe bağlı):</p>
+              <input type="text" data-feed-report-input="${escapeHtml(post.id)}" maxlength="200" value="${escapeHtml(state.feedReportReason || '')}" placeholder="Ör. reklam, spam, yanlış yönlendirme..." class="input-field w-full px-3 py-1.5 rounded-lg text-xs" />
+              <div class="flex items-center gap-2">
+                <button type="button" data-feed-report-submit="${escapeHtml(post.id)}" class="btn-primary px-3 py-1 rounded-full text-[11px] font-semibold">Şikâyeti Gönder</button>
+                <button type="button" data-feed-report-cancel="${escapeHtml(post.id)}" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-medium">Vazgeç</button>
+              </div>
+            </div>
+          ` : ''}
+
+          ${commentsDrawerHtml}
         </article>
       `;
     }
