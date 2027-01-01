@@ -217,6 +217,12 @@
       font-size: 14.5px;
       line-height: 1.65;
     }
+    .feed-post-body .feed-ar-word {
+      font-size: 17px;
+    }
+    .feed-post-body-tr .feed-ar-word {
+      line-height: 1.4;
+    }
 
     .pill-active {
       background-color: var(--inv-bg);
@@ -5744,10 +5750,19 @@
         </div>
       ` : '';
 
-      const arCount = countArabicBaseLetters(post.body);
-      const latCount = (String(post.body || '').match(/[a-zA-ZçÇğĞıİöÖşŞüÜ]/g) || []).length;
-      const isArabicHeavy = arCount >= 4 && arCount >= latCount;
-      const bodyFontClass = isArabicHeavy ? 'feed-post-body feed-post-body-ar' : 'feed-post-body feed-post-body-tr';
+      const renderBodyLinesHtml = (rawText, authLinks) => {
+        const lines = String(rawText ?? '').replace(/\r\n/g, '\n').split('\n');
+        return lines.map(line => {
+          if (!line.trim()) {
+            return '<div class="h-2.5" aria-hidden="true"></div>';
+          }
+          const arC = countArabicBaseLetters(line);
+          const latC = (line.match(/[a-zA-ZçÇğĞıİöÖşŞüÜâÂîÎûÛ]/g) || []).length;
+          const isArLine = arC > 0 && arC >= latC;
+          const cls = isArLine ? 'feed-post-body feed-post-body-ar' : 'feed-post-body feed-post-body-tr';
+          return `<p dir="auto" class="${cls} whitespace-pre-wrap break-words">${renderFeedBodyText(line, authLinks)}</p>`;
+        }).join('');
+      };
 
       return `
         <article class="px-4 py-3.5 space-y-2 ${isDeepHighlight ? 'feed-deeplink-highlight' : ''}" data-feed-post-id="${escapeHtml(post.id)}">
@@ -5773,7 +5788,7 @@
             </div>
           </div>
 
-          <p dir="auto" class="${bodyFontClass} whitespace-pre-wrap break-words">${renderFeedBodyText(displayBody, isAuth)}</p>
+          <div class="space-y-0.5">${renderBodyLinesHtml(displayBody, isAuth)}</div>
           ${expandBtnHtml}
 
           <div class="flex items-center justify-between gap-3 pt-1">
