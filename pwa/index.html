@@ -4099,6 +4099,311 @@
       }
     }
 
+    function applyUserSadrRootBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      // Mevcut صَدْرٌ (göğüs) maddesindeki hatalı harekeyi düzelt (fiil صَدَّرَ ile karışmasın)
+      const sadrNoun = byId.get('wf_70fe2692');
+      if (sadrNoun) {
+        sadrNoun.arabic = 'صَدْرٌ';
+        if (!sadrNoun.root || sadrNoun.root === '—') sadrNoun.root = 'ص-د-ر';
+      }
+
+      // Mevcut صَدَرَ (sadır oldu) fiilinin kökünü tamamla
+      const sadaraVerb = byId.get('wy_6dd242');
+      if (sadaraVerb && (!sadaraVerb.root || sadaraVerb.root === '—')) {
+        sadaraVerb.root = 'ص-د-ر';
+      }
+
+      // Mevcut صَادِرَات maddesini hareke, okunuş, kök ve anlamla zenginleştir (eski anlam korunur)
+      const sadirat = byId.get('wp2_9721a41d');
+      if (sadirat) {
+        sadirat.arabic = 'صَادِرَاتٌ';
+        if (!sadirat.translit) sadirat.translit = 'sâdirât';
+        sadirat.root = 'ص-د-ر';
+        sadirat.meanings = Array.isArray(sadirat.meanings) ? sadirat.meanings : [];
+        if (!sadirat.meanings.some(m => m.id === 'wp2_9721a41d_sr_m1' || String(m.text || '').toLocaleLowerCase('tr').trim() === 'ihraç ürünleri')) {
+          sadirat.meanings.unshift({
+            id: 'wp2_9721a41d_sr_m1',
+            text: 'İhraç ürünleri',
+            note: 'صَادِرٌ kelimesinin çoğulu.',
+            author: 'Kâmûs Editör',
+            votes: 20,
+            userVote: 0,
+            verified: true
+          });
+        }
+      }
+
+      // ID bazlı ekle — harekesiz yazım (مصدر) مَصْدَرْ maddesiyle çakışmasın
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: 'ص-د-ر',
+          pos: spec.pos || 'İsim',
+          ...(spec.pos === 'Fiil' && spec.bab ? { bab: spec.bab } : {}),
+          ...(spec.pos === 'Fiil' && spec.verbForms ? { verbForms: spec.verbForms } : {}),
+          ...(Array.isArray(spec.plurals) ? { plurals: [...spec.plurals] } : {}),
+          dialect: 'Fasih',
+          createdAt: '2027-01-01',
+          prepositions: [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: spec.example ? [
+            {
+              id: `${spec.id}_ex1`,
+              arabic: spec.example.ar,
+              turkish: spec.example.tr,
+              context: spec.example.ctx || 'Ekonomi / Haber',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0
+            }
+          ] : [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      addIfMissing({
+        id: 'w_sr_saddara',
+        arabic: 'صَدَّرَ',
+        translit: 'saddara',
+        pos: 'Fiil',
+        bab: 'تفعيل',
+        verbForms: { muzari: 'يُصَدِّرُ', masdar: 'تَصْدِيرٌ', emir: 'صَدِّرْ' },
+        meaning: 'İhraç etmek',
+        note: 'Geçişli (-i); nesnesini doğrudan alır.'
+      });
+      addIfMissing({
+        id: 'w_sr_musaddir',
+        arabic: 'مُصَدِّرٌ',
+        translit: 'musaddir',
+        pos: 'İsim',
+        meaning: 'İhraç eden, ihracatçı',
+        note: 'صَدَّرَ fiilinin ism-i fâili (etken ortaç).',
+        example: {
+          ar: 'الدُّوَلُ الْمُصَدِّرَةُ لِلنَّفْطِ',
+          tr: 'Petrol ihraç eden ülkeler.',
+          ctx: 'Ekonomi / Haber'
+        }
+      });
+      addIfMissing({
+        id: 'w_sr_musaddar',
+        arabic: 'مُصَدَّرٌ',
+        translit: 'musaddar',
+        pos: 'İsim',
+        meaning: 'İhraç edilen',
+        note: 'صَدَّرَ fiilinin ism-i mef‘ûlü (edilgen ortaç).'
+      });
+      addIfMissing({
+        id: 'w_sr_tasdir',
+        arabic: 'تَصْدِيرٌ',
+        translit: 'tasdîr',
+        pos: 'İsim',
+        meaning: 'İhracat',
+        note: 'صَدَّرَ fiilinin masdarı.'
+      });
+      addIfMissing({
+        id: 'w_sr_sadir',
+        arabic: 'صَادِرٌ',
+        translit: 'sâdir',
+        pos: 'İsim',
+        plurals: ['صَادِرَاتٌ'],
+        meaning: 'Çıkan',
+        note: 'Çoğulu صَادِرَاتٌ: ihraç ürünleri.'
+      });
+
+      const sadrIds = [
+        'w_sr_saddara',
+        'w_sr_musaddir',
+        'w_sr_musaddar',
+        'w_sr_tasdir',
+        'w_sr_sadir',
+        'wp2_9721a41d',
+        'wy_6dd242'
+      ];
+      for (const cid of sadrIds) {
+        const entry = byId.get(cid);
+        if (!entry) continue;
+        const set = new Set(Array.isArray(entry.relatedIds) ? entry.relatedIds : []);
+        for (const other of sadrIds) {
+          if (other !== cid && byId.has(other)) set.add(other);
+        }
+        entry.relatedIds = Array.from(set);
+      }
+    }
+
+    function applyUserMiscBatch2(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: 'İsim',
+          dialect: 'Fasih',
+          createdAt: '2027-01-01',
+          prepositions: [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // Mevcut kayıtları zenginleştir (hiçbir eski anlam silinmez)
+      const alamiyya = byId.get('we_4f897378');
+      if (alamiyya) {
+        alamiyya.arabic = 'عَالَمِيَّةٌ';
+        alamiyya.translit = 'âlemiyye';
+        if (!alamiyya.root || alamiyya.root === '—') alamiyya.root = 'ع-ل-م';
+        prependMeaning(alamiyya, 'we_4f897378_mb2_m1', 'Uluslararası nitelik, dünya çapında tanınmışlık');
+      }
+      const gharaba = byId.get('we_688b73f2');
+      if (gharaba) {
+        gharaba.arabic = 'غَرَابَةٌ';
+        gharaba.translit = 'garâbe';
+        if (!gharaba.root || gharaba.root === '—') gharaba.root = 'غ-ر-ب';
+        prependMeaning(gharaba, 'we_688b73f2_mb2_m1', 'Tuhaflık, gariplik');
+      }
+      const qudwa = byId.get('wy_4c38ac');
+      if (qudwa) {
+        if (!qudwa.root || qudwa.root === '—') qudwa.root = 'ق-د-و';
+        prependMeaning(qudwa, 'wy_4c38ac_mb2_m1', 'Örnek, rol model');
+      }
+      // Mevcut تَشَيَّعَ fiilinin kökünü tamamla (isim تَشَيُّعٌ ayrı eklenecek)
+      const tashayyaVerb = byId.get('we_3851c991');
+      if (tashayyaVerb && (!tashayyaVerb.root || tashayyaVerb.root === '—')) {
+        tashayyaVerb.root = 'ش-ي-ع';
+      }
+
+      // Yeni kayıtlar (8 — تَشْيِيعٌ/تَشْيِيعًا ve شُيُوعٌ/شُيُوعًا birleştirildi, تَشَيُّعًا -> تَشَيُّعٌ)
+      addIfMissing({
+        id: 'w_sh_tashyi',
+        arabic: 'تَشْيِيعٌ',
+        translit: 'teşyî‘',
+        root: 'ش-ي-ع',
+        meaning: 'Uğurlama, cenazeyi uğurlama',
+        note: 'Mansûb hâli: تَشْيِيعًا.'
+      });
+      addIfMissing({
+        id: 'w_sh_shuyu',
+        arabic: 'شُيُوعٌ',
+        translit: 'şuyû‘',
+        root: 'ش-ي-ع',
+        meaning: 'Yaygınlık, yayılma',
+        note: 'Mansûb hâli: شُيُوعًا.'
+      });
+      addIfMissing({
+        id: 'w_sh_tashayyu',
+        arabic: 'تَشَيُّعٌ',
+        translit: 'teşeyyu‘',
+        root: 'ش-ي-ع',
+        meaning: 'Şiiliği benimseme, taraftarlık',
+        note: 'Mansûb hâli: تَشَيُّعًا.'
+      });
+      addIfMissing({
+        id: 'w_sh_musammim_azya',
+        arabic: 'مُصَمِّمُ الْأَزْيَاءِ',
+        translit: 'musammimü’l-ezyâ',
+        root: 'ص-م-م',
+        meaning: 'Moda tasarımcısı'
+      });
+      addIfMissing({
+        id: 'w_sh_nisbatan_li',
+        arabic: 'نِسْبَةً لِـ',
+        translit: 'nisbeten li-',
+        root: 'ن-س-ب',
+        meaning: '-e göre, -e kıyasla',
+        note: 'Kıyas ve oran bildiren ifade; ardından gelen isme لِـ harf-i ceriyle bağlanır.'
+      });
+      addIfMissing({
+        id: 'w_sh_shuhra',
+        arabic: 'شُهْرَةٌ',
+        translit: 'şuhre',
+        root: 'ش-ه-ر',
+        meaning: 'Ün, şöhret, tanınmışlık'
+      });
+      addIfMissing({
+        id: 'w_sh_shahama',
+        arabic: 'شَهَامَةٌ',
+        translit: 'şehâme',
+        root: 'ش-ه-م',
+        meaning: 'Mertlik, yiğitlik'
+      });
+      addIfMissing({
+        id: 'w_sh_sura',
+        arabic: 'سُرْعَةٌ',
+        translit: 'sür‘a',
+        root: 'س-ر-ع',
+        meaning: 'Hız, sürat'
+      });
+
+      // ش-ي-ع ailesini birbirine bağla
+      const shiaIds = ['w_sh_tashyi', 'w_sh_shuyu', 'w_sh_tashayyu', 'we_3851c991'];
+      for (const cid of shiaIds) {
+        const entry = byId.get(cid);
+        if (!entry) continue;
+        const set = new Set(Array.isArray(entry.relatedIds) ? entry.relatedIds : []);
+        for (const other of shiaIds) {
+          if (other !== cid && byId.has(other)) set.add(other);
+        }
+        entry.relatedIds = Array.from(set);
+      }
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -4109,6 +4414,8 @@
     applyUserMinPrepBatch(SEED_ENTRIES);
     applyUserDirectionsBatch(SEED_ENTRIES);
     applyUserAcademicBatch(SEED_ENTRIES);
+    applyUserSadrRootBatch(SEED_ENTRIES);
+    applyUserMiscBatch2(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
