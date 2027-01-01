@@ -224,6 +224,58 @@
       line-height: 1.4;
     }
 
+    .feed-quiz-opt {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background-color: transparent;
+      border-radius: 12px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .feed-quiz-opt-interactive:hover {
+      border-color: var(--border-strong);
+      background-color: var(--surface);
+    }
+    .feed-quiz-opt-correct {
+      border: 2px solid var(--text);
+    }
+    .feed-quiz-opt-wrong {
+      border: 1px dashed var(--text-muted);
+    }
+    .feed-quiz-bar {
+      position: absolute;
+      inset: 0 auto 0 0;
+      pointer-events: none;
+      background-color: var(--surface-subtle);
+      transition: width 0.35s ease;
+    }
+    .feed-quiz-opt-correct .feed-quiz-bar {
+      background-color: rgba(17, 17, 17, 0.12);
+    }
+    html[data-theme="dark"] .feed-quiz-opt-correct .feed-quiz-bar,
+    #app[data-theme="dark"] .feed-quiz-opt-correct .feed-quiz-bar {
+      background-color: rgba(255, 255, 255, 0.16);
+    }
+    html[data-theme="dark"] .feed-quiz-bar,
+    #app[data-theme="dark"] .feed-quiz-bar {
+      background-color: rgba(255, 255, 255, 0.06);
+    }
+    .feed-quiz-opt-text {
+      color: var(--text);
+      unicode-bidi: plaintext;
+    }
+    html[data-theme="dark"] .feed-quiz-opt-text,
+    #app[data-theme="dark"] .feed-quiz-opt-text {
+      color: #dcdcdc;
+    }
+    .feed-quiz-opt-text .feed-ar-word {
+      font-size: 16.5px;
+    }
+    .feed-quiz-expl {
+      border-left: 2px solid var(--text);
+      background-color: var(--surface-subtle);
+    }
+
     .pill-active {
       background-color: var(--inv-bg);
       color: var(--inv-text);
@@ -4983,6 +5035,18 @@
       feedHypedIds: [],
       feedFilter: 'all', // 'all' | 'authority'
       feedDraft: '',
+      feedComposerMode: 'text', // 'text' | 'quiz'
+      feedQuizDraft: {
+        question: '',
+        options: ['', ''],
+        correctIndex: null,
+        explanation: '',
+        commentMode: 'open' // 'open' | 'after_answer' | 'closed'
+      },
+      quizStatesByPost: {}, // signed-in: { [postId]: { isAuthor, selectedIndex, correctIndex, explanation } }
+      quizGuestAnswers: {}, // guest localStorage: { [postId]: { selectedIndex, correctIndex, explanation } }
+      quizBusyPostId: null,
+      feedQuizSchemaMissing: false,
       feedLoading: false,
       feedBusy: false,
       feedCooldownUntil: 0,
@@ -6281,10 +6345,26 @@
     function normalizeFeedPostRow(row) {
       if (!row || typeof row !== 'object') return null;
       const prof = row.profiles || {};
+      const postType = (row.post_type === 'quiz' || row.postType === 'quiz') ? 'quiz' : 'text';
+      let quiz = null;
+      const rawQuiz = Array.isArray(row.feed_quizzes) ? row.feed_quizzes[0] : (row.feed_quizzes || row.quiz);
+      if (postType === 'quiz' && rawQuiz && typeof rawQuiz === 'object') {
+        const opts = Array.isArray(rawQuiz.options) ? rawQuiz.options.map(o => String(o ?? '')) : [];
+        const rawCounts = Array.isArray(rawQuiz.vote_counts) ? rawQuiz.vote_counts : (Array.isArray(rawQuiz.voteCounts) ? rawQuiz.voteCounts : []);
+        const counts = opts.map((_, i) => Math.max(0, Number(rawCounts[i] || 0) || 0));
+        const modeRaw = String(rawQuiz.comment_mode || rawQuiz.commentMode || 'open');
+        const commentMode = ['open', 'after_answer', 'closed'].includes(modeRaw) ? modeRaw : 'open';
+        const totalVotes = Math.max(0, Number(rawQuiz.total_votes ?? rawQuiz.totalVotes ?? counts.reduce((a, b) => a + b, 0)) || 0);
+        if (opts.length >= 2) {
+          quiz = { options: opts, voteCounts: counts, totalVotes, commentMode };
+        }
+      }
       return {
         id: String(row.id || ''),
         authorId: String(row.author_id || row.authorId || ''),
         body: String(row.body || ''),
+        postType: quiz ? 'quiz' : 'text',
+        quiz,
         hypeCount: Math.max(0, Number(row.hype_count ?? row.hypeCount ?? 0) || 0),
         commentCount: Math.max(0, Number(row.comment_count ?? row.commentCount ?? 0) || 0),
         createdAt: row.created_at || row.createdAt || '',
@@ -6292,6 +6372,301 @@
         authorRole: String(prof.role || row.role || row.authorRole || 'member'),
         authorBadge: String(prof.badge || row.badge || row.authorBadge || '')
       };
+    }
+
+    const QUIZ_GUEST_STORAGE_KEY = 'kamus_guest_quiz_answers_v1';
+    const QUIZ_MIN_OPTIONS = 2;
+    const QUIZ_MAX_OPTIONS = 5;
+    const QUIZ_OPT_MAX_CHARS = 240;
+    const QUIZ_EXPL_MAX_CHARS = 600;
+
+    function loadGuestQuizAnswers() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(QUIZ_GUEST_STORAGE_KEY) || '{}');
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+        return raw;
+      } catch {
+        return {};
+      }
+    }
+
+    function saveGuestQuizAnswers(map) {
+      try {
+        localStorage.setItem(QUIZ_GUEST_STORAGE_KEY, JSON.stringify(map || {}));
+      } catch {}
+    }
+
+    function getQuizViewerState(post) {
+      if (!post || post.postType !== 'quiz' || !post.quiz) return null;
+      if (isUserSignedIn()) {
+        const st = state.quizStatesByPost && state.quizStatesByPost[post.id];
+        if (st && typeof st.correctIndex === 'number') return st;
+        return null;
+      }
+      const gMap = state.quizGuestAnswers || {};
+      const gSt = gMap[post.id];
+      if (gSt && typeof gSt.correctIndex === 'number') return gSt;
+      return null;
+    }
+
+    function isQuizCommentLocked(post) {
+      if (!post || post.postType !== 'quiz' || !post.quiz) return false;
+      if (post.quiz.commentMode !== 'after_answer') return false;
+      if (isUserSignedIn() && post.authorId === state.authUser.id) return false;
+      return !getQuizViewerState(post);
+    }
+
+    function renderFeedTextLocked(text) {
+      return renderMonoEmojis(escapeHtml(String(text ?? '')));
+    }
+
+    function resetQuizDraft() {
+      state.feedQuizDraft = {
+        question: '',
+        options: ['', ''],
+        correctIndex: null,
+        explanation: '',
+        commentMode: 'open'
+      };
+    }
+
+    function getQuizDraftValidation() {
+      const d = state.feedQuizDraft || { question: '', options: ['', ''], correctIndex: null, explanation: '', commentMode: 'open' };
+      const question = String(d.question || '').trim();
+      const opts = Array.isArray(d.options) ? d.options.map(o => String(o || '').trim()) : [];
+      const allFilled = opts.length >= QUIZ_MIN_OPTIONS && opts.length <= QUIZ_MAX_OPTIONS && opts.every(o => o.length > 0 && o.length <= QUIZ_OPT_MAX_CHARS);
+      const hasCorrect = typeof d.correctIndex === 'number' && d.correctIndex >= 0 && d.correctIndex < opts.length;
+      const expl = String(d.explanation || '').trim();
+      const explOk = expl.length <= QUIZ_EXPL_MAX_CHARS;
+      const valid = question.length > 0 && question.length <= FEED_MAX_CHARS && allFilled && hasCorrect && explOk;
+      return { question, opts, correctIndex: d.correctIndex, explanation: expl, commentMode: d.commentMode || 'open', allFilled, hasCorrect, explOk, valid };
+    }
+
+    function syncQuizComposerButton() {
+      const btn = document.getElementById('feedQuizSubmitBtn');
+      const countEl = document.getElementById('feedQuizCharCount');
+      const inputEl = document.getElementById('feedQuizQuestionInput');
+      const rawQ = inputEl ? inputEl.value : ((state.feedQuizDraft && state.feedQuizDraft.question) || '');
+      if (countEl) countEl.textContent = `${rawQ.length}/${FEED_MAX_CHARS}`;
+      if (!btn) return;
+      const cd = getFeedCooldownLeftSec();
+      const v = getQuizDraftValidation();
+      if (state.feedBusy) {
+        btn.textContent = 'Paylaşılıyor...';
+        btn.disabled = true;
+        btn.style.opacity = '0.5';
+      } else if (cd > 0) {
+        btn.textContent = `Bekle (${cd}s)`;
+        btn.disabled = true;
+        btn.style.opacity = '0.5';
+      } else if (v.valid) {
+        btn.textContent = 'Soru Paylaş';
+        btn.disabled = false;
+        btn.style.opacity = '1';
+      } else {
+        btn.textContent = 'Soru Paylaş';
+        btn.disabled = true;
+        btn.style.opacity = '0.45';
+      }
+    }
+
+    async function loadMyQuizStates(postIds) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !navigator.onLine) return;
+      const ids = Array.isArray(postIds) ? postIds.filter(Boolean) : [];
+      if (ids.length === 0) return;
+      try {
+        const { data, error } = await sb.rpc('get_my_quiz_states', { p_post_ids: ids });
+        if (error || !data || typeof data !== 'object') return;
+        const next = { ...(state.quizStatesByPost || {}) };
+        for (const [pid, st] of Object.entries(data)) {
+          if (st && typeof st === 'object' && typeof st.correct_index === 'number') {
+            next[pid] = {
+              isAuthor: Boolean(st.is_author),
+              selectedIndex: (st.selected_index === null || st.selected_index === undefined) ? null : Number(st.selected_index),
+              correctIndex: Number(st.correct_index),
+              explanation: st.explanation ? String(st.explanation) : ''
+            };
+          }
+        }
+        state.quizStatesByPost = next;
+      } catch {}
+    }
+
+    async function submitFeedQuiz() {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Soru paylaşımı canlı sitede aktiftir');
+        return false;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Soru paylaşmak için Google hesabınla giriş yap.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        showToast('Paylaşım için internet bağlantısı gerekiyor');
+        return false;
+      }
+      const v = getQuizDraftValidation();
+      if (!v.question) { showToast('Soru metni boş olamaz'); return false; }
+      if (!v.allFilled) { showToast('Tüm şıkları doldur (en az 2, en fazla 5 şık)'); return false; }
+      if (!v.hasCorrect) { showToast('Doğru şıkkı daireden seç'); return false; }
+      if (!v.explOk) { showToast(`Çözüm notu en fazla ${QUIZ_EXPL_MAX_CHARS} karakter`); return false; }
+      if (!isUserAuthority() && (feedTextHasLink(v.question) || v.opts.some(feedTextHasLink) || (v.explanation && feedTextHasLink(v.explanation)))) {
+        showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
+        return false;
+      }
+      const cd = getFeedCooldownLeftSec();
+      if (cd > 0) {
+        showToast(`Lütfen ${cd} saniye bekleyin`);
+        return false;
+      }
+      if (state.feedBusy) return false;
+      state.feedBusy = true;
+      syncQuizComposerButton();
+      try {
+        const { data, error } = await sb.rpc('create_feed_quiz', {
+          p_body: v.question,
+          p_options: v.opts,
+          p_correct_index: v.correctIndex,
+          p_explanation: v.explanation || null,
+          p_comment_mode: v.commentMode
+        });
+        if (error || !data) {
+          const msg = String((error && error.message) || '').toLowerCase();
+          if (msg.includes('create_feed_quiz') || (error && error.code === '42883')) {
+            state.feedQuizSchemaMissing = true;
+            showToast('Önce Supabase SQL kurulumu (feed_quizzes.sql) yapılmalı');
+          } else {
+            showToast('Soru paylaşılamadı, tekrar deneyin');
+          }
+          return false;
+        }
+        if (!data.ok) {
+          if (data.error === 'cooldown') {
+            const waitSec = Number(data.retry_after_sec) || 10;
+            state.feedCooldownUntil = Date.now() + waitSec * 1000;
+            startFeedCooldownTicker();
+            showToast(`Kısa nefes payı: ${waitSec} sn sonra tekrar dene`);
+          } else if (data.error === 'links_authority_only') {
+            showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
+          } else if (data.error === 'not_authenticated') {
+            openAuthModal('Soru paylaşmak için Google hesabınla giriş yap.');
+          } else {
+            showToast('Soru paylaşılamadı, tekrar deneyin');
+          }
+          return false;
+        }
+        resetQuizDraft();
+        state.feedComposerMode = 'text';
+        state.feedCooldownUntil = Date.now() + FEED_COOLDOWN_MS;
+        startFeedCooldownTicker();
+        const created = normalizeFeedPostRow(data.post);
+        if (created && created.id) {
+          state.feedPosts = [created, ...state.feedPosts.filter(p => p.id !== created.id)];
+          if (data.state && typeof data.state.correct_index === 'number') {
+            state.quizStatesByPost = {
+              ...(state.quizStatesByPost || {}),
+              [created.id]: {
+                isAuthor: true,
+                selectedIndex: null,
+                correctIndex: Number(data.state.correct_index),
+                explanation: data.state.explanation ? String(data.state.explanation) : ''
+              }
+            };
+          }
+          saveFeedCache(state.feedPosts);
+        }
+        state.feedQuizSchemaMissing = false;
+        renderProfileTab();
+        showToast('Soru akışta paylaşıldı');
+        return true;
+      } catch {
+        showToast('Soru paylaşılamadı, tekrar deneyin');
+        return false;
+      } finally {
+        state.feedBusy = false;
+        syncQuizComposerButton();
+      }
+    }
+
+    async function answerFeedQuiz(postId, selectedIndex) {
+      const post = state.feedPosts.find(p => p && p.id === postId);
+      if (!post || post.postType !== 'quiz' || !post.quiz) return;
+      if (getQuizViewerState(post)) return; // kilitli — değiştirilemez
+      if (state.quizBusyPostId === postId) return;
+
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) {
+        showToast('Cevaplamak için internet bağlantısı gerekiyor');
+        return;
+      }
+
+      state.quizBusyPostId = postId;
+      refreshFeedViewSafely();
+      try {
+        if (isUserSignedIn()) {
+          const { data, error } = await sb.rpc('submit_quiz_vote', {
+            p_post_id: postId,
+            p_selected_index: selectedIndex
+          });
+          if (error || !data || !data.ok) {
+            showToast('Cevap kaydedilemedi, tekrar deneyin');
+            return;
+          }
+          state.quizStatesByPost = {
+            ...(state.quizStatesByPost || {}),
+            [postId]: {
+              isAuthor: Boolean(data.is_author),
+              selectedIndex: (data.selected_index === null || data.selected_index === undefined) ? null : Number(data.selected_index),
+              correctIndex: Number(data.correct_index),
+              explanation: data.explanation ? String(data.explanation) : ''
+            }
+          };
+          if (Array.isArray(data.vote_counts)) {
+            state.feedPosts = state.feedPosts.map(p => {
+              if (p.id !== postId || !p.quiz) return p;
+              const counts = p.quiz.options.map((_, i) => Math.max(0, Number(data.vote_counts[i] || 0) || 0));
+              const total = Math.max(0, Number(data.total_votes ?? counts.reduce((a, b) => a + b, 0)) || 0);
+              return { ...p, quiz: { ...p.quiz, voteCounts: counts, totalVotes: total } };
+            });
+            saveFeedCache(state.feedPosts);
+          }
+        } else {
+          // Misafir: sunucudaki genel oy istatistiğine yazmadan doğru şıkkı ve çözümü getir
+          const { data, error } = await sb.rpc('reveal_quiz_answer_guest', { p_post_id: postId });
+          if (error || !data || !data.ok) {
+            showToast('Cevap yüklenemedi, tekrar deneyin');
+            return;
+          }
+          const guestEntry = {
+            isAuthor: false,
+            selectedIndex: Number(selectedIndex),
+            correctIndex: Number(data.correct_index),
+            explanation: data.explanation ? String(data.explanation) : ''
+          };
+          const nextGuest = { ...(state.quizGuestAnswers || {}), [postId]: guestEntry };
+          state.quizGuestAnswers = nextGuest;
+          saveGuestQuizAnswers(nextGuest);
+          if (Array.isArray(data.vote_counts)) {
+            state.feedPosts = state.feedPosts.map(p => {
+              if (p.id !== postId || !p.quiz) return p;
+              const counts = p.quiz.options.map((_, i) => Math.max(0, Number(data.vote_counts[i] || 0) || 0));
+              const total = Math.max(0, Number(data.total_votes ?? counts.reduce((a, b) => a + b, 0)) || 0);
+              return { ...p, quiz: { ...p.quiz, voteCounts: counts, totalVotes: total } };
+            });
+          }
+        }
+        // Spoiler kilidi açıksa ve yorum çekmecesi açıksa yorumları hemen yükle
+        if (state.expandedFeedCommentsPostId === postId && post.quiz.commentMode === 'after_answer') {
+          loadFeedPostComments(postId);
+        }
+      } catch {
+        showToast('Cevap gönderilemedi, tekrar deneyin');
+      } finally {
+        state.quizBusyPostId = null;
+        refreshFeedViewSafely();
+      }
     }
 
     function loadFeedCache() {
@@ -6335,6 +6710,10 @@
     }
 
     function syncFeedComposerButton() {
+      if (state.feedComposerMode === 'quiz') {
+        syncQuizComposerButton();
+        return;
+      }
       const btn = document.getElementById('feedSubmitBtn');
       const countEl = document.getElementById('feedCharCount');
       const hintEl = document.getElementById('feedArHint');
@@ -6422,6 +6801,11 @@
       if (!post || !post.id) return '';
       const url = `${getKamusShareBaseUrl()}?post=${encodeURIComponent(post.id)}`;
       const excerpt = truncateShareExcerpt(post.body, 190);
+      if (post.postType === 'quiz') {
+        return excerpt
+          ? `Kâmûs’ta bir soru:\n${excerpt}\n\nÇöz ve kelime anlamlarına bak:\n${url}`
+          : `Kâmûs’ta bir soru:\n${url}`;
+      }
       return excerpt
         ? `${excerpt}\n\nDevamı ve kelime anlamları Kâmûs’ta:\n${url}`
         : `Kâmûs’ta bir paylaşım:\n${url}`;
@@ -6513,24 +6897,30 @@
           if (target.kind === 'post') {
             let { data, error } = await sb
               .from('feed_posts')
-              .select('id, author_id, body, hype_count, comment_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
+              .select('id, author_id, body, post_type, hype_count, comment_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge), feed_quizzes(options, comment_mode, vote_counts, total_votes)')
               .eq('id', target.id)
               .eq('is_hidden', false)
               .maybeSingle();
-            if (error && String(error.message || '').toLowerCase().includes('comment_count')) {
-              const fb = await sb
-                .from('feed_posts')
-                .select('id, author_id, body, hype_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
-                .eq('id', target.id)
-                .eq('is_hidden', false)
-                .maybeSingle();
-              data = fb.data;
-              error = fb.error;
+            if (error) {
+              const msg = String(error.message || '').toLowerCase();
+              if (msg.includes('post_type') || msg.includes('feed_quizzes') || msg.includes('comment_count')) {
+                const fb = await sb
+                  .from('feed_posts')
+                  .select('id, author_id, body, hype_count, comment_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
+                  .eq('id', target.id)
+                  .eq('is_hidden', false)
+                  .maybeSingle();
+                data = fb.data;
+                error = fb.error;
+              }
             }
             if (!error && data) {
               const norm = normalizeFeedPostRow(data);
               if (norm && norm.id) {
                 state.feedPosts = [norm, ...state.feedPosts.filter(p => p.id !== norm.id)];
+                if (norm.postType === 'quiz' && isUserSignedIn()) {
+                  await loadMyQuizStates([norm.id]);
+                }
                 found = true;
               }
             }
@@ -6623,12 +7013,24 @@
         </button>
       ` : '';
 
-      const isCommentsOpen = state.expandedFeedCommentsPostId === post.id;
+      const isQuiz = post.postType === 'quiz' && Boolean(post.quiz);
+      const quizState = isQuiz ? getQuizViewerState(post) : null;
+      const quizRevealed = isQuiz && Boolean(quizState);
+      const quizBusy = isQuiz && state.quizBusyPostId === post.id;
+      const quizCommentMode = isQuiz ? (post.quiz.commentMode || 'open') : 'open';
+      const commentsHiddenByMode = isQuiz && quizCommentMode === 'closed';
+      const commentsLockedBySpoiler = isQuiz && isQuizCommentLocked(post);
+
+      const isCommentsOpen = !commentsHiddenByMode && state.expandedFeedCommentsPostId === post.id;
       const blockedSet = new Set((state.blockedUsers || []).map(b => b.id));
       const postComments = (state.feedCommentsByPost[post.id] || []).filter(c => !blockedSet.has(c.authorId));
       const commentDraft = (state.feedCommentDrafts && state.feedCommentDrafts[post.id]) || '';
       const commentBusy = state.feedCommentBusyPostId === post.id;
-      const commentsDrawerHtml = isCommentsOpen ? `
+      const commentsDrawerHtml = isCommentsOpen ? (commentsLockedBySpoiler ? `
+        <div class="mt-2.5 pt-2.5 border-t hairline">
+          <p class="py-2.5 text-center text-[11.5px]" style="color: var(--text-muted);">Yorumları görmek için önce soruyu yanıtlayın.</p>
+        </div>
+      ` : `
         <div class="mt-2.5 pt-2.5 border-t hairline space-y-2">
           ${isUserSignedIn() ? `
             <div class="space-y-1.5">
@@ -6654,9 +7056,9 @@
             </div>
           `)}
         </div>
-      ` : '';
+      `) : '';
 
-      const renderBodyLinesHtml = (rawText, authLinks) => {
+      const renderBodyLinesHtml = (rawText, authLinks, allowArLookup = true) => {
         const lines = String(rawText ?? '').replace(/\r\n/g, '\n').split('\n');
         return lines.map(line => {
           if (!line.trim()) {
@@ -6665,10 +7067,88 @@
           const arC = countArabicBaseLetters(line);
           const latC = (line.match(/[a-zA-ZçÇğĞıİöÖşŞüÜâÂîÎûÛ]/g) || []).length;
           const isArLine = arC > 0 && arC >= latC;
-          const cls = isArLine ? 'feed-post-body feed-post-body-ar' : 'feed-post-body feed-post-body-tr';
-          return `<p dir="auto" class="${cls} whitespace-pre-wrap break-words">${renderFeedBodyText(line, authLinks)}</p>`;
+          const cls = isArLine ? 'feed-post-body feed-post-body-ar text-right' : 'feed-post-body feed-post-body-tr text-left';
+          const content = allowArLookup ? renderFeedBodyText(line, authLinks) : renderFeedTextLocked(line);
+          return `<p dir="${isArLine ? 'rtl' : 'ltr'}" class="${cls} whitespace-pre-wrap break-words" style="unicode-bidi: normal;">${content}</p>`;
         }).join('');
       };
+
+      const isArDominant = (str) => {
+        const arC = countArabicBaseLetters(str);
+        const latC = (String(str || '').match(/[a-zA-ZçÇğĞıİöÖşŞüÜâÂîÎûÛ]/g) || []).length;
+        return arC > 0 && arC >= latC;
+      };
+
+      const quizBadgeHtml = isQuiz ? `
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="background-color: var(--badge-bg); color: var(--badge-text);">Soru</span>
+          ${quizCommentMode === 'after_answer' ? `<span class="text-[10.5px]" style="color: var(--text-muted);">· Cevaplayınca yorum</span>` : (quizCommentMode === 'closed' ? `<span class="text-[10.5px]" style="color: var(--text-muted);">· Yorum kapalı</span>` : '')}
+        </div>
+      ` : '';
+
+      const quizOptionsHtml = isQuiz ? (() => {
+        const qz = post.quiz;
+        const totalVotes = Math.max(0, Number(qz.totalVotes || 0));
+        const counts = qz.options.map((_, i) => Math.max(0, Number((qz.voteCounts && qz.voteCounts[i]) || 0)));
+        const checkSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" style="color: var(--text);" aria-label="Doğru"><path d="M20 6 9 17l-5-5"/></svg>`;
+        const crossSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" style="color: var(--text-muted);" aria-label="Yanlış"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+
+        const rowsHtml = qz.options.map((optText, idx) => {
+          const optIsAr = isArDominant(optText);
+          const optTextCls = optIsAr ? 'feed-quiz-opt-text text-[16.5px] leading-[1.7]' : 'feed-quiz-opt-text text-[14px] leading-[1.45]';
+          if (!quizRevealed) {
+            return `
+              <button type="button" data-quiz-answer="${escapeHtml(post.id)}" data-quiz-opt="${idx}" class="feed-quiz-opt feed-quiz-opt-interactive w-full px-3 py-2.5 flex items-center gap-2.5 text-left" ${quizBusy ? 'disabled style="opacity:0.6;"' : ''}>
+                <span class="w-4 h-4 rounded-full shrink-0" style="border: 1.5px solid var(--text-muted);" aria-hidden="true"></span>
+                <span dir="${optIsAr ? 'rtl' : 'ltr'}" class="flex-1 min-w-0 break-words ${optTextCls} ${optIsAr ? 'text-right' : 'text-left'}">${renderFeedTextLocked(optText)}</span>
+              </button>
+            `;
+          }
+          const isCorrect = idx === quizState.correctIndex;
+          const isSelected = quizState.selectedIndex === idx;
+          const isWrongChosen = isSelected && !isCorrect;
+          const pct = totalVotes > 0 ? Math.round((counts[idx] / totalVotes) * 100) : 0;
+          const stateCls = isCorrect ? 'feed-quiz-opt-correct' : (isWrongChosen ? 'feed-quiz-opt-wrong' : '');
+          const iconHtml = isCorrect
+            ? checkSvg
+            : (isWrongChosen ? crossSvg : `<span class="w-4 h-4 rounded-full shrink-0" style="border: 1px solid var(--border);" aria-hidden="true"></span>`);
+          return `
+            <div class="feed-quiz-opt ${stateCls} w-full px-3 py-2.5">
+              <div class="feed-quiz-bar" style="width: ${pct}%;" aria-hidden="true"></div>
+              <div class="relative z-10 flex items-center gap-2.5">
+                ${iconHtml}
+                <span dir="${optIsAr ? 'rtl' : 'ltr'}" class="flex-1 min-w-0 break-words ${optTextCls} ${isCorrect ? 'font-semibold' : ''} ${optIsAr ? 'text-right' : 'text-left'}">${renderFeedBodyText(optText, false)}</span>
+                <span class="text-[11.5px] shrink-0 ${isCorrect ? 'font-semibold' : 'font-medium'}" style="color: ${isCorrect ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;">%${pct}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const metaParts = [];
+        metaParts.push(`${totalVotes} oy`);
+        if (quizRevealed) {
+          if (quizState.isAuthor) metaParts.push('Senin sorun');
+          else if (!isUserSignedIn()) metaParts.push('Misafir · oranlara yazılmadı');
+          metaParts.push('Kelimelere dokunabilirsin');
+        } else if (quizBusy) {
+          metaParts.push('Kontrol ediliyor...');
+        }
+
+        const explHtml = (quizRevealed && quizState.explanation) ? `
+          <div class="feed-quiz-expl rounded-r-xl px-3 py-2 space-y-0.5 mt-2">
+            <p class="text-[10.5px] font-semibold uppercase tracking-wide" style="color: var(--text-muted);">Çözüm</p>
+            <div class="space-y-0.5">${renderBodyLinesHtml(quizState.explanation, isAuth, true)}</div>
+          </div>
+        ` : '';
+
+        return `
+          <div class="space-y-1.5 pt-0.5">
+            ${rowsHtml}
+            <p class="text-[11px] pt-0.5" style="color: var(--text-muted); font-variant-numeric: tabular-nums;">${escapeHtml(metaParts.join(' · '))}</p>
+            ${explHtml}
+          </div>
+        `;
+      })() : '';
 
       return `
         <article class="px-4 py-3.5 space-y-2 ${isDeepHighlight ? 'feed-deeplink-highlight' : ''}" data-feed-post-id="${escapeHtml(post.id)}">
@@ -6694,8 +7174,10 @@
             </div>
           </div>
 
-          <div class="space-y-0.5">${renderBodyLinesHtml(displayBody, isAuth)}</div>
+          ${quizBadgeHtml}
+          <div class="space-y-0.5">${renderBodyLinesHtml(displayBody, isAuth, !isQuiz || quizRevealed)}</div>
           ${expandBtnHtml}
+          ${quizOptionsHtml}
 
           <div class="flex items-center justify-between gap-3 pt-1">
             <div class="flex items-center gap-3">
@@ -6703,10 +7185,12 @@
                 ${hypeSvg(isHyped)}
                 ${post.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${post.hypeCount}</span>` : ''}
               </button>
-              <button type="button" data-fc-toggle="${escapeHtml(post.id)}" class="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-full text-[12.5px] transition-opacity hover:opacity-75" style="color: ${isCommentsOpen ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isCommentsOpen}">
-                ${commentSvg}
-                ${post.commentCount > 0 ? `<span class="${isCommentsOpen ? 'font-semibold' : 'font-medium'}">${post.commentCount}</span>` : ''}
-              </button>
+              ${!commentsHiddenByMode ? `
+                <button type="button" data-fc-toggle="${escapeHtml(post.id)}" class="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-full text-[12.5px] transition-opacity hover:opacity-75" style="color: ${isCommentsOpen ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isCommentsOpen}">
+                  ${commentSvg}
+                  ${post.commentCount > 0 ? `<span class="${isCommentsOpen ? 'font-semibold' : 'font-medium'}">${post.commentCount}</span>` : ''}
+                </button>
+              ` : ''}
               <button type="button" data-feed-share="${escapeHtml(post.id)}" class="inline-flex items-center justify-center w-8 h-8 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Paylaş" title="Paylaş">
                 ${shareSvg}
               </button>
@@ -6860,6 +7344,8 @@
         }
         if (!data.ok) {
           if (data.error === 'cooldown') showToast(`Kısa bekleme: ${data.retry_after_sec || 10} sn sonra tekrar dene`);
+          else if (data.error === 'comments_closed') showToast('Bu soruda yorumlar kapalı');
+          else if (data.error === 'answer_required_to_comment') showToast('Yorum yapmak için önce soruyu yanıtlayın');
           else if (data.error === 'links_authority_only') showToast('Dış bağlantı paylaşımı yalnızca Yetkililere açıktır');
           else if (data.error === 'too_long') showToast(`En fazla ${FEED_COMMENT_MAX_CHARS} karakter yazabilirsin`);
           else showToast('Yorum gönderilemedi');
@@ -8490,6 +8976,14 @@
         });
       });
 
+      container.querySelectorAll('[data-quiz-answer]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.quizAnswer;
+          const idx = Number(btn.dataset.quizOpt);
+          if (pid && !Number.isNaN(idx)) answerFeedQuiz(pid, idx);
+        });
+      });
+
       container.querySelectorAll('[data-fc-toggle]').forEach(btn => {
         btn.addEventListener('click', () => {
           const pid = btn.dataset.fcToggle;
@@ -8499,8 +8993,11 @@
             refreshFeedViewSafely();
           } else {
             state.expandedFeedCommentsPostId = pid;
+            const postObj = state.feedPosts.find(p => p && p.id === pid);
             refreshFeedViewSafely();
-            loadFeedPostComments(pid);
+            if (!isQuizCommentLocked(postObj)) {
+              loadFeedPostComments(pid);
+            }
           }
         });
       });
@@ -8594,7 +9091,9 @@
       const activeEl = document.activeElement;
       if (listEl && activeEl && (
         activeEl.id === 'feedComposerInput'
-        || (activeEl.dataset && (activeEl.dataset.feedReportInput || activeEl.dataset.mwCommentInput || activeEl.dataset.mwCommentReportInput || activeEl.dataset.fcInput || activeEl.dataset.fcReportInput))
+        || activeEl.id === 'feedQuizQuestionInput'
+        || activeEl.id === 'feedQuizExplanationInput'
+        || (activeEl.dataset && (activeEl.dataset.quizOptInput || activeEl.dataset.feedReportInput || activeEl.dataset.mwCommentInput || activeEl.dataset.mwCommentReportInput || activeEl.dataset.fcInput || activeEl.dataset.fcReportInput))
       )) {
         if (activeEl.dataset && (activeEl.dataset.mwCommentInput || activeEl.dataset.mwCommentReportInput || activeEl.dataset.fcInput || activeEl.dataset.fcReportInput)) {
           return;
@@ -8660,6 +9159,9 @@
       if (!Array.isArray(state.missingReportedLocalKeys) || state.missingReportedLocalKeys.length === 0) {
         state.missingReportedLocalKeys = loadMissingReportedKeys();
       }
+      if (!state.quizGuestAnswers || Object.keys(state.quizGuestAnswers).length === 0) {
+        state.quizGuestAnswers = loadGuestQuizAnswers();
+      }
       const sb = initSupabaseClient();
       if (!sb || !navigator.onLine) {
         refreshFeedViewSafely();
@@ -8671,12 +9173,28 @@
         let [{ data, error }] = await Promise.all([
           sb
             .from('feed_posts')
-            .select('id, author_id, body, hype_count, comment_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
+            .select('id, author_id, body, post_type, hype_count, comment_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge), feed_quizzes(options, comment_mode, vote_counts, total_votes)')
             .eq('is_hidden', false)
             .order('created_at', { ascending: false })
             .limit(80),
           loadMissingWords()
         ]);
+        if (error) {
+          const msg0 = String(error.message || '').toLowerCase();
+          if (msg0.includes('post_type') || msg0.includes('feed_quizzes')) {
+            state.feedQuizSchemaMissing = true;
+            const fb1 = await sb
+              .from('feed_posts')
+              .select('id, author_id, body, hype_count, comment_count, created_at, profiles!feed_posts_author_id_fkey(display_name, role, badge)')
+              .eq('is_hidden', false)
+              .order('created_at', { ascending: false })
+              .limit(80);
+            data = fb1.data;
+            error = fb1.error;
+          }
+        } else {
+          state.feedQuizSchemaMissing = false;
+        }
         if (error && String(error.message || '').toLowerCase().includes('comment_count')) {
           const fallback = await sb
             .from('feed_posts')
@@ -8701,7 +9219,13 @@
           saveFeedCache(state.feedPosts);
         }
         if (isUserSignedIn()) {
-          await Promise.all([loadMyFeedHypes(), loadMyBlockedUsers(), loadMyFeedCommentHypes()]);
+          const quizIds = state.feedPosts.filter(p => p.postType === 'quiz').map(p => p.id);
+          await Promise.all([
+            loadMyFeedHypes(),
+            loadMyBlockedUsers(),
+            loadMyFeedCommentHypes(),
+            quizIds.length > 0 ? loadMyQuizStates(quizIds) : Promise.resolve()
+          ]);
         }
       } catch {} finally {
         state.feedLoading = false;
@@ -8727,6 +9251,23 @@
                 state.feedLoadedOnce = false;
               }
             }, 400);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'feed_quizzes' }, (payload) => {
+            const row = payload && payload.new;
+            if (!row || !row.post_id) return;
+            const pid = String(row.post_id);
+            const rawCounts = Array.isArray(row.vote_counts) ? row.vote_counts : [];
+            const totalVotes = Math.max(0, Number(row.total_votes || 0));
+            let changed = false;
+            state.feedPosts = state.feedPosts.map(p => {
+              if (p.id !== pid || !p.quiz) return p;
+              changed = true;
+              const counts = p.quiz.options.map((_, i) => Math.max(0, Number(rawCounts[i] || 0) || 0));
+              return { ...p, quiz: { ...p.quiz, voteCounts: counts, totalVotes } };
+            });
+            if (changed && state.tab === 'profile' && state.profileTab === 'feed' && !state.viewingProfileUserId) {
+              refreshFeedViewSafely();
+            }
           })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'feed_comments' }, (payload) => {
             const pid = (payload && ((payload.new && payload.new.post_id) || (payload.old && payload.old.post_id))) || null;
@@ -9080,6 +9621,9 @@
       state.feedHypedIds = [];
       state.blockedUsers = [];
       state.feedDraft = '';
+      state.feedComposerMode = 'text';
+      resetQuizDraft();
+      state.quizStatesByPost = {};
       state.feedConfirmDeleteId = null;
       state.feedMenuPostId = null;
       state.feedReportPostId = null;
@@ -11285,6 +11829,7 @@
           }
           const askType = btn.dataset.askFeed;
           const arWord = String(entry.arabic || '').trim();
+          state.feedComposerMode = 'text';
           state.feedDraft = askType === 'prep'
             ? `Bu fiil hangi harf-i cer ile kullanılır? ${arWord}`
             : `Bu kelimeyle örnek cümle paylaşabilir misiniz? ${arWord}`;
@@ -12796,8 +13341,63 @@
         const cdLeft = getFeedCooldownLeftSec();
         const needsArabicNow = !isUserAuthority() && draftRaw.trim().length > FEED_LONG_ARABIC_THRESHOLD && countArabicBaseLetters(draftRaw) < 2;
         const canSubmitNow = !state.feedBusy && cdLeft === 0 && draftRaw.trim().length > 0 && !needsArabicNow;
-        const composerHtml = signedIn ? `
-          <div class="px-4 py-3 border-b hairline space-y-2">
+        const compMode = state.feedComposerMode === 'quiz' ? 'quiz' : 'text';
+        const qDraft = state.feedQuizDraft || { question: '', options: ['', ''], correctIndex: null, explanation: '', commentMode: 'open' };
+        const qOpts = Array.isArray(qDraft.options) && qDraft.options.length >= 2 ? qDraft.options : ['', ''];
+        const qVal = getQuizDraftValidation();
+        const modeSwitchHtml = `
+          <div class="inline-flex items-center p-0.5 rounded-full" style="background-color: var(--surface-subtle);" role="tablist" aria-label="Paylaşım türü">
+            <button type="button" data-feed-mode="text" role="tab" aria-selected="${compMode === 'text'}" class="px-3 py-1 rounded-full text-[11.5px] font-semibold transition-opacity" style="${compMode === 'text' ? 'background-color: var(--inv-bg); color: var(--inv-text);' : 'color: var(--text-muted);'}">Metin</button>
+            <button type="button" data-feed-mode="quiz" role="tab" aria-selected="${compMode === 'quiz'}" class="px-3 py-1 rounded-full text-[11.5px] font-semibold transition-opacity" style="${compMode === 'quiz' ? 'background-color: var(--inv-bg); color: var(--inv-text);' : 'color: var(--text-muted);'}">Soru</button>
+          </div>
+        `;
+        const composerBodyHtml = compMode === 'quiz' ? `
+          <div class="space-y-2.5">
+            <textarea id="feedQuizQuestionInput" dir="auto" rows="3" maxlength="${FEED_MAX_CHARS}" placeholder="Soruyu yaz (kelime, irab veya YDS boşluk doldurma)..." class="input-field w-full px-3 py-2.5 rounded-xl text-[13.5px] leading-relaxed resize-y" style="unicode-bidi: plaintext;">${escapeHtml(qDraft.question || '')}</textarea>
+            <div class="space-y-1.5">
+              ${qOpts.map((optVal, idx) => {
+                const isRight = qDraft.correctIndex === idx;
+                return `
+                  <div class="flex items-center gap-2">
+                    <button type="button" data-quiz-correct="${idx}" class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-opacity hover:opacity-80" style="border: 1.5px solid ${isRight ? 'var(--text)' : 'var(--text-muted)'}; background-color: ${isRight ? 'var(--inv-bg)' : 'transparent'}; color: var(--inv-text);" aria-label="Şık ${idx + 1} doğru cevap" aria-pressed="${isRight}">
+                      ${isRight ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>` : ''}
+                    </button>
+                    <input type="text" dir="auto" maxlength="${QUIZ_OPT_MAX_CHARS}" data-quiz-opt-input="${idx}" value="${escapeHtml(optVal || '')}" placeholder="Şık ${idx + 1}" class="input-field flex-1 min-w-0 px-3 py-1.5 rounded-xl text-[13px]" style="unicode-bidi: plaintext;" />
+                    ${qOpts.length > QUIZ_MIN_OPTIONS ? `
+                      <button type="button" data-quiz-opt-remove="${idx}" class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Şık ${idx + 1} sil" title="Kaldır">×</button>
+                    ` : ''}
+                  </div>
+                `;
+              }).join('')}
+              ${qOpts.length < QUIZ_MAX_OPTIONS ? `
+                <button type="button" id="feedQuizAddOptBtn" class="text-[11.5px] font-semibold px-1 py-0.5 transition-opacity hover:opacity-75" style="color: var(--text-secondary);">+ Şık ekle (${qOpts.length}/${QUIZ_MAX_OPTIONS})</button>
+              ` : ''}
+            </div>
+            <textarea id="feedQuizExplanationInput" dir="auto" rows="2" maxlength="${QUIZ_EXPL_MAX_CHARS}" placeholder="Çözüm / kısa açıklama (isteğe bağlı, cevap sonrası açılır)" class="input-field w-full px-3 py-2 rounded-xl text-[12.5px] leading-relaxed resize-y" style="unicode-bidi: plaintext;">${escapeHtml(qDraft.explanation || '')}</textarea>
+            <div class="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+              <span class="text-[11px]" style="color: var(--text-muted);">Yorumlar:</span>
+              <div class="inline-flex items-center gap-1" role="group" aria-label="Soru yorum ayarı">
+                ${[
+                  { id: 'open', label: 'Açık' },
+                  { id: 'after_answer', label: 'Cevaplayınca' },
+                  { id: 'closed', label: 'Kapalı' }
+                ].map(m => `
+                  <button type="button" data-quiz-cmode="${m.id}" class="px-2.5 py-1 rounded-full text-[11px] font-semibold transition-opacity" style="${(qDraft.commentMode || 'open') === m.id ? 'background-color: var(--inv-bg); color: var(--inv-text);' : 'border: 1px solid var(--border); color: var(--text-muted);'}">${m.label}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <div class="flex items-center gap-2 min-w-0 text-[11px]" style="color: var(--text-muted);">
+                <span id="feedQuizCharCount" style="font-variant-numeric: tabular-nums;">${String(qDraft.question || '').length}/${FEED_MAX_CHARS}</span>
+                <span class="truncate">· Doğru şıkkı daireden seç</span>
+              </div>
+              <button id="feedQuizSubmitBtn" type="button" class="btn-primary px-4 py-1.5 rounded-full text-xs font-semibold shrink-0 transition-opacity" ${(!state.feedBusy && cdLeft === 0 && qVal.valid) ? '' : 'disabled'} style="opacity: ${(!state.feedBusy && cdLeft === 0 && qVal.valid) ? '1' : '0.45'};">
+                ${state.feedBusy ? 'Paylaşılıyor...' : (cdLeft > 0 ? `Bekle (${cdLeft}s)` : 'Soru Paylaş')}
+              </button>
+            </div>
+          </div>
+        ` : `
+          <div class="space-y-2">
             <textarea id="feedComposerInput" dir="auto" rows="4" maxlength="${FEED_MAX_CHARS}" placeholder="Kelime notu, YDS paragrafı veya kısa alıntı paylaş..." class="input-field w-full px-3 py-2.5 rounded-xl text-[13.5px] leading-relaxed resize-y" style="unicode-bidi: plaintext;">${escapeHtml(draftRaw)}</textarea>
             <p class="text-[10.5px] leading-snug" style="color: var(--text-muted);">Telifli yazıların tamamı yerine kısa alıntı ve kaynak paylaşın.</p>
             <p id="feedArHint" class="text-[11px] font-medium leading-snug ${needsArabicNow ? '' : 'hidden'}" style="color: var(--text-secondary);">Uzun paylaşımlar (${FEED_LONG_ARABIC_THRESHOLD}+ kr) Arapça metin içermeli.</p>
@@ -12810,6 +13410,12 @@
                 ${state.feedBusy ? 'Paylaşılıyor...' : (cdLeft > 0 ? `Bekle (${cdLeft}s)` : 'Paylaş')}
               </button>
             </div>
+          </div>
+        `;
+        const composerHtml = signedIn ? `
+          <div class="px-4 py-3 border-b hairline space-y-2.5">
+            ${modeSwitchHtml}
+            ${composerBodyHtml}
           </div>
         ` : `
           <div class="px-4 py-2.5 border-b hairline flex items-center justify-between gap-2">
@@ -13052,6 +13658,96 @@
       const feedSubmit = document.getElementById('feedSubmitBtn');
       if (feedSubmit) {
         feedSubmit.addEventListener('click', () => submitFeedPost());
+      }
+
+      main.querySelectorAll('[data-feed-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = btn.dataset.feedMode;
+          if (!m || m === state.feedComposerMode) return;
+          state.feedComposerMode = m === 'quiz' ? 'quiz' : 'text';
+          renderProfileTab();
+        });
+      });
+
+      const quizQuestionEl = document.getElementById('feedQuizQuestionInput');
+      if (quizQuestionEl) {
+        quizQuestionEl.addEventListener('input', () => {
+          if (!state.feedQuizDraft) resetQuizDraft();
+          state.feedQuizDraft.question = quizQuestionEl.value;
+          syncQuizComposerButton();
+        });
+      }
+
+      const quizExplEl = document.getElementById('feedQuizExplanationInput');
+      if (quizExplEl) {
+        quizExplEl.addEventListener('input', () => {
+          if (!state.feedQuizDraft) resetQuizDraft();
+          state.feedQuizDraft.explanation = quizExplEl.value;
+          syncQuizComposerButton();
+        });
+      }
+
+      main.querySelectorAll('[data-quiz-opt-input]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const idx = Number(inp.dataset.quizOptInput);
+          if (!state.feedQuizDraft) resetQuizDraft();
+          if (!Number.isNaN(idx) && Array.isArray(state.feedQuizDraft.options)) {
+            state.feedQuizDraft.options[idx] = inp.value;
+            syncQuizComposerButton();
+          }
+        });
+      });
+
+      main.querySelectorAll('[data-quiz-correct]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.quizCorrect);
+          if (!state.feedQuizDraft) resetQuizDraft();
+          if (!Number.isNaN(idx)) {
+            state.feedQuizDraft.correctIndex = idx;
+            renderProfileTab();
+          }
+        });
+      });
+
+      main.querySelectorAll('[data-quiz-opt-remove]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.quizOptRemove);
+          if (!state.feedQuizDraft || !Array.isArray(state.feedQuizDraft.options)) return;
+          if (state.feedQuizDraft.options.length <= QUIZ_MIN_OPTIONS) return;
+          state.feedQuizDraft.options.splice(idx, 1);
+          if (state.feedQuizDraft.correctIndex === idx) state.feedQuizDraft.correctIndex = null;
+          else if (typeof state.feedQuizDraft.correctIndex === 'number' && state.feedQuizDraft.correctIndex > idx) {
+            state.feedQuizDraft.correctIndex -= 1;
+          }
+          renderProfileTab();
+        });
+      });
+
+      const quizAddOptBtn = document.getElementById('feedQuizAddOptBtn');
+      if (quizAddOptBtn) {
+        quizAddOptBtn.addEventListener('click', () => {
+          if (!state.feedQuizDraft) resetQuizDraft();
+          if (!Array.isArray(state.feedQuizDraft.options)) state.feedQuizDraft.options = ['', ''];
+          if (state.feedQuizDraft.options.length < QUIZ_MAX_OPTIONS) {
+            state.feedQuizDraft.options.push('');
+            renderProfileTab();
+          }
+        });
+      }
+
+      main.querySelectorAll('[data-quiz-cmode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cm = btn.dataset.quizCmode;
+          if (!cm || !['open', 'after_answer', 'closed'].includes(cm)) return;
+          if (!state.feedQuizDraft) resetQuizDraft();
+          state.feedQuizDraft.commentMode = cm;
+          renderProfileTab();
+        });
+      });
+
+      const quizSubmitBtn = document.getElementById('feedQuizSubmitBtn');
+      if (quizSubmitBtn) {
+        quizSubmitBtn.addEventListener('click', () => submitFeedQuiz());
       }
 
       main.querySelectorAll('[data-feed-filter]').forEach(btn => {
@@ -14686,7 +15382,7 @@
       setTimeout(() => loadFeedPosts(true), 50);
     }
   </script>
-  <script>
+<script>
     (function () {
       function syncPwaTheme() {
         var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
