@@ -3846,6 +3846,235 @@
       }
     }
 
+    function applyUserAcademicBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const normAr = (s) => stripHareke(String(s || ''))
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ـ/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const addPrep = (entry, id, prep, meaning) => {
+        if (!entry || entry.pos !== 'Fiil') return;
+        entry.prepositions = Array.isArray(entry.prepositions) ? entry.prepositions : [];
+        if (entry.prepositions.some(p => p.id === id || normAr(p.prep) === normAr(prep))) return;
+        entry.prepositions.push({ id, prep, meaning });
+      };
+
+      const enrich = (id, spec) => {
+        const entry = byId.get(id);
+        if (!entry) return null;
+        if (spec.arabic) entry.arabic = spec.arabic;
+        if (spec.translit && !entry.translit) entry.translit = spec.translit;
+        if (spec.root && (!entry.root || entry.root === '—' || /\s/.test(entry.root))) entry.root = spec.root;
+        if (spec.bab && entry.pos === 'Fiil' && !entry.bab) entry.bab = spec.bab;
+        if (spec.verbForms && entry.pos === 'Fiil' && (!entry.verbForms || !entry.verbForms.muzari)) {
+          entry.verbForms = spec.verbForms;
+        }
+        if (spec.meaning) prependMeaning(entry, `${id}_ab_m`, spec.meaning, spec.note || '');
+        if (Array.isArray(spec.preps)) {
+          spec.preps.forEach((p, idx) => addPrep(entry, `${id}_ab_p${idx + 1}`, p.prep, p.meaning));
+        }
+        return entry;
+      };
+
+      const upsertNew = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const key = normAr(spec.arabic);
+        const existingSame = entries.find(e => e.pos === (spec.pos || 'İsim') && normAr(e.arabic) === key);
+        if (existingSame) return existingSame;
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          ...(spec.pos === 'Fiil' && spec.bab ? { bab: spec.bab } : {}),
+          ...(spec.pos === 'Fiil' && spec.verbForms ? { verbForms: spec.verbForms } : {}),
+          dialect: 'Fasih',
+          createdAt: '2027-01-01',
+          prepositions: Array.isArray(spec.preps) ? spec.preps.map((p, idx) => ({ id: `${spec.id}_p${idx + 1}`, prep: p.prep, meaning: p.meaning })) : [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // Fiiller (5)
+      enrich('we_3625f042', {
+        root: 'ر-ك-ز',
+        bab: 'تفعيل',
+        verbForms: { muzari: 'يُرَكِّزُ', masdar: 'تَرْكِيزٌ', emir: 'رَكِّزْ' },
+        meaning: 'Odaklanmak, yoğunlaşmak',
+        preps: [{ prep: 'عَلَى', meaning: 'odaklanmak, yoğunlaşmak' }]
+      });
+      upsertNew({
+        id: 'w_ab_takathafa',
+        arabic: 'تَكَاثَفَ',
+        translit: 'tekâsefe',
+        root: 'ك-ث-ف',
+        pos: 'Fiil',
+        bab: 'تفاعل',
+        verbForms: { muzari: 'يَتَكَاثَفُ', masdar: 'تَكَاثُفٌ', emir: 'تَكَاثَفْ' },
+        meaning: 'Yoğunlaşmak'
+      });
+      enrich('wy_f67f9c', {
+        root: 'ح-ص-ر',
+        bab: 'انفعال',
+        verbForms: { muzari: 'يَنْحَصِرُ', masdar: 'اِنْحِصَارٌ', emir: 'اِنْحَصِرْ' },
+        meaning: 'Sınırlı kalmak, kısıtlanmak',
+        preps: [{ prep: 'فِي', meaning: 'ile sınırlı kalmak' }]
+      });
+      enrich('we_b9fa2d84', {
+        root: 'ر-ك-ز',
+        bab: 'تفعلل',
+        verbForms: { muzari: 'يَتَمَرْكَزُ', masdar: 'تَمَرْكُزٌ', emir: 'تَمَرْكَزْ' },
+        meaning: 'Merkezlenmek, konuşlanmak',
+        preps: [{ prep: 'فِي', meaning: 'merkezlenmek, konuşlanmak' }]
+      });
+      enrich('we_83123652', {
+        root: 'ر-و-ح',
+        bab: 'تفاعل',
+        verbForms: { muzari: 'يَتَرَاوَحُ', masdar: 'تَرَاوُحٌ', emir: 'تَرَاوَحْ' },
+        meaning: 'Arasında değişmek',
+        preps: [{ prep: 'بَيْنَ', meaning: 'arasında değişmek' }]
+      });
+
+      // İfade / Edat / Zarf (5)
+      upsertNew({
+        id: 'w_ab_min_tilqai',
+        arabic: 'مِنْ تِلْقَاءِ',
+        translit: 'min tilkâi',
+        root: 'ل-ق-ي',
+        pos: 'İsim',
+        meaning: 'Kendi isteğiyle, kendiliğinden',
+        note: 'Genellikle نَفْسِهِ / نَفْسِهَا zamiriyle (مِنْ تِلْقَاءِ نَفْسِهِ) kullanılır.'
+      });
+      enrich('wy_3bb500', {
+        arabic: 'جَرَّاءَ',
+        root: 'ج-ر-ر',
+        meaning: 'Nedeniyle, sonucunda'
+      });
+      upsertNew({
+        id: 'w_ab_bi_ittijah',
+        arabic: 'بِاتِّجَاهِ',
+        translit: 'bitticâhi',
+        root: 'و-ج-ه',
+        pos: 'İsim',
+        meaning: 'Yönünde, doğrultusunda'
+      });
+      upsertNew({
+        id: 'w_ab_tujaha',
+        arabic: 'تُجَاهَ',
+        translit: 'tucâhe',
+        root: 'و-ج-ه',
+        pos: 'İsim',
+        meaning: 'Karşı, yönelik'
+      });
+      upsertNew({
+        id: 'w_ab_badalan_min',
+        arabic: 'بَدَلًا مِنْ',
+        translit: 'bedelen min',
+        root: 'ب-د-ل',
+        pos: 'İsim',
+        meaning: 'Yerine'
+      });
+
+      // Mekân isimleri (5)
+      enrich('wf_cc4fd0dc', { arabic: 'مُخْتَبَرٌ', translit: 'muhteber', root: 'خ-ب-ر', meaning: 'Laboratuvar' });
+      enrich('wf_ecaab8a8', { arabic: 'مَرْصَدٌ', translit: 'marsad', root: 'ر-ص-د', meaning: 'Gözlemevi, rasathane' });
+      enrich('we_3f320ab7', { arabic: 'مُسْتَوْدَعٌ', translit: 'müstevda‘', root: 'و-د-ع', meaning: 'Depo, ambar' });
+      upsertNew({ id: 'w_ab_mustanbat', arabic: 'مُسْتَنْبَتٌ', translit: 'müstenbet', root: 'ن-ب-ت', pos: 'İsim', meaning: 'Yetiştirme ortamı, kültür ortamı' });
+      enrich('we_20aefc45', { arabic: 'مَتْحَفٌ', translit: 'methaf', root: 'ت-ح-ف', meaning: 'Müze' });
+
+      // Çoğul akademik kavramlar (5)
+      upsertNew({ id: 'w_ab_musallamat', arabic: 'مُسَلَّمَاتٌ', translit: 'müsellemât', root: 'س-ل-م', pos: 'İsim', meaning: 'Tartışmasız kabul edilen doğrular, aksiyomlar' });
+      upsertNew({ id: 'w_ab_mustajaddat', arabic: 'مُسْتَجَدَّاتٌ', translit: 'müsteceddât', root: 'ج-د-د', pos: 'İsim', meaning: 'Yenilikler, yeni gelişmeler' });
+      upsertNew({ id: 'w_ab_mawruthat', arabic: 'مَوْرُوثَاتٌ', translit: 'mevrûsât', root: 'و-ر-ث', pos: 'İsim', meaning: 'Miraslar, geçmişten aktarılan değerler' });
+      upsertNew({ id: 'w_ab_mughalatat', arabic: 'مُغَالَطَاتٌ', translit: 'muğâlatât', root: 'غ-ل-ط', pos: 'İsim', meaning: 'Safsatalar, yanıltıcı çıkarımlar' });
+      upsertNew({ id: 'w_ab_mudilat', arabic: 'مُعْضِلَاتٌ', translit: 'mu‘dilât', root: 'ع-ض-ل', pos: 'İsim', meaning: 'Çözümü güç sorunlar, açmazlar' });
+
+      // Akademik masdarlar (16 — tekrar edenler birleştirildi, سْتِقْرَاءٌ -> اِسْتِقْرَاءٌ düzeltildi)
+      enrich('w_ub_inhisar', { arabic: 'اِنْحِسَارٌ', root: 'ح-س-ر', meaning: 'Gerileme, çekilme, azalma' });
+      upsertNew({ id: 'w_ab_istiqsa', arabic: 'اِسْتِقْصَاءٌ', translit: 'istiksâ', root: 'ق-ص-و', pos: 'İsim', meaning: 'Ayrıntılı araştırma, kapsamlı inceleme, soruşturma' });
+      enrich('we_e1e478d5', { arabic: 'اِخْتِرَاقٌ', translit: 'ihtirâk', root: 'خ-ر-ق', meaning: 'Atılım, nüfuz etme, sızma' });
+      upsertNew({ id: 'w_ab_istidrak', arabic: 'اِسْتِدْرَاكٌ', translit: 'istidrâk', root: 'د-ر-ك', pos: 'İsim', meaning: 'Telafi etme, düzeltme' });
+      enrich('we_049eba78', { arabic: 'اِنْحِرَافٌ', translit: 'inhirâf', root: 'ح-ر-ف', meaning: 'Sapma, yoldan çıkma' });
+      upsertNew({ id: 'w_ab_istintaj', arabic: 'اِسْتِنْتَاجٌ', translit: 'istintâc', root: 'ن-ت-ج', pos: 'İsim', meaning: 'Çıkarım yapma, sonuç çıkarma' });
+      upsertNew({ id: 'w_ab_istibad', arabic: 'اِسْتِبْعَادٌ', translit: 'istib‘âd', root: 'ب-ع-د', pos: 'İsim', meaning: 'Dışlama, ihtimal dışı bırakma' });
+      enrich('we_07ef6721', { arabic: 'اِسْتِشْرَافٌ', translit: 'istişrâf', root: 'ش-ر-ف', meaning: 'Öngörme, geleceği öngörme' });
+      upsertNew({ id: 'w_ab_istiqra', arabic: 'اِسْتِقْرَاءٌ', translit: 'istikrâ', root: 'ق-ر-أ', pos: 'İsim', meaning: 'Tümevarım' });
+      upsertNew({ id: 'w_ab_istinbat', arabic: 'اِسْتِنْبَاطٌ', translit: 'istinbât', root: 'ن-ب-ط', pos: 'İsim', meaning: 'Tümdengelim, çıkarım yapma' });
+      enrich('wy_28fffd', { arabic: 'اِسْتِيعَابٌ', translit: 'istîâb', root: 'و-ع-ب', meaning: 'Kavrama, özümseme, kapsama' });
+      enrich('wy_355fe9', { arabic: 'تَرْسِيخٌ', translit: 'tersîh', root: 'ر-س-خ', meaning: 'Sağlamlaştırma, kökleştirme, pekiştirme' });
+      upsertNew({ id: 'w_ab_tafnid', arabic: 'تَفْنِيدٌ', translit: 'tefnîd', root: 'ف-ن-د', pos: 'İsim', meaning: 'Çürütme, yanlışlığını kanıtlama' });
+      enrich('wy_759e0e', { arabic: 'تَوْثِيقٌ', translit: 'tevsîk', root: 'و-ث-ق', meaning: 'Belgeleme, doğrulama' });
+      upsertNew({ id: 'w_ab_tawil', arabic: 'تَأْوِيلٌ', translit: 'te’vîl', root: 'أ-و-ل', pos: 'İsim', meaning: 'Yorumlama, tevil etme' });
+      enrich('wf_092e4b2e', { arabic: 'تَعْمِيمٌ', translit: 'ta‘mîm', root: 'ع-م-م', meaning: 'Genelleştirme, yaygınlaştırma' });
+
+      // Soyut kavramlar (-iyye) (5)
+      upsertNew({ id: 'w_ab_nisbiyya', arabic: 'نِسْبِيَّةٌ', translit: 'nisbiyye', root: 'ن-س-ب', pos: 'İsim', meaning: 'Görecelilik, izafilik' });
+      upsertNew({ id: 'w_ab_misdaqiyya', arabic: 'مِصْدَاقِيَّةٌ', translit: 'misdâkıyye', root: 'ص-د-ق', pos: 'İsim', meaning: 'Güvenilirlik, inandırıcılık' });
+      upsertNew({ id: 'w_ab_hatmiyya', arabic: 'حَتْمِيَّةٌ', translit: 'hatmiyye', root: 'ح-ت-م', pos: 'İsim', meaning: 'Kaçınılmazlık, zorunluluk, determinizm' });
+      enrich('we_914b4abd', { arabic: 'مَوْضُوعِيَّةٌ', translit: 'mevdûıyye', root: 'و-ض-ع', meaning: 'Nesnellik, objektiflik' });
+      enrich('we_13ac08c1', { arabic: 'مَشْرُوعِيَّةٌ', translit: 'meşrûıyye', root: 'ش-ر-ع', meaning: 'Meşruiyet, yasallık' });
+
+      // ع-ل-م ailesi (5 — تَعَلُّمٌ isim olarak ayrı eklendi, تَعَلَّمَ fiili korundu)
+      enrich('wf_64e92518', { arabic: 'إِعْلَامٌ', translit: 'i‘lâm', root: 'ع-ل-م', meaning: 'Bilgilendirme, haber verme' });
+      enrich('we_38aea10a', { arabic: 'مُتَعَلِّمٌ', translit: 'müteallim', root: 'ع-ل-م', meaning: 'Öğrenen, öğrenci' });
+      upsertNew({ id: 'w_ab_taallum', arabic: 'تَعَلُّمٌ', translit: 'teallüm', root: 'ع-ل-م', pos: 'İsim', meaning: 'Öğrenme' });
+      upsertNew({ id: 'w_ab_istilam', arabic: 'اِسْتِعْلَامٌ', translit: 'isti‘lâm', root: 'ع-ل-م', pos: 'İsim', meaning: 'Bilgi edinme, bilgi isteme' });
+      enrich('w_ilm', { arabic: 'عِلْمٌ', root: 'ع-ل-م' });
+
+      // ع-ل-م ailesini ilişkili kelimelerle bağla
+      const ilmIds = ['wf_64e92518', 'we_38aea10a', 'w_ab_taallum', 'w_ab_istilam', 'w_ilm', 'w_taallama'];
+      for (const cid of ilmIds) {
+        const entry = byId.get(cid);
+        if (!entry) continue;
+        const set = new Set(Array.isArray(entry.relatedIds) ? entry.relatedIds : []);
+        for (const other of ilmIds) {
+          if (other !== cid && byId.has(other)) set.add(other);
+        }
+        entry.relatedIds = Array.from(set);
+      }
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -3855,6 +4084,7 @@
     applyUserArdRootBatch(SEED_ENTRIES);
     applyUserMinPrepBatch(SEED_ENTRIES);
     applyUserDirectionsBatch(SEED_ENTRIES);
+    applyUserAcademicBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur

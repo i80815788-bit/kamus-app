@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kamus-pwa-v39';
+const CACHE_NAME = 'kamus-pwa-v40';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
