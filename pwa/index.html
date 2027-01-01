@@ -4404,6 +4404,374 @@
       }
     }
 
+    function applyUserTechDigitalBatch(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const normAr = (s) => stripHareke(String(s || ''))
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ـ/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const pushExample = (entry, id, ar, tr, ctx = 'Teknoloji / YDS') => {
+        if (!entry || !ar) return;
+        entry.examples = Array.isArray(entry.examples) ? entry.examples : [];
+        if (entry.examples.some(x => x.id === id || normAr(x.arabic) === normAr(ar))) return;
+        entry.examples.push({
+          id,
+          arabic: ar,
+          turkish: tr,
+          context: ctx,
+          author: 'Kâmûs Editör',
+          votes: 0,
+          userVote: 0
+        });
+      };
+
+      const addPrep = (entry, id, prep, meaning) => {
+        if (!entry || entry.pos !== 'Fiil') return;
+        entry.prepositions = Array.isArray(entry.prepositions) ? entry.prepositions : [];
+        if (entry.prepositions.some(p => p.id === id || normAr(p.prep) === normAr(prep))) return;
+        entry.prepositions.push({ id, prep, meaning });
+      };
+
+      const enrich = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return null;
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.root && (!e.root || e.root === '—' || /\s/.test(e.root))) e.root = spec.root;
+        if (spec.bab && e.pos === 'Fiil' && !e.bab) e.bab = spec.bab;
+        if (spec.verbForms && e.pos === 'Fiil' && (!e.verbForms || !e.verbForms.muzari)) {
+          e.verbForms = spec.verbForms;
+        }
+        if (Array.isArray(spec.plurals)) {
+          const set = new Set(Array.isArray(e.plurals) ? e.plurals : []);
+          spec.plurals.forEach(p => set.add(p));
+          e.plurals = Array.from(set);
+        }
+        if (spec.meaning) prependMeaning(e, `${id}_tk_m1`, spec.meaning, spec.note || '');
+        if (Array.isArray(spec.preps)) {
+          spec.preps.forEach((p, idx) => addPrep(e, `${id}_tk_p${idx + 1}`, p.prep, p.meaning));
+        }
+        if (spec.example) {
+          pushExample(e, `${id}_tk_ex1`, spec.example.ar, spec.example.tr, spec.example.ctx);
+        }
+        return e;
+      };
+
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          ...(spec.pos === 'Fiil' && spec.bab ? { bab: spec.bab } : {}),
+          ...(spec.pos === 'Fiil' && spec.verbForms ? { verbForms: spec.verbForms } : {}),
+          ...(Array.isArray(spec.plurals) ? { plurals: [...spec.plurals] } : {}),
+          dialect: 'Fasih',
+          createdAt: '2027-01-01',
+          prepositions: [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: spec.example ? [
+            {
+              id: `${spec.id}_ex1`,
+              arabic: spec.example.ar,
+              turkish: spec.example.tr,
+              context: spec.example.ctx || 'Teknoloji / YDS',
+              author: 'Kâmûs Editör',
+              votes: 0,
+              userVote: 0
+            }
+          ] : [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // A–E örnek kalıp ifadeler
+      const EX_A = { ar: 'حِمَايَةُ الْمِلْكِيَّةِ الْفِكْرِيَّةِ', tr: 'Fikrî mülkiyetin korunması.', ctx: 'Hukuk / YDS' };
+      const EX_B = { ar: 'تَعْزِيزُ الشَّفَافِيَّةِ', tr: 'Şeffaflığın artırılması.', ctx: 'Yönetişim / YDS' };
+      const EX_C = { ar: 'تَحْقِيقُ الْعَدَالَةِ الرَّقْمِيَّةِ', tr: 'Dijital adaletin sağlanması.', ctx: 'Hukuk / Teknoloji' };
+      const EX_D = { ar: 'تَوْسِيعُ نِطَاقِ الْخَدَمَاتِ الرَّقْمِيَّةِ', tr: 'Dijital hizmetlerin kapsamının genişletilmesi.', ctx: 'Teknoloji / YDS' };
+      const EX_E = { ar: 'اِنْتِهَاكُ الْخُصُوصِيَّةِ', tr: 'Mahremiyetin ihlal edilmesi.', ctx: 'Hukuk / Teknoloji' };
+
+      // Mevcut fiilleri zenginleştir (8)
+      enrich('we_89e1a4b5', {
+        root: 'ث-و-ر',
+        bab: 'إفعال',
+        meaning: 'Uyandırmak, yol açmak'
+      });
+      enrich('we_6b1ed54e', {
+        root: 'ع-ز-ز',
+        bab: 'تفعيل',
+        meaning: 'Güçlendirmek, artırmak',
+        example: EX_B
+      });
+      enrich('we_2d7e5841', {
+        root: 'و-س-ع',
+        bab: 'تفعيل',
+        example: EX_D
+      });
+      enrich('we_4f960de5', {
+        root: 'ت-ي-ح',
+        bab: 'إفعال',
+        meaning: 'Olanak sağlamak, mümkün kılmak'
+      });
+      enrich('wf_037038c4', {
+        translit: 'hassene',
+        root: 'ح-س-ن',
+        bab: 'تفعيل',
+        meaning: 'İyileştirmek, geliştirmek'
+      });
+      enrich('we_556b61c6', {
+        root: 'ع-م-د',
+        bab: 'افتعال',
+        meaning: 'Dayanmak, esas almak',
+        preps: [{ prep: 'عَلَى', meaning: 'dayanmak, esas almak' }]
+      });
+      enrich('we_8485f501', {
+        root: 'ب-ر-م-ج',
+        bab: 'فعللة',
+        meaning: 'Programlamak'
+      });
+      enrich('we_400c56d8', {
+        root: 'ف-ق-م',
+        bab: 'تفاعل',
+        meaning: 'Kötüleşmek, şiddetlenmek'
+      });
+
+      // Mevcut isimleri zenginleştir (6)
+      enrich('we_debc82ab', {
+        arabic: 'نِطَاقٌ',
+        root: 'ن-ط-ق',
+        plurals: ['نِطَاقَاتٌ'],
+        meaning: 'Kapsam, alan',
+        example: EX_D
+      });
+      enrich('wf_4e6db8fd', {
+        arabic: 'خُصُوصِيَّةٌ',
+        translit: 'husûsiyye',
+        root: 'خ-ص-ص',
+        meaning: 'Mahremiyet, özel hayatın gizliliği',
+        example: EX_E
+      });
+      enrich('we_47c17787', {
+        arabic: 'نَمَطٌ',
+        root: 'ن-م-ط',
+        plurals: ['أَنْمَاطٌ'],
+        meaning: 'Örüntü, kalıp, model'
+      });
+      enrich('wf_e0ac9792', {
+        arabic: 'بَيَانَاتٌ',
+        root: 'ب-ي-ن',
+        meaning: 'Veriler'
+      });
+      enrich('wf_8ec81d8d', {
+        arabic: 'ظَاهِرَةٌ',
+        translit: 'zâhire',
+        root: 'ظ-ه-ر',
+        plurals: ['ظَوَاهِرُ'],
+        meaning: 'Olgu, fenomen'
+      });
+      enrich('we_8387197f', {
+        arabic: 'تَوْظِيفٌ',
+        root: 'و-ظ-ف',
+        meaning: 'İşe alım, istihdam'
+      });
+
+      // Yeni fiiller (2 — دَرَّبَ mevcut دَرِبَ fiilinden ayrı!)
+      addIfMissing({
+        id: 'w_tk_intahaka',
+        arabic: 'اِنْتَهَكَ',
+        translit: 'intehake',
+        root: 'ن-ه-ك',
+        pos: 'Fiil',
+        bab: 'افتعال',
+        verbForms: { muzari: 'يَنْتَهِكُ', masdar: 'اِنْتِهَاكٌ', emir: 'اِنْتَهِكْ' },
+        meaning: 'İhlal etmek',
+        example: EX_E
+      });
+      addIfMissing({
+        id: 'w_tk_darraba',
+        arabic: 'دَرَّبَ',
+        translit: 'derrabe',
+        root: 'د-ر-ب',
+        pos: 'Fiil',
+        bab: 'تفعيل',
+        verbForms: { muzari: 'يُدَرِّبُ', masdar: 'تَدْرِيبٌ', emir: 'دَرِّبْ' },
+        meaning: 'Eğitmek, eğitim vermek'
+      });
+
+      // Yeni isimler ve teknoloji/hukuk terimleri (18 — أَدَاءٌ mevcut أَدَاءَ fiilinden ayrı!)
+      addIfMissing({
+        id: 'w_tk_bishan',
+        arabic: 'بِشَأْنِ',
+        translit: 'bi-şe’ni',
+        root: 'ش-أ-ن',
+        meaning: 'Hakkında, ilişkin'
+      });
+      addIfMissing({
+        id: 'w_tk_mulkiyya_fikriyya',
+        arabic: 'الْمِلْكِيَّةُ الْفِكْرِيَّةُ',
+        translit: 'el-milkiyyetü’l-fikriyye',
+        root: 'م-ل-ك',
+        meaning: 'Fikrî mülkiyet',
+        example: EX_A
+      });
+      addIfMissing({
+        id: 'w_tk_adala_raqmiyya',
+        arabic: 'الْعَدَالَةُ الرَّقْمِيَّةُ',
+        translit: 'el-adâletü’r-rakmiyye',
+        root: 'ع-د-ل',
+        meaning: 'Dijital adalet',
+        example: EX_C
+      });
+      addIfMissing({
+        id: 'w_tk_khadamat_raqmiyya',
+        arabic: 'الْخَدَمَاتُ الرَّقْمِيَّةُ',
+        translit: 'el-hademâtü’r-rakmiyye',
+        root: 'خ-د-م',
+        meaning: 'Dijital hizmetler',
+        example: EX_D
+      });
+      addIfMissing({
+        id: 'w_tk_anzima_dhakiyya',
+        arabic: 'الْأَنْظِمَةُ الذَّكِيَّةُ',
+        translit: 'el-enzimetü’z-zekiyye',
+        root: 'ن-ظ-م',
+        meaning: 'Akıllı sistemler'
+      });
+      addIfMissing({
+        id: 'w_tk_ada_noun',
+        arabic: 'أَدَاءٌ',
+        translit: 'edâ',
+        root: 'أ-د-ي',
+        meaning: 'Performans'
+      });
+      addIfMissing({
+        id: 'w_tk_takhzin_sahabi',
+        arabic: 'التَّخْزِينُ السَّحَابِيُّ',
+        translit: 'et-tahzînü’s-sehâbî',
+        root: 'خ-ز-ن',
+        meaning: 'Bulut depolama'
+      });
+      addIfMissing({
+        id: 'w_tk_taallum_ali',
+        arabic: 'التَّعَلُّمُ الْآلِيُّ',
+        translit: 'et-teallümü’l-âlî',
+        root: 'ع-ل-م',
+        meaning: 'Makine öğrenmesi'
+      });
+      addIfMissing({
+        id: 'w_tk_tashfir_raqmi',
+        arabic: 'التَّشْفِيرُ الرَّقْمِيُّ',
+        translit: 'et-teşfîrü’r-rakmî',
+        root: 'ش-ف-ر',
+        meaning: 'Dijital şifreleme'
+      });
+      addIfMissing({
+        id: 'w_tk_ittisal_lasilki',
+        arabic: 'الِاتِّصَالُ اللَّاسِلْكِيُّ',
+        translit: 'el-ittisâlü’l-lâsilkî',
+        root: 'و-ص-ل',
+        meaning: 'Kablosuz iletişim'
+      });
+      addIfMissing({
+        id: 'w_tk_tasmim_tafauli',
+        arabic: 'التَّصْمِيمُ التَّفَاعُلِيُّ',
+        translit: 'et-tasmîmü’t-tefâulî',
+        root: 'ص-م-م',
+        meaning: 'Etkileşimli tasarım'
+      });
+      addIfMissing({
+        id: 'w_tk_mumarasa',
+        arabic: 'مُمَارَسَةٌ',
+        translit: 'mümârese',
+        root: 'م-ر-س',
+        plurals: ['مُمَارَسَاتٌ'],
+        meaning: 'Uygulama, pratik'
+      });
+      addIfMissing({
+        id: 'w_tk_tamyizi',
+        arabic: 'تَمْيِيزِيٌّ',
+        translit: 'temyîzî',
+        root: 'م-ي-ز',
+        meaning: 'Ayrımcı, ayrımcılığa dayalı'
+      });
+      addIfMissing({
+        id: 'w_tk_istidlal_ali',
+        arabic: 'الِاسْتِدْلَالُ الْآلِيُّ',
+        translit: 'el-istidlâlü’l-âlî',
+        root: 'د-ل-ل',
+        meaning: 'Otomatik akıl yürütme, otomatik çıkarım'
+      });
+      addIfMissing({
+        id: 'w_tk_takamul_raqmi',
+        arabic: 'التَّكَامُلُ الرَّقْمِيُّ',
+        translit: 'et-tekâmülü’r-rakmî',
+        root: 'ك-م-ل',
+        meaning: 'Dijital entegrasyon, dijital bütünleşme'
+      });
+      addIfMissing({
+        id: 'w_tk_shafafiyya_khwarizmiyya',
+        arabic: 'الشَّفَافِيَّةُ الْخُوَارِزْمِيَّةُ',
+        translit: 'eş-şefâfiyyetü’l-huvârizmiyye',
+        root: 'ش-ف-ف',
+        meaning: 'Algoritmik şeffaflık'
+      });
+      addIfMissing({
+        id: 'w_tk_tahayyuz_khwarizmi',
+        arabic: 'التَّحَيُّزُ الْخُوَارِزْمِيُّ',
+        translit: 'et-tehayyüzü’l-huvârizmî',
+        root: 'ح-ي-ز',
+        meaning: 'Algoritmik önyargı, algoritmik yanlılık'
+      });
+      addIfMissing({
+        id: 'w_tk_tafarrud_tiknuluji',
+        arabic: 'التَّفَرُّدُ التِّكْنُولُوجِيُّ',
+        translit: 'et-teferrüdü’t-tiknûlûcî',
+        root: 'ف-ر-د',
+        meaning: 'Teknolojik tekillik'
+      });
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -4416,6 +4784,7 @@
     applyUserAcademicBatch(SEED_ENTRIES);
     applyUserSadrRootBatch(SEED_ENTRIES);
     applyUserMiscBatch2(SEED_ENTRIES);
+    applyUserTechDigitalBatch(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
