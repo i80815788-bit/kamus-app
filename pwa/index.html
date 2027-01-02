@@ -7858,6 +7858,38 @@
       enrich('we_a5f84a9d', { arabic: 'عُرْضَةٌ', translit: 'urda', root: 'ع-ر-ض', meaning: 'Maruz kalmaya açık, karşı karşıya' });
     }
 
+    function applyStage1DataCleanup(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      // 1. Boşluklu kökleri standart tireli biçime dönüştür (ör. "ش غ ل" -> "ش-غ-ل")
+      for (const e of entries) {
+        if (!e || !e.root || e.root === '—') continue;
+        if (/\s/.test(String(e.root))) {
+          e.root = String(e.root).trim().split(/\s+/).filter(Boolean).join('-');
+        }
+      }
+
+      // 2. Bozuk tatweel / uzatmalı 4 girişin temizlenmesi ve yapısal çoğul bağları
+      const setClean = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return;
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.root) e.root = spec.root;
+        if (Array.isArray(spec.plurals) && spec.plurals.length > 0 && e.pos !== 'Fiil') {
+          const next = Array.isArray(e.plurals) ? [...e.plurals] : [];
+          spec.plurals.forEach(pl => { if (pl && !next.includes(pl)) next.push(pl); });
+          e.plurals = next;
+        }
+      };
+
+      setClean('wf_efe01c17', { arabic: 'الشَّمَنْدَرُ', translit: 'eş-şemender' });
+      setClean('wf_ea7e1831', { arabic: 'رَمْزِيٌّ', translit: 'remzî', root: 'ر-م-ز' });
+      setClean('wf_4a3dc703', { arabic: 'عَالِمُ نَبَاتٍ', translit: 'âlimu nebât', root: 'ع-ل-م', plurals: ['عُلَمَاءُ نَبَاتٍ'] });
+      setClean('wf_00409b46', { arabic: 'مُفَارَقَةٌ', translit: 'müfâraka', root: 'ف-ر-ق', plurals: ['مُفَارَقَاتٌ'] });
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -7881,6 +7913,7 @@
     applyUserMixedBatch5(SEED_ENTRIES);
     applyUserSentencesBatch4(SEED_ENTRIES);
     applyUserYdsAcademicBatch2(SEED_ENTRIES);
+    applyStage1DataCleanup(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
