@@ -7866,6 +7866,219 @@
       setClean('wf_00409b46', { arabic: 'مُفَارَقَةٌ', translit: 'müfâraka', root: 'ف-ر-ق', plurals: ['مُفَارَقَاتٌ'] });
     }
 
+    function applyStage2VerbFixes(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const fixToVerb = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return;
+        e.pos = 'Fiil';
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.root) e.root = spec.root;
+        if (spec.bab) e.bab = spec.bab;
+        if (spec.verbForms) e.verbForms = spec.verbForms;
+        delete e.subType;
+        e.meanings = Array.isArray(e.meanings) ? e.meanings : [];
+        const tNorm = String(spec.meaning || '').toLocaleLowerCase('tr').trim();
+        if (spec.meaning && !e.meanings.some(m => m.id === `${id}_s2v_m1` || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          e.meanings.unshift({
+            id: `${id}_s2v_m1`,
+            text: spec.meaning,
+            note: spec.note || '',
+            author: 'Kâmûs Editör',
+            votes: 20,
+            userVote: 0,
+            verified: true
+          });
+        }
+      };
+
+      // --- wp2_* içinden fiil olduğu doğrulanmış 13 kayıt ---
+      fixToVerb('wp2_d500d759', {
+        arabic: 'أَدَانَ', translit: 'edâne', root: 'د-ي-ن', bab: 'إفعال',
+        verbForms: { muzari: 'يُدِينُ', masdar: 'إِدَانَةٌ', emir: 'أَدِنْ' },
+        meaning: 'Kınamak, suçlamak'
+      });
+      fixToVerb('wp2_ec6d4503', {
+        arabic: 'أَوْضَحَ', translit: 'evdaha', root: 'و-ض-ح', bab: 'إفعال',
+        verbForms: { muzari: 'يُوضِحُ', masdar: 'إِيضَاحٌ', emir: 'أَوْضِحْ' },
+        meaning: 'Açıklamak, izah etmek'
+      });
+      fixToVerb('wp2_81098ee2', {
+        arabic: 'أَرْفَقَ', translit: 'erfaka', root: 'ر-ف-ق', bab: 'إفعال',
+        verbForms: { muzari: 'يُرْفِقُ', masdar: 'إِرْفَاقٌ', emir: 'أَرْفِقْ' },
+        meaning: 'Eklemek, iliştirmek'
+      });
+      fixToVerb('wp2_201b9d02', {
+        arabic: 'أَرْدَفَ', translit: 'erdefe', root: 'ر-د-ف', bab: 'إفعال',
+        verbForms: { muzari: 'يُرْدِفُ', masdar: 'إِرْدَافٌ', emir: 'أَرْدِفْ' },
+        meaning: 'Eklemek, sözüne eklemek'
+      });
+      fixToVerb('wp2_c3045fcb', {
+        arabic: 'شَرَّدَ', translit: 'şerrede', root: 'ش-ر-د', bab: 'تفعيل',
+        verbForms: { muzari: 'يُشَرِّدُ', masdar: 'تَشْرِيدٌ', emir: 'شَرِّدْ' },
+        meaning: 'Yerinden etmek, dağıtmak, korkutup kaçırmak'
+      });
+      fixToVerb('wp2_634a60e8', {
+        arabic: 'كَمَنَ', translit: 'kemene', root: 'ك-م-ن', bab: '1.Bab',
+        verbForms: { muzari: 'يَكْمُنُ', masdar: 'كُمُونٌ', emir: 'اُكْمُنْ' },
+        meaning: 'Gizli olmak, saklanmak, yatmak'
+      });
+      fixToVerb('wp2_d775dc47', {
+        arabic: 'عَمَّ', translit: 'amme', root: 'ع-م-م', bab: '1.Bab',
+        verbForms: { muzari: 'يَعُمُّ', masdar: 'عُمُومٌ', emir: 'عُمَّ' },
+        meaning: 'Kaplamak, yaygınlaşmak'
+      });
+      fixToVerb('wp2_7c11adf4', {
+        arabic: 'خَبَّأَ', translit: 'habbee', root: 'خ-ب-أ', bab: 'تفعيل',
+        verbForms: { muzari: 'يُخَبِّئُ', masdar: 'تَخْبِئَةٌ', emir: 'خَبِّئْ' },
+        meaning: 'Gizlemek, saklamak'
+      });
+      fixToVerb('wp2_e757d276', {
+        arabic: 'صَرَّحَ', translit: 'sarraha', root: 'ص-ر-ح', bab: 'تفعيل',
+        verbForms: { muzari: 'يُصَرِّحُ', masdar: 'تَصْرِيحٌ', emir: 'صَرِّحْ' },
+        meaning: 'Açıklamak, beyan etmek'
+      });
+      fixToVerb('wp2_398a0034', {
+        arabic: 'وَجَبَ', translit: 'vecebe', root: 'و-ج-ب', bab: '2.Bab',
+        verbForms: { muzari: 'يَجِبُ', masdar: 'وُجُوبٌ', emir: 'جِبْ' },
+        meaning: 'Gerekmek, vacip olmak'
+      });
+      fixToVerb('wp2_4fb462da', {
+        arabic: 'نَفَّذَ', translit: 'neffeze', root: 'ن-ف-ذ', bab: 'تفعيل',
+        verbForms: { muzari: 'يُنَفِّذُ', masdar: 'تَنْفِيذٌ', emir: 'نَفِّذْ' },
+        meaning: 'Uygulamak, yerine getirmek'
+      });
+      fixToVerb('wp2_510bb9b1', {
+        arabic: 'نَفَى', translit: 'nefâ', root: 'ن-ف-ي', bab: '2.Bab',
+        verbForms: { muzari: 'يَنْفِي', masdar: 'نَفْيٌ', emir: 'اِنْفِ' },
+        meaning: 'Yalanlamak, reddetmek, inkâr etmek',
+        note: 'Müennes mâzi biçimi: نَفَتْ.'
+      });
+      fixToVerb('wp2_3143116f', {
+        arabic: 'يُسِيءُ', translit: 'yüsîu', root: 'س-و-ء', bab: 'إفعال',
+        verbForms: { muzari: 'يُسِيءُ', masdar: 'إِسَاءَةٌ', emir: 'أَسِئْ' },
+        meaning: 'Rahatsız etmek, kötülük yapmak',
+        note: 'أَسَاءَ fiilinin muzâri çekimidir.'
+      });
+
+      // --- wy_* içinden fiil olduğu doğrulanmış 18 kayıt ---
+      fixToVerb('wy_9f3fe9', {
+        arabic: 'أَصْحَى', translit: 'ashâ', root: 'ص-ح-و', bab: 'إفعال',
+        verbForms: { muzari: 'يُصْحِي', masdar: 'إِصْحَاءٌ', emir: 'أَصْحِ' },
+        meaning: 'Uyandırmak, ayıltmak'
+      });
+      fixToVerb('wy_0271d4', {
+        arabic: 'أَضْمَرَ', translit: 'admara', root: 'ض-م-ر', bab: 'إفعال',
+        verbForms: { muzari: 'يُضْمِرُ', masdar: 'إِضْمَارٌ', emir: 'أَضْمِرْ' },
+        meaning: 'Gizlemek, içinde saklamak'
+      });
+      fixToVerb('wy_6782a7', {
+        arabic: 'قَاوَمَ', translit: 'kâveme', root: 'ق-و-م', bab: 'مفاعلة',
+        verbForms: { muzari: 'يُقَاوِمُ', masdar: 'مُقَاوَمَةٌ', emir: 'قَاوِمْ' },
+        meaning: 'Direnmek, direnç göstermek, karşı koymak'
+      });
+      fixToVerb('wy_b78fe1', {
+        arabic: 'وَازَى', translit: 'vâzâ', root: 'و-ز-ي', bab: 'مفاعلة',
+        verbForms: { muzari: 'يُوَازِي', masdar: 'مُوَازَاةٌ', emir: 'وَازِ' },
+        meaning: 'Denk olmak, paralel olmak'
+      });
+      fixToVerb('wy_1aad6a', {
+        arabic: 'قَوَّى', translit: 'kavvâ', root: 'ق-و-ي', bab: 'تفعيل',
+        verbForms: { muzari: 'يُقَوِّي', masdar: 'تَقْوِيَةٌ', emir: 'قَوِّ' },
+        meaning: 'Güçlendirmek, kuvvetlendirmek'
+      });
+      fixToVerb('wy_62c602', {
+        arabic: 'ضَمِنَ', translit: 'damine', root: 'ض-م-ن', bab: '4.Bab',
+        verbForms: { muzari: 'يَضْمَنُ', masdar: 'ضَمَانٌ', emir: 'اِضْمَنْ' },
+        meaning: 'Garanti etmek, güvence vermek'
+      });
+      fixToVerb('wy_ce79ec', {
+        arabic: 'دَارَ', translit: 'dâre', root: 'د-و-ر', bab: '1.Bab',
+        verbForms: { muzari: 'يَدُورُ', masdar: 'دَوَرَانٌ', emir: 'دُرْ' },
+        meaning: 'Dönmek, dolaşmak'
+      });
+      fixToVerb('wy_7eb59d', {
+        arabic: 'عَادَلَ', translit: 'âdele', root: 'ع-د-ل', bab: 'مفاعلة',
+        verbForms: { muzari: 'يُعَادِلُ', masdar: 'مُعَادَلَةٌ', emir: 'عَادِلْ' },
+        meaning: 'Denk olmak, eşit olmak'
+      });
+      fixToVerb('wy_de2bd2', {
+        arabic: 'تَفْقِدُ', translit: 'tefkidu', root: 'ف-ق-د', bab: '2.Bab',
+        verbForms: { muzari: 'يَفْقِدُ', masdar: 'فُقْدَانٌ', emir: 'اِفْقِدْ' },
+        meaning: 'Kaybetmek',
+        note: 'فَقَدَ fiilinin muzâri çekimidir.'
+      });
+      fixToVerb('wy_a09ea6', {
+        arabic: 'حَجَزَ', translit: 'haceze', root: 'ح-ج-ز', bab: '1.Bab',
+        verbForms: { muzari: 'يَحْجُزُ', masdar: 'حَجْزٌ', emir: 'اُحْجُزْ' },
+        meaning: 'Engellemek, alıkoymak, rezerve etmek'
+      });
+      fixToVerb('wy_a49f79', {
+        arabic: 'اِسْتَعْصَى', translit: 'ista‘sâ', root: 'ع-ص-ي', bab: 'استفعال',
+        verbForms: { muzari: 'يَسْتَعْصِي', masdar: 'اِسْتِعْصَاءٌ', emir: 'اِسْتَعْصِ' },
+        meaning: 'Direnmek, baş kaldırmak, zorlaşmak'
+      });
+      fixToVerb('wy_7105ef', {
+        arabic: 'سَارَعَ', translit: 'sâra‘a', root: 'س-ر-ع', bab: 'مفاعلة',
+        verbForms: { muzari: 'يُسَارِعُ', masdar: 'مُسَارَعَةٌ', emir: 'سَارِعْ' },
+        meaning: 'Koşmak, acele etmek, atılmak'
+      });
+      fixToVerb('wy_96dbcb', {
+        arabic: 'رَزَحَ', translit: 'rezaha', root: 'ر-ز-ح', bab: '3.Bab',
+        verbForms: { muzari: 'يَرْزَحُ', masdar: 'رُزُوحٌ', emir: 'اِرْزَحْ' },
+        meaning: 'Ezilmek, altında kalmak, boyun eğmek'
+      });
+      fixToVerb('wy_7c312f', {
+        arabic: 'اِزْدَهَرَ', translit: 'izdehera', root: 'ز-ه-ر', bab: 'افتعال',
+        verbForms: { muzari: 'يَزْدَهِرُ', masdar: 'اِزْدِهَارٌ', emir: 'اِزْدَهِرْ' },
+        meaning: 'Gelişmek, parlamak, serpilmek'
+      });
+      fixToVerb('wy_ea5ab0', {
+        arabic: 'نَظَّفَ', translit: 'nazzafe', root: 'ن-ظ-ف', bab: 'تفعيل',
+        verbForms: { muzari: 'يُنَظِّفُ', masdar: 'تَنْظِيفٌ', emir: 'نَظِّفْ' },
+        meaning: 'Temizlemek'
+      });
+      fixToVerb('wy_b8ab7c', {
+        arabic: 'سَلَّى', translit: 'sellâ', root: 'س-ل-ي', bab: 'تفعيل',
+        verbForms: { muzari: 'يُسَلِّي', masdar: 'تَسْلِيَةٌ', emir: 'سَلِّ' },
+        meaning: 'Eğlendirmek, avutmak, teselli etmek'
+      });
+      fixToVerb('wy_326c06', {
+        arabic: 'حَظَرَ', translit: 'hazara', root: 'ح-ظ-ر', bab: '1.Bab',
+        verbForms: { muzari: 'يَحْظُرُ', masdar: 'حَظْرٌ', emir: 'اُحْظُرْ' },
+        meaning: 'Yasaklamak, engellemek'
+      });
+      fixToVerb('wy_dd6baa', {
+        arabic: 'يُسِيءُ', translit: 'yüsîu', root: 'س-و-ء', bab: 'إفعال',
+        verbForms: { muzari: 'يُسِيءُ', masdar: 'إِسَاءَةٌ', emir: 'أَسِئْ' },
+        meaning: 'Kötülük yapmak, rahatsız etmek',
+        note: 'أَسَاءَ fiilinin muzâri çekimidir.'
+      });
+
+      // --- İsim olarak kalması gereken fakat hatalı anlam taşıyan عَتَابٌ düzeltmesi ---
+      const itab = byId.get('wy_196aee');
+      if (itab) {
+        itab.arabic = 'عِتَابٌ';
+        itab.translit = 'itâb';
+        itab.root = 'ع-ت-ب';
+        itab.meanings = Array.isArray(itab.meanings) ? itab.meanings : [];
+        if (!itab.meanings.some(m => m.id === 'wy_196aee_s2_m1')) {
+          itab.meanings.unshift({
+            id: 'wy_196aee_s2_m1',
+            text: 'Sitem, kınama, serzeniş',
+            note: '',
+            author: 'Kâmûs Editör',
+            votes: 20,
+            userVote: 0,
+            verified: true
+          });
+        }
+      }
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -7890,6 +8103,7 @@
     applyUserSentencesBatch4(SEED_ENTRIES);
     applyUserYdsAcademicBatch2(SEED_ENTRIES);
     applyStage1DataCleanup(SEED_ENTRIES);
+    applyStage2VerbFixes(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
