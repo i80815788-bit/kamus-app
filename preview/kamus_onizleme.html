@@ -6102,6 +6102,303 @@
       });
     }
 
+    function applyUserSentencesBatch1(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const normAr = (s) => stripHareke(String(s || ''))
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ـ/g, '')
+        .replace(/[.,!?؛،]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const addPrep = (entry, id, prep, meaning) => {
+        if (!entry || entry.pos !== 'Fiil') return;
+        entry.prepositions = Array.isArray(entry.prepositions) ? entry.prepositions : [];
+        if (entry.prepositions.some(p => p.id === id || normAr(p.prep) === normAr(prep))) return;
+        entry.prepositions.push({ id, prep, meaning });
+      };
+
+      const addEx = (id, exId, arabic, turkish, context = 'Günlük') => {
+        const e = byId.get(id);
+        if (!e) return;
+        e.examples = Array.isArray(e.examples) ? e.examples : [];
+        const k = normAr(arabic);
+        if (e.examples.some(x => x.id === exId || normAr(x.arabic) === k)) return;
+        e.examples.push({
+          id: exId,
+          arabic,
+          turkish,
+          context,
+          author: 'Kâmûs Editör',
+          votes: 18,
+          userVote: 0
+        });
+      };
+
+      const enrich = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return null;
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.root && (!e.root || e.root === '—' || /\s/.test(e.root))) e.root = spec.root;
+        if (e.pos === 'Fiil' && spec.bab && !e.bab) e.bab = spec.bab;
+        if (Array.isArray(spec.plurals) && e.pos !== 'Fiil') {
+          const next = Array.isArray(e.plurals) ? [...e.plurals] : [];
+          spec.plurals.forEach(pl => { if (pl && !next.includes(pl)) next.push(pl); });
+          e.plurals = next;
+        }
+        if (spec.meaning) prependMeaning(e, `${id}_s1_m1`, spec.meaning, spec.note || '');
+        if (Array.isArray(spec.preps) && e.pos === 'Fiil') {
+          spec.preps.forEach((p, idx) => addPrep(e, `${id}_s1_p${idx + 1}`, p.prep, p.meaning));
+        }
+        return e;
+      };
+
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          ...(spec.pos === 'Fiil' && spec.bab ? { bab: spec.bab } : {}),
+          ...(spec.pos === 'Fiil' && spec.verbForms ? { verbForms: spec.verbForms } : {}),
+          ...(spec.pos !== 'Fiil' && Array.isArray(spec.plurals) && spec.plurals.length > 0 ? { plurals: [...spec.plurals] } : {}),
+          dialect: 'Fasih',
+          createdAt: '2027-01-02',
+          prepositions: (spec.pos === 'Fiil' && Array.isArray(spec.preps))
+            ? spec.preps.map((p, idx) => ({ id: `${spec.id}_p${idx + 1}`, prep: p.prep, meaning: p.meaning }))
+            : [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // --- A) Cümlelerde geçen fakat sözlükte eksik (veya isim/fiil karışmış) 9 temel kart ---
+      addIfMissing({
+        id: 'w_s1_intizar',
+        arabic: 'اِنْتِظَارٌ',
+        translit: 'intizâr',
+        root: 'ن-ظ-ر',
+        pos: 'İsim',
+        meaning: 'Bekleme, bekleyiş'
+      });
+      addIfMissing({
+        id: 'w_s1_ghayr',
+        arabic: 'غَيْرُ',
+        translit: 'ğayr',
+        root: 'غ-ي-ر',
+        pos: 'İsim',
+        meaning: 'Başka, dışındaki, olmayan'
+      });
+      addIfMissing({
+        id: 'w_s1_ajir',
+        arabic: 'أَجِيرٌ',
+        translit: 'ecîr',
+        root: 'أ-ج-ر',
+        pos: 'İsim',
+        plurals: ['أُجَرَاءُ'],
+        meaning: 'İşçi, çalışan, ücretli',
+        note: 'Çoğulu: أُجَرَاءُ.'
+      });
+      addIfMissing({
+        id: 'w_s1_ajr',
+        arabic: 'أَجْرٌ',
+        translit: 'ecr',
+        root: 'أ-ج-ر',
+        pos: 'İsim',
+        plurals: ['أُجُورٌ'],
+        meaning: 'Ücret, karşılık, ecir',
+        note: 'Çoğulu: أُجُورٌ.'
+      });
+      addIfMissing({
+        id: 'w_s1_jaffa',
+        arabic: 'جَفَّ',
+        translit: 'ceffe',
+        root: 'ج-ف-ف',
+        pos: 'Fiil',
+        bab: '2.Bab',
+        verbForms: { muzari: 'يَجِفُّ', masdar: 'جَفَافٌ', emir: 'جِفَّ' },
+        meaning: 'Kurumak, susuz kalmak'
+      });
+      addIfMissing({
+        id: 'w_s1_taba',
+        arabic: 'طَابَ',
+        translit: 'tâbe',
+        root: 'ط-ي-ب',
+        pos: 'Fiil',
+        bab: '2.Bab',
+        verbForms: { muzari: 'يَطِيبُ', masdar: 'طِيبٌ', emir: 'طِبْ' },
+        meaning: 'İyileşmek, hoş olmak, güzel olmak'
+      });
+      addIfMissing({
+        id: 'w_s1_jurh',
+        arabic: 'جُرْحٌ',
+        translit: 'curh',
+        root: 'ج-ر-ح',
+        pos: 'İsim',
+        plurals: ['جُرُوحٌ', 'جِرَاحٌ'],
+        meaning: 'Yara',
+        note: 'Çoğulu: جُرُوحٌ / جِرَاحٌ.'
+      });
+      addIfMissing({
+        id: 'w_s1_afdal',
+        arabic: 'أَفْضَلُ',
+        translit: 'efdal',
+        root: 'ف-ض-ل',
+        pos: 'İsim',
+        meaning: 'Daha üstün, daha iyi, en faziletli'
+      });
+      addIfMissing({
+        id: 'w_s1_hasan',
+        arabic: 'حَسَنٌ',
+        translit: 'hasen',
+        root: 'ح-س-ن',
+        pos: 'İsim',
+        meaning: 'Güzel, iyi'
+      });
+
+      // --- B) İlgili mevcut kartlarda kök / bâb / çoğul / birincil anlam iyileştirmeleri ---
+      enrich('w_hall', { plurals: ['حُلُولٌ'] });
+      enrich('w_ata', { bab: 'إفعال' });
+      enrich('wf_77ca5041', { arabic: 'عَرَقٌ', translit: 'arak', root: 'ع-ر-ق' });
+      enrich('we_4e01e0c3', {
+        bab: 'إفعال',
+        meaning: 'İsabet etmek, başına gelmek, yakalanmak',
+        note: 'Meçhul çekimde أُصِيبَ بِـ: ...e yakalandı / ...e kapıldı.',
+        preps: [{ prep: 'بِـ', meaning: 'yakalanmak, kapılmak (meçhul: أُصِيبَ بِـ)' }]
+      });
+      enrich('wy_fd7b50', { root: 'ذ-ع-ر' });
+      enrich('we_6894f180', { bab: 'تفعل' });
+      enrich('wf_b6e07ba2', { root: 'ن-ف-س', plurals: ['نُفُوسٌ', 'أَنْفُسٌ'] });
+      enrich('we_d45fb43c', { bab: '3.Bab' });
+      enrich('we_50ab3aa6', {
+        arabic: 'ذِهْنٌ',
+        translit: 'zihn',
+        root: 'ذ-ه-ن',
+        plurals: ['أَذْهَانٌ'],
+        meaning: 'Zihin, akıl, dimağ'
+      });
+      enrich('wf_a1e28559', {
+        arabic: 'لَازِمٌ',
+        translit: 'lâzim',
+        root: 'ل-ز-م',
+        meaning: 'Gerekli, lazım'
+      });
+      enrich('we_d00f86c6', {
+        root: 'أ-ك-د',
+        bab: 'تفعل',
+        meaning: 'Emin olmak, doğrulamak, kesinleşmek'
+      });
+      enrich('we_3646e38c', {
+        bab: '1.Bab',
+        meaning: 'Hediye vermek, bağışlamak'
+      });
+      enrich('wf_8ae54bd4', { arabic: 'وَالِدٌ', translit: 'vâlid', plurals: ['وَالِدُونَ'] });
+      enrich('wf_44415f38', { root: 'و-ل-د', plurals: ['أَوْلَادٌ'] });
+      enrich('wf_79a005d7', {
+        arabic: 'أَدَبٌ',
+        translit: 'edeb',
+        root: 'أ-د-ب',
+        plurals: ['آدَابٌ'],
+        meaning: 'Edep, terbiye, ahlak'
+      });
+
+      // --- C) 9 örnek cümleyi ilgili detay kartlarına ekleme ---
+      const s1Ar = 'لَيْسَ أَمَامَنَا حَلٌّ غَيْرَ الِانْتِظَارِ.';
+      const s1Tr = 'Beklemekten başka çaremiz yok.';
+      ['w_hall', 'w_s1_intizar', 'w_s1_ghayr', 'wf_511cdc58', 'wf_f474d430'].forEach((id, i) =>
+        addEx(id, `ex_sb1_1_${i + 1}`, s1Ar, s1Tr, 'Günlük')
+      );
+
+      const s2Ar = 'أَعْطُوا الْأَجِيرَ أَجْرَهُ قَبْلَ أَنْ يَجِفَّ عَرَقُهُ.';
+      const s2Tr = 'Çalışana ücretini, teri kurumadan verin. (İbn Mâce, Ruhûn, 4)';
+      ['w_ata', 'w_s1_ajir', 'w_s1_ajr', 'w_s1_jaffa', 'wf_77ca5041'].forEach((id, i) =>
+        addEx(id, `ex_sb1_2_${i + 1}`, s2Ar, s2Tr, 'Hadis')
+      );
+
+      const s3Ar = 'أُصِيبَ بِالذُّعْرِ.';
+      const s3Tr = 'Paniğe kapıldı.';
+      ['we_4e01e0c3', 'wy_fd7b50'].forEach((id, i) =>
+        addEx(id, `ex_sb1_3_${i + 1}`, s3Ar, s3Tr, 'Günlük')
+      );
+
+      // Görselde "Kendini kontrol et!" yazılmış; بِنَفْسِكَ "bizzat kendin" anlamındadır
+      const s4Ar = 'تَفَقَّدْ بِنَفْسِكَ!';
+      const s4Tr = 'Bizzat kendin kontrol et!';
+      ['we_6894f180', 'wf_b6e07ba2'].forEach((id, i) =>
+        addEx(id, `ex_sb1_4_${i + 1}`, s4Ar, s4Tr, 'Günlük')
+      );
+
+      const s5Ar = 'شَغَلَ ذِهْنَهُ أَكْثَرَ مِنَ اللَّازِمِ.';
+      const s5Tr = 'Zihnini gereğinden fazla meşgul etti.';
+      ['we_d45fb43c', 'we_50ab3aa6', 'wf_a1e28559'].forEach((id, i) =>
+        addEx(id, `ex_sb1_5_${i + 1}`, s5Ar, s5Tr, 'Günlük')
+      );
+
+      const s6Ar = 'تَأَكَّدْ صَدِيقِي!';
+      const s6Tr = 'Emin ol dostum!';
+      ['we_d00f86c6', 'w_sadiq'].forEach((id, i) =>
+        addEx(id, `ex_sb1_6_${i + 1}`, s6Ar, s6Tr, 'Günlük')
+      );
+
+      const s7Ar = 'طَابَتْ جُرُوحِي.';
+      const s7Tr = 'Yaralarım iyileşti.';
+      ['w_s1_taba', 'w_s1_jurh'].forEach((id, i) =>
+        addEx(id, `ex_sb1_7_${i + 1}`, s7Ar, s7Tr, 'Edebi')
+      );
+
+      const s8Ar = 'مَا نَحَلَ وَالِدٌ وَلَدًا مِنْ نَحْلٍ أَفْضَلَ مِنْ أَدَبٍ حَسَنٍ.';
+      const s8Tr = 'Hiçbir baba, evladına güzel terbiyeden daha üstün bir hediye vermemiştir.';
+      ['we_3646e38c', 'wf_8ae54bd4', 'wf_44415f38', 'wf_79a005d7', 'w_s1_afdal', 'w_s1_hasan'].forEach((id, i) =>
+        addEx(id, `ex_sb1_8_${i + 1}`, s8Ar, s8Tr, 'Hadis')
+      );
+
+      const s9Ar = 'الْعَمَلُ مِفْتَاحُ النَّجَاحِ.';
+      const s9Tr = 'Çalışmak başarının anahtarıdır.';
+      ['w_amal', 'w_miftah', 'w_najah'].forEach((id, i) =>
+        addEx(id, `ex_sb1_9_${i + 1}`, s9Ar, s9Tr, 'Günlük')
+      );
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -6119,6 +6416,7 @@
     applyUser5KalipBatch(SEED_ENTRIES);
     applyUser5KalipBatch2(SEED_ENTRIES);
     applyUser5KalipBatch3(SEED_ENTRIES);
+    applyUserSentencesBatch1(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
