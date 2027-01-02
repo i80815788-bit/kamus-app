@@ -9857,6 +9857,29 @@
         : `Kâmûs’ta bir paylaşım:\n${url}`;
     }
 
+    function getMissingWordBadge(item) {
+      const hype = Math.max(0, Number(item && item.hypeCount) || 0);
+      const isAdded = Boolean(item && item.status === 'added');
+      if (hype >= 7) {
+        return {
+          label: 'Zirvede',
+          style: isAdded
+            ? 'background-color: var(--badge-bg); color: var(--text); border: 1px solid var(--border);'
+            : 'background-color: var(--inv-bg); color: var(--inv-text);'
+        };
+      }
+      if (hype >= 3) {
+        return {
+          label: 'Gündemde',
+          style: 'background-color: var(--badge-bg); color: var(--text); border: 1px solid var(--border);'
+        };
+      }
+      return {
+        label: 'Meydan okuma',
+        style: 'background-color: var(--badge-bg); color: var(--text-secondary);'
+      };
+    }
+
     function buildMissingWordShareText(item) {
       if (!item || !item.id) return '';
       const url = `${getKamusShareBaseUrl()}?mw=${encodeURIComponent(item.id)}`;
@@ -9866,7 +9889,8 @@
       if (best && best.pos && best.pos.valueText) hints.push(best.pos.valueText);
       if (best && best.meaning && best.meaning.valueText) hints.push(best.meaning.valueText);
       const head = hints.length > 0 ? `${word} (${hints.join(' · ')})` : word;
-      return `${head} — Kâmûs’ta katkıya açık kelime\nAnlamını, kökünü veya örneğini paylaş:\n${url}`;
+      const badgeLabel = getMissingWordBadge(item).label.toLocaleLowerCase('tr');
+      return `${head} — Kâmûs’ta ${badgeLabel}\nAnlamını, kökünü veya örneğini ilk sen paylaş:\n${url}`;
     }
 
     async function shareKamusText(text) {
@@ -11480,11 +11504,12 @@
         </div>
       ` : '';
 
+      const mwBadge = getMissingWordBadge(item);
       return `
         <article class="px-4 py-3.5 space-y-2 ${isDeepHighlight ? 'feed-deeplink-highlight' : ''}" data-mw-card-id="${escapeHtml(item.id)}">
           <div class="flex items-center justify-between gap-2 min-w-0">
             <div class="flex items-center gap-1.5 min-w-0 text-[11px]" style="color: var(--text-muted);">
-              <span class="px-2 py-0.5 rounded-full font-semibold shrink-0" style="background-color: var(--badge-bg); color: var(--text-secondary);">Katkıya açık</span>
+              <span class="px-2 py-0.5 rounded-full font-semibold shrink-0" style="${mwBadge.style}">${escapeHtml(mwBadge.label)}</span>
               ${ts ? `<span class="shrink-0">· ${escapeHtml(formatRelativeTr(ts))}</span>` : ''}
             </div>
             <div class="flex items-center gap-2 shrink-0">
