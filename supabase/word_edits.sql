@@ -778,3 +778,13 @@ begin
   end;
 end;
 $$;
+
+-- 13. Açık okuma izinleri (yazma/silme yalnızca SECURITY DEFINER RPC'lerle yapılır)
+grant select on public.word_overrides to anon, authenticated;
+grant select on public.word_edit_proposals to anon, authenticated;
+grant select on public.word_edit_comments to anon, authenticated;
+grant select on public.word_edit_hypes to authenticated;
+grant select on public.word_edit_comment_hypes to authenticated;
+
+notify pgrst, 'reload schema';
+
