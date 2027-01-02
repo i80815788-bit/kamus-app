@@ -7566,6 +7566,190 @@
       addEx('wy_9bc51f', 'ex_b5_m4', 'رَنَّ الْجَرَسُ.', 'Zil çaldı.', 'Günlük');
     }
 
+    function applyUserSentencesBatch4(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const normAr = (s) => stripHareke(String(s || ''))
+        .replace(/[أإآٱٰ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ـ/g, '')
+        .replace(/[.,!?؛،]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const addEx = (id, exId, arabic, turkish, context = 'Günlük') => {
+        const e = byId.get(id);
+        if (!e) return;
+        e.examples = Array.isArray(e.examples) ? e.examples : [];
+        const k = normAr(arabic);
+        if (e.examples.some(x => x.id === exId || normAr(x.arabic) === k)) return;
+        e.examples.push({
+          id: exId,
+          arabic,
+          turkish,
+          context,
+          author: 'Kâmûs Editör',
+          votes: 18,
+          userVote: 0
+        });
+      };
+
+      const enrich = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return null;
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.root && (!e.root || e.root === '—' || /\s/.test(e.root))) e.root = spec.root;
+        if (e.pos === 'Fiil' && spec.bab && !e.bab) e.bab = spec.bab;
+        if (e.pos !== 'Fiil' && Array.isArray(spec.plurals) && spec.plurals.length > 0) {
+          const next = Array.isArray(e.plurals) ? [...e.plurals] : [];
+          spec.plurals.forEach(pl => { if (pl && !next.includes(pl)) next.push(pl); });
+          e.plurals = next;
+        }
+        if (spec.meaning) prependMeaning(e, `${id}_s4_m1`, spec.meaning, spec.note || '');
+        return e;
+      };
+
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          ...(spec.pos === 'Fiil' && spec.bab ? { bab: spec.bab } : {}),
+          ...(spec.pos === 'Fiil' && spec.verbForms ? { verbForms: spec.verbForms } : {}),
+          ...(spec.pos !== 'Fiil' && Array.isArray(spec.plurals) && spec.plurals.length > 0 ? { plurals: [...spec.plurals] } : {}),
+          dialect: 'Fasih',
+          createdAt: '2027-01-02',
+          prepositions: [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // --- A) Eksik 3 temel kelime + 2 yeni kalıp ifade (5) ---
+      addIfMissing({
+        id: 'w_s4_talif',
+        arabic: 'تَأْلِيفٌ',
+        translit: 'te’lîf',
+        root: 'أ-ل-ف',
+        pos: 'İsim',
+        meaning: 'Kitap yazma, telif, beste'
+      });
+      addIfMissing({
+        id: 'w_s4_qillah',
+        arabic: 'قِلَّةٌ',
+        translit: 'kıllet',
+        root: 'ق-ل-ل',
+        pos: 'İsim',
+        meaning: 'Azlık, az sayıda olma, kıtlık'
+      });
+      addIfMissing({
+        id: 'w_s4_tabaa',
+        arabic: 'تَابَعَ',
+        translit: 'tâbe‘a',
+        root: 'ت-ب-ع',
+        pos: 'Fiil',
+        bab: 'مفاعلة',
+        verbForms: { muzari: 'يُتَابِعُ', masdar: 'مُتَابَعَةٌ', emir: 'تَابِعْ' },
+        meaning: 'Takip etmek, izlemek, sürdürmek'
+      });
+      addIfMissing({
+        id: 'w_s4_kuntu_mashghulan',
+        arabic: 'كُنْتُ مَشْغُولًا بِـ',
+        translit: 'küntü meşğûlen bi',
+        root: 'ش-غ-ل',
+        pos: 'İsim',
+        meaning: '… ile meşguldüm, … ile uğraşıyordum'
+      });
+      addIfMissing({
+        id: 'w_s4_qillah_qalilah_min',
+        arabic: 'قِلَّةٌ قَلِيلَةٌ مِنْ',
+        translit: 'kılletun kalîletun min',
+        root: 'ق-ل-ل',
+        pos: 'İsim',
+        meaning: '…ın/in çok azı, çok az …'
+      });
+
+      // --- B) Mevcut kartlarda kök / bâb / çoğul / birincil anlam iyileştirmeleri ---
+      enrich('wp_114', { root: 'ت-ر-ك', meaning: 'Bırakmak, terk etmek' });
+      enrich('wf_59e4a605', { arabic: 'دُعَاءٌ', translit: 'duâ', plurals: ['أَدْعِيَةٌ'] });
+      enrich('wf_fd326dd2', { arabic: 'جَافٌّ', translit: 'câff', root: 'ج-ف-ف' });
+      enrich('we_c4746715', { root: 'ب-ذ-ر', bab: '1.Bab', meaning: 'Tohum ekmek, serpmek' });
+      enrich('we_8451ee4e', { arabic: 'بَذْرَةٌ', translit: 'bezre', root: 'ب-ذ-ر', plurals: ['بُذُورٌ'] });
+      enrich('w_shajarah', { plurals: ['أَشْجَارٌ'] });
+      enrich('we_d5511274', { arabic: 'مَشْغُولٌ', translit: 'meşğûl', root: 'ش-غ-ل' });
+      enrich('w_taallama', { bab: 'تفعل' });
+      enrich('we_9252adb9', { root: 'ر-و-ح', bab: 'استفعال', meaning: 'Dinlenmek, istirahat etmek' });
+      enrich('we_2af3636d', { root: 'س-ح-ب', bab: 'انفعال', meaning: 'Geri çekilmek, çekilmek, pes etmek' });
+
+      // --- C) 4 tashihli örnek cümleyi ilgili kartlara ekleme ---
+      // 1. Şart edatı مَنْ cezm eder: يريد -> يُرِدْ, يبذر -> يَبْذُرِ (iltikâ-i sâkineyn)
+      const s1Ar = 'اُتْرُكِ الدُّعَاءَ الْجَافَّ! مَنْ يُرِدْ شَجَرَةً يَبْذُرِ الْبُذُورَ.';
+      const s1Tr = 'Kuru duayı bırak! Ağaç isteyen tohum eker.';
+      ['wp_114', 'wf_59e4a605', 'wf_fd326dd2', 'we_c4746715', 'we_8451ee4e', 'w_shajarah'].forEach((id, i) =>
+        addEx(id, `ex_sb4_1_${i + 1}`, s1Ar, s1Tr, 'Edebi')
+      );
+
+      // 2.
+      const s2Ar = 'كُنْتُ مَشْغُولًا بِتَأْلِيفِ الْكِتَابِ.';
+      const s2Tr = 'Kitap yazmakla meşguldüm.';
+      ['w_s4_kuntu_mashghulan', 'we_d5511274', 'w_s4_talif'].forEach((id, i) =>
+        addEx(id, `ex_sb4_2_${i + 1}`, s2Ar, s2Tr, 'Günlük')
+      );
+
+      // 3.
+      const s3Ar = 'قِلَّةٌ قَلِيلَةٌ مِنَ النَّاسِ لَا يُتَابِعُونَ الْأَخْبَارَ.';
+      const s3Tr = 'İnsanların çok azı haberleri takip etmiyor.';
+      ['w_s4_qillah_qalilah_min', 'w_s4_qillah', 'w_s4_tabaa'].forEach((id, i) =>
+        addEx(id, `ex_sb4_3_${i + 1}`, s3Ar, s3Tr, 'Haber')
+      );
+
+      // 4. تَتْعِبُ -> تَتْعَبُ (4.Bab) ve تَعْلَمُ -> تَعَلَّمْ (Tef'îl/Tefa'ul emir "öğren!")
+      const s4Ar = 'عِنْدَمَا تَتْعَبُ تَعَلَّمْ أَنْ تَسْتَرِيحَ، لَا أَنْ تَنْسَحِبَ.';
+      const s4Tr = 'Yorulduğun zaman pes etmeyi değil, dinlenmeyi öğren.';
+      ['wf_efab1f92', 'w_taallama', 'we_9252adb9', 'we_2af3636d'].forEach((id, i) =>
+        addEx(id, `ex_sb4_4_${i + 1}`, s4Ar, s4Tr, 'Edebi')
+      );
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -7587,6 +7771,7 @@
     applyUserSentencesBatch2(SEED_ENTRIES);
     applyUserSentencesBatch3(SEED_ENTRIES);
     applyUserMixedBatch5(SEED_ENTRIES);
+    applyUserSentencesBatch4(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
