@@ -5165,7 +5165,7 @@
       lastGeneratedInvite: null,
       recentInviteCodes: [],
       inviteBusy: false,
-      profileTab: 'favorites',
+      profileTab: 'feed',
       favorites: [],
       myProfileActivity: { hypes: [], likes: [], loadedForUserId: null, updatedAt: null },
       profileActivityLoading: false,
@@ -9764,7 +9764,7 @@
       state.showInviteRedeem = false;
       state.lastGeneratedInvite = null;
       state.recentInviteCodes = [];
-      state.profileTab = 'favorites';
+      state.profileTab = 'feed';
       state.myProfileActivity = { hypes: [], likes: [], loadedForUserId: null, updatedAt: null };
       state.profileActivityLoading = false;
       state.myContributions = [];
@@ -13436,7 +13436,7 @@
       const isContribPublic = Boolean(state.authProfile && state.authProfile.show_contributions_public);
       const tabs = getProfileTabDefinitions().filter(t => t.visible);
       if (!tabs.some(t => t.id === state.profileTab)) {
-        state.profileTab = tabs[0] ? tabs[0].id : 'favorites';
+        state.profileTab = tabs.some(t => t.id === 'feed') ? 'feed' : (tabs[0] ? tabs[0].id : 'favorites');
       }
       const activeTab = tabs.find(t => t.id === state.profileTab) || tabs[0];
       const activeItems = activeTab ? activeTab.getItems() : [];
@@ -14538,6 +14538,9 @@
       state.viewingProfileLoading = false;
       state.viewingProfileReturnState = null;
       state.tab = onOwnProfile ? 'search' : 'profile';
+      if (state.tab === 'profile') {
+        state.profileTab = 'feed';
+      }
       render();
       window.scrollTo({ top: 0, behavior: 'instant' });
       if (state.tab === 'profile') {
