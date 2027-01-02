@@ -5373,6 +5373,337 @@
       });
     }
 
+    function applyUser5KalipBatch2(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const normAr = (s) => stripHareke(String(s || ''))
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ـ/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const addPrep = (entry, id, prep, meaning) => {
+        if (!entry || entry.pos !== 'Fiil') return;
+        entry.prepositions = Array.isArray(entry.prepositions) ? entry.prepositions : [];
+        if (entry.prepositions.some(p => p.id === id || normAr(p.prep) === normAr(prep))) return;
+        entry.prepositions.push({ id, prep, meaning });
+      };
+
+      const enrichVerb = (id, spec) => {
+        const e = byId.get(id);
+        if (!e || e.pos !== 'Fiil') return null;
+        if (spec.root && (!e.root || e.root === '—' || /\s/.test(e.root))) e.root = spec.root;
+        if (spec.bab && !e.bab) e.bab = spec.bab;
+        if (spec.verbForms && (!e.verbForms || !e.verbForms.muzari)) e.verbForms = spec.verbForms;
+        if (spec.meaning) prependMeaning(e, `${id}_k2_m1`, spec.meaning, spec.note || '');
+        if (Array.isArray(spec.preps)) {
+          spec.preps.forEach((p, idx) => addPrep(e, `${id}_k2_p${idx + 1}`, p.prep, p.meaning));
+        }
+        return e;
+      };
+
+      const enrichNonVerb = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return null;
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.root && (!e.root || e.root === '—' || /\s/.test(e.root))) e.root = spec.root;
+        if (spec.meaning) prependMeaning(e, `${id}_k2_m1`, spec.meaning, spec.note || '');
+        return e;
+      };
+
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          ...(spec.pos === 'Fiil' && spec.bab ? { bab: spec.bab } : {}),
+          ...(spec.pos === 'Fiil' && spec.verbForms ? { verbForms: spec.verbForms } : {}),
+          dialect: 'Fasih',
+          createdAt: '2027-01-02',
+          prepositions: (spec.pos === 'Fiil' && Array.isArray(spec.preps))
+            ? spec.preps.map((p, idx) => ({ id: `${spec.id}_p${idx + 1}`, prep: p.prep, meaning: p.meaning }))
+            : [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // --- A) Mevcut fiiller: Harf-i Cer kartı + kök/bâb/çekim + birincil anlam iyileştirmeleri ---
+      enrichVerb('we_2b0c6f4e', {
+        root: 'م-د-د', bab: 'افتعال',
+        preps: [{ prep: 'إِلَى', meaning: 'uzanmak' }]
+      });
+      enrichVerb('we_cceb0894', {
+        root: 'ط-ر-ق', bab: 'تفعل',
+        preps: [{ prep: 'إِلَى', meaning: '-e değinmek' }]
+      });
+      enrichVerb('we_e424baf2', {
+        root: 'ص-ن-ع', bab: 'افتعال',
+        preps: [{ prep: 'لِـ', meaning: 'uydurmak, sahtesini yapmak' }]
+      });
+      enrichVerb('we_df5c20a0', {
+        root: 'م-خ-ض', bab: 'تفعل',
+        meaning: 'Sonuçlanmak, doğurmak',
+        preps: [{ prep: 'عَنْ', meaning: 'ile sonuçlanmak' }]
+      });
+      enrichVerb('we_9865096a', {
+        root: 'ف-ع-ل', bab: 'تفاعل',
+        preps: [{ prep: 'مَعَ', meaning: 'etkileşimde bulunmak' }]
+      });
+      enrichVerb('we_76e1dc5f', {
+        root: 'س-ف-ر', bab: 'إفعال',
+        meaning: 'Sonuçlanmak',
+        preps: [{ prep: 'عَنْ', meaning: 'sonuçlanmak' }]
+      });
+      enrichVerb('wf_61bb365b', {
+        root: 'ج-م-ع', bab: 'إفعال',
+        preps: [{ prep: 'عَلَى', meaning: 'görüş birliğine varmak' }]
+      });
+      enrichVerb('we_05647a51', {
+        root: 'م-س-ك', bab: 'تفاعل',
+        meaning: 'Kenetlenmek, tutunmak',
+        preps: [{ prep: 'بِـ', meaning: 'kenetlenmek, tutunmak' }]
+      });
+      enrichVerb('wf_b402df53', {
+        root: 'ق-و-م', bab: '1.Bab',
+        preps: [{ prep: 'بِـ', meaning: 'yapmak' }]
+      });
+      enrichVerb('wy_2febc5', {
+        root: 'س-ب-ق', bab: 'تفاعل',
+        verbForms: { muzari: 'يَتَسَابَقُ', masdar: 'تَسَابُقٌ', emir: 'تَسَابَقْ' },
+        preps: [{ prep: 'عَلَى', meaning: 'yarışmak' }]
+      });
+      enrichVerb('we_9d7ed72e', {
+        root: 'ب-س-م', bab: 'افتعال',
+        preps: [{ prep: 'لِـ', meaning: '-e gülmek, gülümsemek' }]
+      });
+      enrichVerb('wf_dde29a8c', {
+        root: 'ب-ع-د', bab: 'افتعال',
+        preps: [{ prep: 'عَنْ', meaning: '-den uzaklaşmak' }]
+      });
+      enrichVerb('we_06bb08c3', {
+        root: 'ب-ل-و', bab: 'افتعال',
+        preps: [{ prep: 'بِـ', meaning: 'ile sınanmak' }]
+      });
+      enrichVerb('we_64922004', {
+        root: 'ب-د-ع', bab: 'إفعال',
+        preps: [{ prep: 'فِي', meaning: '-de başarılı olmak' }]
+      });
+      enrichVerb('we_4f960de5', {
+        root: 'ت-ي-ح', bab: 'إفعال',
+        preps: [{ prep: 'لِـ', meaning: 'fırsat vermek' }]
+      });
+      enrichVerb('we_ebd74319', {
+        root: 'و-ص-ل', bab: 'افتعال',
+        preps: [{ prep: 'بِـ', meaning: 'ile haberleşmek' }]
+      });
+      enrichVerb('we_ef3f983b', {
+        root: 'و-ف-ق', bab: 'افتعال',
+        meaning: 'Anlaşmaya varmak, uyum içinde olmak',
+        preps: [
+          { prep: 'عَلَى', meaning: 'üzerinde anlaşmaya varmak' },
+          { prep: 'فِي', meaning: 'üzerinde anlaşmaya varmak' },
+          { prep: 'مَعَ', meaning: 'uyum içinde olmak' }
+        ]
+      });
+      enrichVerb('we_7157d473', {
+        root: 'ث-و-ب', bab: 'إفعال',
+        preps: [{ prep: 'عَلَى', meaning: '-den dolayı ödüllendirmek' }]
+      });
+      enrichVerb('we_ebdd264c', {
+        root: 'و-ه-م', bab: 'افتعال',
+        meaning: 'Suçlamak',
+        preps: [{ prep: 'بِـ', meaning: 'ile suçlamak' }]
+      });
+      enrichVerb('we_6482615d', {
+        root: 'أ-ث-ر', bab: 'تفعيل',
+        preps: [
+          { prep: 'عَلَى', meaning: 'etkilemek' },
+          { prep: 'فِي', meaning: 'etkilemek' }
+        ]
+      });
+      enrichVerb('we_9d0db271', {
+        root: 'ج-م-ع', bab: 'افتعال',
+        preps: [
+          { prep: 'بِـ', meaning: 'bir araya gelmek' },
+          { prep: 'مَعَ', meaning: 'bir araya gelmek' }
+        ]
+      });
+      enrichVerb('we_2c2ebde1', {
+        root: 'أ-ج-ل', bab: 'تفعيل',
+        preps: [{ prep: 'إِلَى', meaning: 'ertelemek, geciktirmek' }]
+      });
+      enrichVerb('we_e85196fe', {
+        root: 'ج-ه-د', bab: 'افتعال',
+        preps: [{ prep: 'فِي', meaning: 'çok çalışmak' }]
+      });
+      enrichVerb('we_7b6a8f2f', {
+        root: 'ج-ل-و', bab: 'إفعال',
+        preps: [{ prep: 'عَنْ', meaning: 'uzaklaştırmak' }]
+      });
+      enrichVerb('we_7c52f2ac', {
+        root: 'ح-ف-ظ', bab: 'افتعال',
+        preps: [{ prep: 'بِـ', meaning: 'korumak' }]
+      });
+      enrichVerb('we_17eef6b0', {
+        root: 'ح-ف-ل', bab: 'افتعال',
+        preps: [{ prep: 'بِـ', meaning: 'kutlamak' }]
+      });
+      enrichVerb('we_30a8db5c', {
+        root: 'ح-ف-ي', bab: 'افتعال',
+        preps: [{ prep: 'بِـ', meaning: 'iyi karşılamak' }]
+      });
+      enrichVerb('we_a18f259a', {
+        root: 'ح-ك-ك', bab: 'افتعال',
+        preps: [{ prep: 'بِـ', meaning: 'çekişmek, sürtüşmek' }]
+      });
+
+      // --- B) Mevcut isim kaydı ---
+      enrichNonVerb('we_ab7be001', {
+        arabic: 'عِلَاوَةٌ',
+        root: 'ع-ل-و',
+        meaning: 'İlave olarak (عَلَى ile)',
+        note: 'عِلَاوَةً عَلَى kalıbında: ilave olarak, ek olarak.'
+      });
+
+      // --- C) Yeni fiiller (5) ---
+      addIfMissing({
+        id: 'w_k2_ibtahaja',
+        arabic: 'اِبْتَهَجَ',
+        translit: 'ibtehece',
+        root: 'ب-ه-ج',
+        pos: 'Fiil',
+        bab: 'افتعال',
+        verbForms: { muzari: 'يَبْتَهِجُ', masdar: 'اِبْتِهَاجٌ', emir: 'اِبْتَهِجْ' },
+        meaning: 'Sevinmek',
+        preps: [
+          { prep: 'بِـ', meaning: 'sevinmek' },
+          { prep: 'لِـ', meaning: 'sevinmek' }
+        ]
+      });
+      addIfMissing({
+        id: 'w_k2_ittasama',
+        arabic: 'اِتَّسَمَ',
+        translit: 'itteseme',
+        root: 'و-س-م',
+        pos: 'Fiil',
+        bab: 'افتعال',
+        verbForms: { muzari: 'يَتَّسِمُ', masdar: 'اِتِّسَامٌ', emir: 'اِتَّسِمْ' },
+        meaning: 'Nitelenmek, özelliğini taşımak',
+        preps: [{ prep: 'بِـ', meaning: 'nitelenmek, özelliğini taşımak' }]
+      });
+      addIfMissing({
+        id: 'w_k2_ata',
+        arabic: 'أَتَى',
+        translit: 'etâ',
+        root: 'أ-ت-ي',
+        pos: 'Fiil',
+        bab: '2.Bab',
+        verbForms: { muzari: 'يَأْتِي', masdar: 'إِتْيَانٌ', emir: 'اِئْتِ' },
+        meaning: 'Gelmek',
+        preps: [{ prep: 'بِـ', meaning: 'getirmek, kendine çekmek' }]
+      });
+      addIfMissing({
+        id: 'w_k2_athara',
+        arabic: 'آثَرَ',
+        translit: 'âsera',
+        root: 'أ-ث-ر',
+        pos: 'Fiil',
+        bab: 'إفعال',
+        verbForms: { muzari: 'يُؤْثِرُ', masdar: 'إِيثَارٌ', emir: 'آثِرْ' },
+        meaning: 'Tercih etmek',
+        preps: [
+          { prep: 'بِـ', meaning: 'tercih etmek' },
+          { prep: 'عَلَى', meaning: 'bir şeyi diğerine tercih etmek' }
+        ]
+      });
+      addIfMissing({
+        id: 'w_k2_ihtajja',
+        arabic: 'اِحْتَجَّ',
+        translit: 'ihtecce',
+        root: 'ح-ج-ج',
+        pos: 'Fiil',
+        bab: 'افتعال',
+        verbForms: { muzari: 'يَحْتَجُّ', masdar: 'اِحْتِجَاجٌ', emir: 'اِحْتَجَّ' },
+        meaning: 'Protesto etmek, itiraz etmek',
+        preps: [{ prep: 'عَلَى', meaning: 'protesto etmek' }]
+      });
+
+      // --- D) Yeni kalıp ifadeler (4) ---
+      addIfMissing({
+        id: 'w_k2_an_tariq',
+        arabic: 'عَنْ طَرِيقِ',
+        translit: 'an tarîkı',
+        root: 'ط-ر-ق',
+        pos: 'İsim',
+        meaning: 'Yoluyla, aracılığıyla'
+      });
+      addIfMissing({
+        id: 'w_k2_ilawatan_ala',
+        arabic: 'عِلَاوَةً عَلَى',
+        translit: 'ilâveten alâ',
+        root: 'ع-ل-و',
+        pos: 'İsim',
+        meaning: 'İlave olarak, ek olarak'
+      });
+      addIfMissing({
+        id: 'w_k2_bi_haqq',
+        arabic: 'بِحَقٍّ',
+        translit: 'bi-hakkın',
+        root: 'ح-ق-ق',
+        pos: 'İsim',
+        meaning: '-e karşılık, gerçekten, haklı olarak'
+      });
+      addIfMissing({
+        id: 'w_k2_ala_hadd_sawa',
+        arabic: 'عَلَى حَدٍّ سَوَاءٍ',
+        translit: 'alâ haddin sevâin',
+        root: 'س-و-ي',
+        pos: 'İsim',
+        meaning: 'Aynı oranda, eşit olarak'
+      });
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -5388,6 +5719,7 @@
     applyUserTechDigitalBatch(SEED_ENTRIES);
     applyUserPodcastImagesBatch(SEED_ENTRIES);
     applyUser5KalipBatch(SEED_ENTRIES);
+    applyUser5KalipBatch2(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
