@@ -1019,6 +1019,16 @@
       </div>
     </div>
 
+    <!-- Detay Kartı Tashih Önerisi Penceresi (Yalnızca Yetkililer) -->
+    <div id="wordEditModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" style="background-color: var(--overlay);" role="dialog" aria-modal="true" aria-labelledby="wordEditModalTitle">
+      <div id="wordEditModalInner" class="card-surface w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col fade-in" style="box-shadow: 0 16px 40px rgba(0,0,0,0.34);"></div>
+    </div>
+
+    <!-- Değişiklik İzi / Geçmiş Penceresi (Yalnızca Yetkililer) -->
+    <div id="wordEditHistoryModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" style="background-color: var(--overlay);" role="dialog" aria-modal="true" aria-labelledby="wordEditHistoryModalTitle">
+      <div id="wordEditHistoryModalInner" class="card-surface w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl max-h-[82vh] flex flex-col fade-in" style="box-shadow: 0 16px 40px rgba(0,0,0,0.34);"></div>
+    </div>
+
     <!-- Google ile Giriş Penceresi -->
     <div id="authModal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4" style="background-color: var(--overlay);" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
       <div class="card-surface w-full max-w-sm rounded-2xl p-5 space-y-4 fade-in" style="box-shadow: 0 12px 36px rgba(0,0,0,0.28);">
@@ -1051,6 +1061,7 @@
   <script>
     const STORAGE_KEY = 'kamus_offline_data_v1';
     const DELTA_STORAGE_KEY = 'kamus_offline_delta_v2';
+    const WORD_OVERRIDES_CACHE_KEY = 'kamus_word_overrides_v1';
     const SETTINGS_KEY = 'kamus_offline_settings_v1';
     const PAGE_SIZE = 40;
     const DIALECTS = ['Tümü', 'Fasih', 'Mısır', 'Şam', 'Körfez', 'Mağrip'];
@@ -8353,6 +8364,23 @@
       missingFieldConfirmDeleteId: null,
       pendingAddPrefillWord: '',
       pendingAddPrefillData: null,
+      wordOverrides: {},
+      wordEditProposals: [],
+      wordEditHypedIds: [],
+      wordEditCommentHypedIds: [],
+      wordEditCommentsById: {},
+      wordEditCommentsLoadingId: null,
+      expandedWordEditCommentsId: null,
+      wordEditCommentDrafts: {},
+      wordEditCommentBusyId: null,
+      wordEditCommentConfirmDeleteId: null,
+      wordEditsSchemaMissing: false,
+      wordEditBusyId: null,
+      wordEditModalWordId: null,
+      wordEditDraft: null,
+      wordEditSubmitting: false,
+      wordEditHistoryWordId: null,
+      wordEditConfirmRevertId: null,
       feedCommentsByPost: {},
       feedCommentHypedIds: [],
       expandedFeedCommentsPostId: null,
@@ -10155,10 +10183,12 @@
         const params = new URLSearchParams(window.location.search || '');
         const rawPost = (params.get('post') || '').trim();
         const rawMw = (params.get('mw') || '').trim();
+        const rawWe = (params.get('we') || '').trim();
         const isSafeId = (v) => /^[0-9a-zA-Z_-]{4,80}$/.test(v);
         let target = null;
         if (rawPost && isSafeId(rawPost)) target = { kind: 'post', id: rawPost };
         else if (rawMw && isSafeId(rawMw)) target = { kind: 'mw', id: rawMw };
+        else if (rawWe && isSafeId(rawWe)) target = { kind: 'we', id: rawWe };
         if (!target) return;
         state.feedDeepLinkTarget = target;
         state.feedDeepLinkResolved = false;
@@ -10183,7 +10213,9 @@
       const sb = initSupabaseClient();
       let found = target.kind === 'post'
         ? state.feedPosts.some(p => p && p.id === target.id)
-        : state.missingWords.some(w => w && w.id === target.id);
+        : (target.kind === 'we'
+          ? state.wordEditProposals.some(p => p && p.id === target.id)
+          : state.missingWords.some(w => w && w.id === target.id));
 
       if (!found && sb && navigator.onLine) {
         try {
@@ -10214,6 +10246,19 @@
                 if (norm.postType === 'quiz' && isUserSignedIn()) {
                   await loadMyQuizStates([norm.id]);
                 }
+                found = true;
+              }
+            }
+          } else if (target.kind === 'we') {
+            const { data, error } = await sb
+              .from('word_edit_proposals')
+              .select('id, word_id, word_arabic_snapshot, proposed_by, proposed_by_name, changes, patch, note, status, approved_by, approved_by_name, resolved_at, reverted_by, reverted_by_name, reverted_at, hype_count, comment_count, created_at')
+              .eq('id', target.id)
+              .maybeSingle();
+            if (!error && data) {
+              const norm = normalizeWordEditProposalRow(data);
+              if (norm && norm.id) {
+                state.wordEditProposals = [norm, ...state.wordEditProposals.filter(p => p.id !== norm.id)];
                 found = true;
               }
             }
@@ -10258,7 +10303,9 @@
       setTimeout(() => {
         const sel = target.kind === 'post'
           ? `[data-feed-post-id="${target.id}"]`
-          : `[data-mw-card-id="${target.id}"]`;
+          : (target.kind === 'we'
+            ? `[data-we-card-id="${target.id}"]`
+            : `[data-mw-card-id="${target.id}"]`);
         const el = document.querySelector(sel);
         if (el) {
           try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
@@ -11533,6 +11580,1461 @@
       } catch {}
     }
 
+
+    // === AŞAMA 3: DETAY KARTI TASHİH ÖNERİLERİ, +1 YETKİLİ ONAYI & DEĞİŞİKLİK İZİ ===
+    const WORD_EDIT_FIELD_LABELS = {
+      arabic: 'Arapça',
+      translit: 'Okunuş',
+      pos: 'Tür',
+      subType: 'Alt tür',
+      root: 'Kök',
+      bab: 'Bâb',
+      verbForms: 'Çekim',
+      plurals: 'Çoğul',
+      meanings: 'Anlam',
+      prepositions: 'Harf-i Cer',
+      examples: 'Örnek'
+    };
+
+    const WORD_EDIT_BAB_PRESETS = [
+      '1.Bab', '2.Bab', '3.Bab', '4.Bab', '5.Bab', '6.Bab',
+      'إفعال', 'تفعيل', 'مفاعلة', 'تفعّل', 'تفاعل', 'انفعال', 'افتعال', 'استفعال', 'افعلال',
+      'فعللة', 'تفعلل'
+    ];
+
+    function readWordOverridesCache() {
+      try {
+        const raw = localStorage.getItem(WORD_OVERRIDES_CACHE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveWordOverridesCache(mapObj) {
+      try {
+        localStorage.setItem(WORD_OVERRIDES_CACHE_KEY, JSON.stringify(mapObj || {}));
+      } catch {}
+    }
+
+    function clonePlain(obj) {
+      try { return JSON.parse(JSON.stringify(obj)); } catch { return obj; }
+    }
+
+    function applyPatchToEntryObject(baseEntry, patch) {
+      if (!baseEntry) return null;
+      const e = clonePlain(baseEntry);
+      if (patch && typeof patch === 'object') {
+        const strFields = ['arabic', 'translit', 'pos', 'subType', 'root', 'bab'];
+        for (const k of strFields) {
+          if (Object.prototype.hasOwnProperty.call(patch, k)) {
+            const v = patch[k];
+            if (v === null || v === undefined || String(v).trim() === '') {
+              if (k === 'arabic' || k === 'pos') {
+                // zorunlu alan boş bırakılamaz
+              } else if (k === 'translit') {
+                e.translit = '';
+              } else {
+                delete e[k];
+              }
+            } else {
+              e[k] = String(v).trim();
+            }
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'verbForms')) {
+          if (patch.verbForms && typeof patch.verbForms === 'object') {
+            e.verbForms = clonePlain(patch.verbForms);
+          } else {
+            delete e.verbForms;
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'plurals')) {
+          if (Array.isArray(patch.plurals) && patch.plurals.length > 0) {
+            e.plurals = patch.plurals.map(x => String(x || '').trim()).filter(Boolean);
+          } else {
+            delete e.plurals;
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'meanings') && Array.isArray(patch.meanings)) {
+          e.meanings = patch.meanings.map(m => ({ ...m }));
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'prepositions')) {
+          if (Array.isArray(patch.prepositions)) {
+            e.prepositions = patch.prepositions.map(p => ({ ...p }));
+          } else {
+            delete e.prepositions;
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'examples') && Array.isArray(patch.examples)) {
+          e.examples = patch.examples.map(ex => ({ ...ex }));
+        }
+      }
+      // Kesin tutarlılık: Fiil dışı kelimelerde bâb/çekim/harf-i cer barındırma
+      if (e.pos !== 'Fiil') {
+        delete e.bab;
+        delete e.verbForms;
+        delete e.prepositions;
+      } else {
+        delete e.plurals;
+      }
+      if (!Array.isArray(e.meanings)) e.meanings = [];
+      if (!Array.isArray(e.examples)) e.examples = [];
+      if (!Array.isArray(e.comments)) e.comments = [];
+      if (patch && typeof patch === 'object' && Object.keys(patch).length > 0) {
+        e.__serverOverrideApplied = true;
+      } else {
+        delete e.__serverOverrideApplied;
+      }
+      ensureIndexed(e);
+      return e;
+    }
+
+    function applySingleWordOverrideToState(wordId, patchOrNull) {
+      if (!wordId) return false;
+      const idx = state.entries.findIndex(e => e && e.id === wordId);
+      const seed = SEED_BY_ID.get(wordId);
+      if (idx === -1 && !seed) return false;
+      const base = seed ? cloneSeed(seed) : clonePlain(state.entries[idx]);
+      if (idx !== -1 && state.entries[idx] && Array.isArray(state.entries[idx].comments)) {
+        base.comments = clonePlain(state.entries[idx].comments);
+      }
+      const next = applyPatchToEntryObject(base, patchOrNull || null);
+      if (!next) return false;
+      if (idx !== -1) {
+        state.entries[idx] = next;
+      } else {
+        state.entries.unshift(next);
+      }
+      return true;
+    }
+
+    function applyAllWordOverridesToState(overridesMap) {
+      if (!overridesMap || typeof overridesMap !== 'object') return false;
+      let changed = false;
+      for (const [wordId, rec] of Object.entries(overridesMap)) {
+        const patch = (rec && typeof rec === 'object' && rec.patch && typeof rec.patch === 'object') ? rec.patch : rec;
+        if (!patch || typeof patch !== 'object') continue;
+        if (applySingleWordOverrideToState(wordId, patch)) changed = true;
+      }
+      return changed;
+    }
+
+    function normalizeWordEditProposalRow(row) {
+      if (!row || !row.id) return null;
+      const propProf = row.profiles || {};
+      return {
+        id: String(row.id),
+        wordId: String(row.word_id || ''),
+        wordArabicSnapshot: String(row.word_arabic_snapshot || ''),
+        proposedBy: String(row.proposed_by || ''),
+        proposedByName: String(row.proposed_by_name || propProf.display_name || 'Yetkili'),
+        changes: (row.changes && typeof row.changes === 'object') ? row.changes : {},
+        patch: (row.patch && typeof row.patch === 'object') ? row.patch : {},
+        note: row.note ? String(row.note) : '',
+        status: String(row.status || 'pending'),
+        approvedBy: row.approved_by ? String(row.approved_by) : null,
+        approvedByName: row.approved_by_name ? String(row.approved_by_name) : '',
+        resolvedAt: row.resolved_at || null,
+        revertedBy: row.reverted_by ? String(row.reverted_by) : null,
+        revertedByName: row.reverted_by_name ? String(row.reverted_by_name) : '',
+        revertedAt: row.reverted_at || null,
+        hypeCount: Math.max(0, Number(row.hype_count || 0)),
+        commentCount: Math.max(0, Number(row.comment_count || 0)),
+        createdAt: row.created_at || new Date().toISOString()
+      };
+    }
+
+    function normalizeWordEditCommentRow(row) {
+      if (!row || !row.id) return null;
+      const prof = row.profiles || {};
+      return {
+        id: String(row.id),
+        proposalId: String(row.proposal_id || ''),
+        authorId: String(row.author_id || ''),
+        authorName: String(row.display_name || prof.display_name || 'Üye'),
+        authorRole: String(row.role || prof.role || 'member'),
+        authorBadge: row.badge || prof.badge || null,
+        body: String(row.body || ''),
+        hypeCount: Math.max(0, Number(row.hype_count || 0)),
+        createdAt: row.created_at || new Date().toISOString()
+      };
+    }
+
+    async function loadWordOverrides() {
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) {
+        const cached = readWordOverridesCache();
+        if (Object.keys(cached).length > 0) {
+          state.wordOverrides = cached;
+          applyAllWordOverridesToState(cached);
+        }
+        return;
+      }
+      try {
+        const { data, error } = await sb
+          .from('word_overrides')
+          .select('word_id, patch, last_proposal_id, updated_by, updated_at')
+          .limit(5000);
+        if (error) {
+          const msg = String(error.message || '').toLowerCase();
+          if (error.code === '42P01' || msg.includes('does not exist') || msg.includes('word_overrides')) {
+            state.wordEditsSchemaMissing = true;
+          }
+          return;
+        }
+        state.wordEditsSchemaMissing = false;
+        const mapObj = {};
+        if (Array.isArray(data)) {
+          data.forEach(r => {
+            if (!r || !r.word_id) return;
+            mapObj[String(r.word_id)] = {
+              patch: (r.patch && typeof r.patch === 'object') ? r.patch : {},
+              lastProposalId: r.last_proposal_id || null,
+              updatedBy: r.updated_by || null,
+              updatedAt: r.updated_at || null
+            };
+          });
+        }
+        state.wordOverrides = mapObj;
+        saveWordOverridesCache(mapObj);
+        applyAllWordOverridesToState(mapObj);
+        if (state.selectedWordId) renderDetailView();
+      } catch {}
+    }
+
+    async function loadWordEditProposals() {
+      const sb = initSupabaseClient();
+      if (!sb || !navigator.onLine) return;
+      try {
+        const { data, error } = await sb
+          .from('word_edit_proposals')
+          .select('id, word_id, word_arabic_snapshot, proposed_by, proposed_by_name, changes, patch, note, status, approved_by, approved_by_name, resolved_at, reverted_by, reverted_by_name, reverted_at, hype_count, comment_count, created_at')
+          .order('created_at', { ascending: false })
+          .limit(80);
+        if (error) {
+          const msg = String(error.message || '').toLowerCase();
+          if (error.code === '42P01' || msg.includes('does not exist') || msg.includes('word_edit_proposals')) {
+            state.wordEditsSchemaMissing = true;
+          }
+          return;
+        }
+        state.wordEditsSchemaMissing = false;
+        if (Array.isArray(data)) {
+          state.wordEditProposals = data.map(normalizeWordEditProposalRow).filter(Boolean);
+        }
+        if (isUserSignedIn()) {
+          await Promise.all([loadMyWordEditHypes(), loadMyWordEditCommentHypes()]);
+        }
+        if (state.wordEditHistoryWordId) renderWordEditHistoryModal();
+      } catch {}
+    }
+
+    async function loadWordEditHistoryForWord(wordId) {
+      const sb = initSupabaseClient();
+      if (!sb || !wordId || !navigator.onLine) return;
+      try {
+        const { data, error } = await sb
+          .from('word_edit_proposals')
+          .select('id, word_id, word_arabic_snapshot, proposed_by, proposed_by_name, changes, patch, note, status, approved_by, approved_by_name, resolved_at, reverted_by, reverted_by_name, reverted_at, hype_count, comment_count, created_at')
+          .eq('word_id', wordId)
+          .order('created_at', { ascending: false })
+          .limit(50);
+        if (!error && Array.isArray(data)) {
+          const fetched = data.map(normalizeWordEditProposalRow).filter(Boolean);
+          const fetchedIds = new Set(fetched.map(x => x.id));
+          const merged = [...fetched, ...state.wordEditProposals.filter(p => !fetchedIds.has(p.id))]
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+          state.wordEditProposals = merged;
+          if (state.wordEditHistoryWordId === wordId) renderWordEditHistoryModal();
+        }
+      } catch {}
+    }
+
+    async function loadMyWordEditHypes() {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn()) return;
+      try {
+        const { data, error } = await sb
+          .from('word_edit_hypes')
+          .select('proposal_id')
+          .eq('user_id', state.authUser.id);
+        if (!error && Array.isArray(data)) {
+          state.wordEditHypedIds = data.map(r => String(r.proposal_id));
+        }
+      } catch {}
+    }
+
+    async function loadMyWordEditCommentHypes() {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn()) return;
+      try {
+        const { data, error } = await sb
+          .from('word_edit_comment_hypes')
+          .select('comment_id')
+          .eq('user_id', state.authUser.id);
+        if (!error && Array.isArray(data)) {
+          state.wordEditCommentHypedIds = data.map(r => String(r.comment_id));
+        }
+      } catch {}
+    }
+
+    async function toggleWordEditHype(proposalId) {
+      const sb = initSupabaseClient();
+      if (!sb) {
+        showToast('Bu özellik canlı sitede aktiftir');
+        return;
+      }
+      if (!isUserSignedIn()) {
+        openAuthModal('Hype vermek için Google hesabınla giriş yap.');
+        return;
+      }
+      if (!navigator.onLine) {
+        showToast('İnternet bağlantısı gerekiyor');
+        return;
+      }
+      try {
+        const { data, error } = await sb.rpc('toggle_word_edit_hype', { p_proposal_id: proposalId });
+        if (error || !data || !data.ok) {
+          showToast('İşlem tamamlanamadı');
+          return;
+        }
+        const hyped = Boolean(data.hyped);
+        const curIds = Array.isArray(state.wordEditHypedIds) ? state.wordEditHypedIds : [];
+        state.wordEditHypedIds = hyped
+          ? (curIds.includes(proposalId) ? curIds : [...curIds, proposalId])
+          : curIds.filter(id => id !== proposalId);
+        state.wordEditProposals = state.wordEditProposals.map(p =>
+          p.id === proposalId ? { ...p, hypeCount: Math.max(0, Number(data.hype_count || 0)) } : p
+        );
+        refreshFeedViewSafely();
+      } catch {}
+    }
+
+    async function loadWordEditComments(proposalId) {
+      const sb = initSupabaseClient();
+      if (!sb || !proposalId || !navigator.onLine) return;
+      state.wordEditCommentsLoadingId = proposalId;
+      refreshFeedViewSafely();
+      try {
+        const { data, error } = await sb
+          .from('word_edit_comments')
+          .select('id, proposal_id, author_id, body, hype_count, created_at, profiles!word_edit_comments_author_id_fkey(display_name, role, badge)')
+          .eq('proposal_id', proposalId)
+          .order('hype_count', { ascending: false })
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (!error && Array.isArray(data)) {
+          state.wordEditCommentsById = {
+            ...state.wordEditCommentsById,
+            [proposalId]: data.map(normalizeWordEditCommentRow).filter(Boolean)
+          };
+        }
+        if (isUserSignedIn()) await loadMyWordEditCommentHypes();
+      } catch {} finally {
+        state.wordEditCommentsLoadingId = null;
+        refreshFeedViewSafely();
+      }
+    }
+
+    async function submitWordEditComment(proposalId) {
+      const sb = initSupabaseClient();
+      if (!sb) { showToast('Canlı sitede aktiftir'); return; }
+      if (!isUserSignedIn()) {
+        openAuthModal('Yorum yazmak için Google hesabınla giriş yap.');
+        return;
+      }
+      if (!navigator.onLine) { showToast('İnternet bağlantısı gerekiyor'); return; }
+      const body = String((state.wordEditCommentDrafts && state.wordEditCommentDrafts[proposalId]) || '').trim();
+      if (!body) return;
+      state.wordEditCommentBusyId = proposalId;
+      refreshFeedViewSafely();
+      try {
+        const { data, error } = await sb.rpc('add_word_edit_comment', {
+          p_proposal_id: proposalId,
+          p_body: body
+        });
+        if (error || !data || !data.ok) {
+          const err = data && data.error;
+          if (err === 'cooldown') showToast(`Biraz bekle (${data.retry_after_sec || 10} sn)`);
+          else if (err === 'links_authority_only') showToast('Bağlantı yalnızca yetkililerce paylaşılabilir');
+          else showToast('Yorum gönderilemedi');
+          return;
+        }
+        const norm = normalizeWordEditCommentRow(data.comment);
+        const curList = state.wordEditCommentsById[proposalId] || [];
+        state.wordEditCommentsById = {
+          ...state.wordEditCommentsById,
+          [proposalId]: norm ? [norm, ...curList] : curList
+        };
+        state.wordEditCommentDrafts = { ...state.wordEditCommentDrafts, [proposalId]: '' };
+        state.wordEditProposals = state.wordEditProposals.map(p =>
+          p.id === proposalId ? { ...p, commentCount: p.commentCount + 1 } : p
+        );
+      } catch {} finally {
+        state.wordEditCommentBusyId = null;
+        refreshFeedViewSafely();
+      }
+    }
+
+    async function toggleWordEditCommentHype(commentId, proposalId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn()) {
+        if (!isUserSignedIn()) openAuthModal('Hype vermek için Google hesabınla giriş yap.');
+        return;
+      }
+      if (!navigator.onLine) return;
+      try {
+        const { data, error } = await sb.rpc('toggle_word_edit_comment_hype', { p_comment_id: commentId });
+        if (error || !data || !data.ok) return;
+        const hyped = Boolean(data.hyped);
+        const curIds = Array.isArray(state.wordEditCommentHypedIds) ? state.wordEditCommentHypedIds : [];
+        state.wordEditCommentHypedIds = hyped
+          ? (curIds.includes(commentId) ? curIds : [...curIds, commentId])
+          : curIds.filter(id => id !== commentId);
+        const list = (state.wordEditCommentsById[proposalId] || [])
+          .map(c => c.id === commentId ? { ...c, hypeCount: Math.max(0, Number(data.hype_count || 0)) } : c)
+          .sort((a, b) => (b.hypeCount - a.hypeCount) || (new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+        state.wordEditCommentsById = { ...state.wordEditCommentsById, [proposalId]: list };
+        refreshFeedViewSafely();
+      } catch {}
+    }
+
+    async function deleteWordEditComment(commentId, proposalId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserSignedIn() || !navigator.onLine) return;
+      try {
+        const { data, error } = await sb.rpc('delete_word_edit_comment', { p_comment_id: commentId });
+        if (error || !data || !data.ok) {
+          showToast('Yorum silinemedi');
+          return;
+        }
+        state.wordEditCommentConfirmDeleteId = null;
+        const list = (state.wordEditCommentsById[proposalId] || []).filter(c => c.id !== commentId);
+        state.wordEditCommentsById = { ...state.wordEditCommentsById, [proposalId]: list };
+        state.wordEditProposals = state.wordEditProposals.map(p =>
+          p.id === proposalId ? { ...p, commentCount: Math.max(0, p.commentCount - 1) } : p
+        );
+        refreshFeedViewSafely();
+      } catch {}
+    }
+
+    async function approveWordEditProposal(proposalId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserAuthority()) return;
+      if (!navigator.onLine) { showToast('İnternet bağlantısı gerekiyor'); return; }
+      state.wordEditBusyId = proposalId;
+      refreshFeedViewSafely();
+      try {
+        const { data, error } = await sb.rpc('approve_word_edit_proposal', { p_proposal_id: proposalId });
+        if (error || !data || !data.ok) {
+          const err = data && data.error;
+          if (err === 'self_approve_forbidden') showToast('Kendi önerin için +1 yetkili onayı gerekiyor');
+          else if (err === 'already_resolved') showToast('Bu öneri zaten sonuçlandırıldı');
+          else showToast('Onaylanamadı');
+          return;
+        }
+        const norm = normalizeWordEditProposalRow(data.proposal);
+        if (norm) {
+          state.wordEditProposals = state.wordEditProposals.map(p => p.id === proposalId ? norm : p);
+        }
+        if (data.override && data.override.word_id) {
+          const wid = String(data.override.word_id);
+          const nextMap = {
+            ...state.wordOverrides,
+            [wid]: {
+              patch: data.override.patch || {},
+              lastProposalId: data.override.last_proposal_id || proposalId,
+              updatedBy: data.override.updated_by || null,
+              updatedAt: data.override.updated_at || new Date().toISOString()
+            }
+          };
+          state.wordOverrides = nextMap;
+          saveWordOverridesCache(nextMap);
+          applySingleWordOverrideToState(wid, data.override.patch || {});
+        }
+        showToast('Tashih onaylandı ve detay kartına işlendi');
+        if (state.selectedWordId && norm && state.selectedWordId === norm.wordId) renderDetailView();
+        if (state.wordEditHistoryWordId) renderWordEditHistoryModal();
+      } catch {} finally {
+        state.wordEditBusyId = null;
+        refreshFeedViewSafely();
+      }
+    }
+
+    async function rejectWordEditProposal(proposalId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserAuthority()) return;
+      if (!navigator.onLine) { showToast('İnternet bağlantısı gerekiyor'); return; }
+      state.wordEditBusyId = proposalId;
+      refreshFeedViewSafely();
+      try {
+        const { data, error } = await sb.rpc('reject_word_edit_proposal', { p_proposal_id: proposalId });
+        if (error || !data || !data.ok) {
+          const err = data && data.error;
+          if (err === 'self_reject_forbidden') showToast('Bu öneriyi başka bir yetkili değerlendirebilir');
+          else showToast('Reddedilemedi');
+          return;
+        }
+        const norm = normalizeWordEditProposalRow(data.proposal);
+        if (norm) {
+          state.wordEditProposals = state.wordEditProposals.map(p => p.id === proposalId ? norm : p);
+        }
+        showToast('Tashih önerisi reddedildi');
+        if (state.wordEditHistoryWordId) renderWordEditHistoryModal();
+      } catch {} finally {
+        state.wordEditBusyId = null;
+        refreshFeedViewSafely();
+      }
+    }
+
+    async function revertWordEditProposal(proposalId) {
+      const sb = initSupabaseClient();
+      if (!sb || !isUserAdmin()) return;
+      if (!navigator.onLine) { showToast('İnternet bağlantısı gerekiyor'); return; }
+      state.wordEditBusyId = proposalId;
+      renderWordEditHistoryModal();
+      try {
+        const { data, error } = await sb.rpc('revert_word_edit_proposal', { p_proposal_id: proposalId });
+        if (error || !data || !data.ok) {
+          showToast('Geri alınamadı');
+          return;
+        }
+        const norm = normalizeWordEditProposalRow(data.proposal);
+        if (norm) {
+          state.wordEditProposals = state.wordEditProposals.map(p => p.id === proposalId ? norm : p);
+        }
+        const wid = String(data.word_id || (norm && norm.wordId) || '');
+        if (wid) {
+          const nextMap = { ...state.wordOverrides };
+          if (data.restored_patch && typeof data.restored_patch === 'object') {
+            nextMap[wid] = {
+              patch: data.restored_patch,
+              lastProposalId: null,
+              updatedBy: state.authUser ? state.authUser.id : null,
+              updatedAt: new Date().toISOString()
+            };
+          } else {
+            delete nextMap[wid];
+          }
+          state.wordOverrides = nextMap;
+          saveWordOverridesCache(nextMap);
+          applySingleWordOverrideToState(wid, data.restored_patch || null);
+        }
+        state.wordEditConfirmRevertId = null;
+        showToast('Tashih geri alındı');
+        if (state.selectedWordId === wid) renderDetailView();
+        refreshFeedViewSafely();
+      } catch {} finally {
+        state.wordEditBusyId = null;
+        renderWordEditHistoryModal();
+      }
+    }
+
+    function openWordEditModal(wordId, focusSection) {
+      if (!isUserAuthority()) return;
+      const entry = state.entries.find(e => e && e.id === wordId);
+      if (!entry) return;
+      const curPos = (entry.pos === 'Fiil' || entry.pos === 'Harf') ? entry.pos : 'İsim';
+      const vf = entry.verbForms && typeof entry.verbForms === 'object' ? entry.verbForms : {};
+      state.wordEditModalWordId = wordId;
+      state.wordEditDraft = {
+        arabic: String(entry.arabic || ''),
+        translit: String(entry.translit || ''),
+        pos: curPos,
+        root: String(entry.root && entry.root !== '—' ? entry.root : ''),
+        subType: String(entry.subType || ''),
+        bab: curPos === 'Fiil' ? String(entry.bab || (typeof getVerbBabLabel === 'function' ? (getVerbBabLabel(entry) || '') : '') || '') : '',
+        muzari: String(vf.muzari || ''),
+        masdar: String(vf.masdar || ''),
+        emir: String(vf.emir || ''),
+        maziTr: String(vf.maziTr || ''),
+        muzariTr: String(vf.muzariTr || ''),
+        masdarTr: String(vf.masdarTr || ''),
+        emirTr: String(vf.emirTr || ''),
+        pluralsText: Array.isArray(entry.plurals) ? entry.plurals.join(', ') : '',
+        meanings: (Array.isArray(entry.meanings) ? entry.meanings : []).map(m => ({
+          id: m.id || `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          text: String(m.text || ''),
+          note: String(m.note || ''),
+          author: m.author || '',
+          votes: Number(m.votes || 0),
+          userVote: Number(m.userVote || 0),
+          verified: Boolean(m.verified),
+          createdAt: m.createdAt || '',
+          hidden: Boolean(m.hidden)
+        })),
+        prepositions: (Array.isArray(entry.prepositions) ? entry.prepositions : []).map(p => ({
+          id: p.id || `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          prep: String(p.prep || ''),
+          meaning: String(p.meaning || ''),
+          hidden: Boolean(p.hidden)
+        })),
+        examples: (Array.isArray(entry.examples) ? entry.examples : []).map(ex => ({
+          id: ex.id || `ex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          arabic: String(ex.arabic || ''),
+          turkish: String(ex.turkish || ''),
+          context: String(ex.context || 'Günlük'),
+          author: ex.author || '',
+          votes: Number(ex.votes || 0),
+          userVote: Number(ex.userVote || 0),
+          hidden: Boolean(ex.hidden)
+        })),
+        note: ''
+      };
+      const modal = document.getElementById('wordEditModal');
+      if (modal) modal.classList.remove('hidden');
+      renderWordEditModal();
+      if (focusSection) {
+        setTimeout(() => {
+          const sec = document.querySelector(`[data-we-section="${focusSection}"]`);
+          if (sec && sec.scrollIntoView) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+      }
+    }
+
+    function closeWordEditModal() {
+      state.wordEditModalWordId = null;
+      state.wordEditDraft = null;
+      state.wordEditSubmitting = false;
+      const modal = document.getElementById('wordEditModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function buildWordEditDiff(entry, draft) {
+      const changes = {};
+      const patch = {};
+      const cleanStr = (v) => String(v || '').trim();
+      const dispOld = (v) => (cleanStr(v) && cleanStr(v) !== '—') ? cleanStr(v) : '—';
+
+      const newAr = cleanStr(draft.arabic);
+      if (newAr && newAr !== cleanStr(entry.arabic)) {
+        changes.arabic = { label: 'Arapça', old: dispOld(entry.arabic), new: newAr, rtl: true };
+        patch.arabic = newAr;
+      }
+
+      const newTr = cleanStr(draft.translit);
+      const oldTr = cleanStr(entry.translit);
+      if (newTr !== oldTr) {
+        changes.translit = { label: 'Okunuş', old: dispOld(oldTr), new: dispOld(newTr) };
+        patch.translit = newTr || null;
+      }
+
+      const newPos = (draft.pos === 'Fiil' || draft.pos === 'Harf') ? draft.pos : 'İsim';
+      const oldPos = cleanStr(entry.pos) || 'İsim';
+      if (newPos !== oldPos) {
+        changes.pos = { label: 'Tür', old: oldPos, new: newPos };
+        patch.pos = newPos;
+      }
+
+      const newSub = cleanStr(draft.subType);
+      const oldSub = cleanStr(entry.subType);
+      if (newSub !== oldSub) {
+        changes.subType = { label: 'Alt tür', old: dispOld(oldSub), new: dispOld(newSub) };
+        patch.subType = newSub || null;
+      }
+
+      const newRoot = cleanStr(draft.root).replace(/\s+/g, '-').replace(/-+/g, '-');
+      const oldRoot = cleanStr(entry.root) === '—' ? '' : cleanStr(entry.root);
+      if (newRoot !== oldRoot) {
+        changes.root = { label: 'Kök', old: dispOld(oldRoot), new: dispOld(newRoot), rtl: true };
+        patch.root = newRoot || null;
+      }
+
+      if (newPos === 'Fiil') {
+        const oldBab = cleanStr(entry.bab || (oldPos === 'Fiil' && typeof getVerbBabLabel === 'function' ? (getVerbBabLabel(entry) || '') : ''));
+        const newBab = cleanStr(draft.bab);
+        if (newBab !== oldBab) {
+          changes.bab = { label: 'Bâb', old: dispOld(oldBab), new: dispOld(newBab), rtl: /[\u0600-\u06FF]/.test(newBab + oldBab) };
+          patch.bab = newBab || null;
+        }
+        const oldVf = (entry.verbForms && typeof entry.verbForms === 'object') ? entry.verbForms : {};
+        const nextVf = {};
+        if (cleanStr(draft.muzari)) nextVf.muzari = cleanStr(draft.muzari);
+        if (cleanStr(draft.masdar)) nextVf.masdar = cleanStr(draft.masdar);
+        if (cleanStr(draft.emir)) nextVf.emir = cleanStr(draft.emir);
+        if (cleanStr(draft.maziTr)) nextVf.maziTr = cleanStr(draft.maziTr);
+        if (cleanStr(draft.muzariTr)) nextVf.muzariTr = cleanStr(draft.muzariTr);
+        if (cleanStr(draft.masdarTr)) nextVf.masdarTr = cleanStr(draft.masdarTr);
+        if (cleanStr(draft.emirTr)) nextVf.emirTr = cleanStr(draft.emirTr);
+        const fmtVf = (o) => [o.muzari, o.masdar, o.emir].map(cleanStr).filter(Boolean).join(' / ') || '—';
+        const oldVfCmp = JSON.stringify({
+          muzari: cleanStr(oldVf.muzari), masdar: cleanStr(oldVf.masdar), emir: cleanStr(oldVf.emir),
+          maziTr: cleanStr(oldVf.maziTr), muzariTr: cleanStr(oldVf.muzariTr), masdarTr: cleanStr(oldVf.masdarTr), emirTr: cleanStr(oldVf.emirTr)
+        });
+        const newVfCmp = JSON.stringify({
+          muzari: cleanStr(nextVf.muzari), masdar: cleanStr(nextVf.masdar), emir: cleanStr(nextVf.emir),
+          maziTr: cleanStr(nextVf.maziTr), muzariTr: cleanStr(nextVf.muzariTr), masdarTr: cleanStr(nextVf.masdarTr), emirTr: cleanStr(nextVf.emirTr)
+        });
+        if (newVfCmp !== oldVfCmp) {
+          changes.verbForms = { label: 'Çekim', old: fmtVf(oldVf), new: fmtVf(nextVf), rtl: true };
+          patch.verbForms = Object.keys(nextVf).length > 0 ? nextVf : null;
+        }
+        // Harf-i cer
+        const oldPreps = (Array.isArray(entry.prepositions) ? entry.prepositions : []).map(p => ({ id: p.id, prep: cleanStr(p.prep), meaning: cleanStr(p.meaning), hidden: Boolean(p.hidden) }));
+        const newPreps = (Array.isArray(draft.prepositions) ? draft.prepositions : [])
+          .map(p => ({ id: p.id, prep: cleanStr(p.prep), meaning: cleanStr(p.meaning), hidden: Boolean(p.hidden) }))
+          .filter(p => p.prep && p.meaning);
+        const fmtPreps = (arr) => arr.filter(p => !p.hidden).map(p => `${p.prep} (${p.meaning})`).join(', ') || '—';
+        if (JSON.stringify(oldPreps) !== JSON.stringify(newPreps)) {
+          changes.prepositions = { label: 'Harf-i Cer', old: fmtPreps(oldPreps), new: fmtPreps(newPreps) };
+          patch.prepositions = newPreps;
+        }
+        if (Array.isArray(entry.plurals) && entry.plurals.length > 0) {
+          patch.plurals = null;
+        }
+      } else {
+        // Fiil değilse eski Fiil alanlarını temizle
+        if (entry.bab || (oldPos === 'Fiil' && entry.bab)) {
+          changes.bab = { label: 'Bâb', old: dispOld(entry.bab), new: '—' };
+          patch.bab = null;
+        }
+        if (entry.verbForms && (entry.verbForms.muzari || entry.verbForms.masdar || entry.verbForms.emir)) {
+          const oldVfStr = [entry.verbForms.muzari, entry.verbForms.masdar, entry.verbForms.emir].filter(Boolean).join(' / ');
+          changes.verbForms = { label: 'Çekim', old: oldVfStr || '—', new: '—', rtl: true };
+          patch.verbForms = null;
+        }
+        if (Array.isArray(entry.prepositions) && entry.prepositions.length > 0) {
+          patch.prepositions = null;
+        }
+        const oldPl = Array.isArray(entry.plurals) ? entry.plurals.map(cleanStr).filter(Boolean) : [];
+        const newPl = cleanStr(draft.pluralsText).split(/[,،]+/).map(cleanStr).filter(Boolean);
+        if (JSON.stringify(oldPl) !== JSON.stringify(newPl)) {
+          changes.plurals = { label: 'Çoğul', old: oldPl.join(', ') || '—', new: newPl.join(', ') || '—', rtl: true };
+          patch.plurals = newPl.length > 0 ? newPl : null;
+        }
+      }
+
+      // Anlamlar (kalıcı silme yok — hidden bayrağı ile geri alınabilir)
+      const oldMeanings = (Array.isArray(entry.meanings) ? entry.meanings : []).map(m => ({
+        id: m.id, text: cleanStr(m.text), note: cleanStr(m.note),
+        author: m.author || '', votes: Number(m.votes || 0), userVote: Number(m.userVote || 0),
+        verified: Boolean(m.verified), createdAt: m.createdAt || '', hidden: Boolean(m.hidden)
+      }));
+      const newMeanings = (Array.isArray(draft.meanings) ? draft.meanings : [])
+        .map(m => ({
+          id: m.id, text: cleanStr(m.text), note: cleanStr(m.note),
+          author: m.author || (state.authProfile && state.authProfile.display_name) || 'Yetkili',
+          votes: Number(m.votes || 0), userVote: Number(m.userVote || 0),
+          verified: Boolean(m.verified),
+          createdAt: m.createdAt || new Date().toISOString().slice(0, 10),
+          hidden: Boolean(m.hidden)
+        }))
+        .filter(m => m.text);
+      const cmpM = (arr) => JSON.stringify(arr.map(m => [m.id, m.text, m.note, m.hidden]));
+      if (cmpM(oldMeanings) !== cmpM(newMeanings)) {
+        const fmtM = (arr) => arr.filter(m => !m.hidden).map(m => m.text).join(' · ') || '—';
+        changes.meanings = { label: 'Anlam', old: fmtM(oldMeanings), new: fmtM(newMeanings) };
+        patch.meanings = newMeanings;
+      }
+
+      // Örnek cümleler (kalıcı silme yok — hidden bayrağı ile geri alınabilir)
+      const oldEx = (Array.isArray(entry.examples) ? entry.examples : []).map(ex => ({
+        id: ex.id, arabic: cleanStr(ex.arabic), turkish: cleanStr(ex.turkish),
+        context: cleanStr(ex.context) || 'Günlük', author: ex.author || '',
+        votes: Number(ex.votes || 0), userVote: Number(ex.userVote || 0), hidden: Boolean(ex.hidden)
+      }));
+      const newEx = (Array.isArray(draft.examples) ? draft.examples : [])
+        .map(ex => ({
+          id: ex.id, arabic: cleanStr(ex.arabic), turkish: cleanStr(ex.turkish),
+          context: cleanStr(ex.context) || 'Günlük',
+          author: ex.author || (state.authProfile && state.authProfile.display_name) || 'Yetkili',
+          votes: Number(ex.votes || 0), userVote: Number(ex.userVote || 0),
+          hidden: Boolean(ex.hidden)
+        }))
+        .filter(ex => ex.arabic && ex.turkish);
+      const cmpEx = (arr) => JSON.stringify(arr.map(x => [x.id, x.arabic, x.turkish, x.context, x.hidden]));
+      if (cmpEx(oldEx) !== cmpEx(newEx)) {
+        const fmtEx = (arr) => {
+          const vis = arr.filter(x => !x.hidden);
+          return vis.length > 0 ? `${vis.length} örnek (${vis[0].turkish.slice(0, 42)})` : '—';
+        };
+        changes.examples = { label: 'Örnek', old: fmtEx(oldEx), new: fmtEx(newEx) };
+        patch.examples = newEx;
+      }
+
+      return { changes, patch, visibleMeaningsCount: newMeanings.filter(m => !m.hidden).length };
+    }
+
+    function renderWordEditModal() {
+      const inner = document.getElementById('wordEditModalInner');
+      if (!inner || !state.wordEditModalWordId || !state.wordEditDraft) return;
+      const entry = state.entries.find(e => e && e.id === state.wordEditModalWordId);
+      if (!entry) { closeWordEditModal(); return; }
+      const d = state.wordEditDraft;
+      const pendingConflict = (state.wordEditProposals || []).some(p => p.wordId === entry.id && p.status === 'pending');
+      const isVerb = d.pos === 'Fiil';
+      const filteredSubtypes = isVerb
+        ? ['Sülâsî Fiil', 'Mezîd Fiil']
+        : WORD_SUBTYPES.filter(s => s !== 'Sülâsî Fiil' && s !== 'Mezîd Fiil');
+
+      inner.innerHTML = `
+        <div class="px-4 py-3 border-b hairline flex items-center justify-between gap-2 shrink-0">
+          <div class="min-w-0">
+            <h3 id="wordEditModalTitle" class="text-sm font-semibold">Tashih Öner</h3>
+            <p class="ar-text ${arFontClass()} text-base leading-normal truncate" dir="rtl" style="color: var(--text-secondary);">${escapeHtml(displayArabic(entry.arabic))}</p>
+          </div>
+          <button type="button" id="closeWordEditModalBtn" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center text-lg leading-none shrink-0" aria-label="Kapat">×</button>
+        </div>
+
+        <form id="wordEditForm" class="flex-1 overflow-y-auto px-4 py-3 space-y-4">
+          ${pendingConflict ? `
+            <div class="px-3 py-2 rounded-xl text-[11.5px] leading-snug" style="border: 1px solid var(--border); background-color: var(--badge-bg); color: var(--text-secondary);">
+              Bu kelime için Akış’ta bekleyen bir tashih önerisi var. Yeni önerin ayrıca sıraya alınır.
+            </div>
+          ` : ''}
+
+          <div class="space-y-2.5" data-we-section="word">
+            <div class="grid grid-cols-1 gap-2">
+              <div>
+                <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Arapça (harekeli)</label>
+                <input id="weArabicInput" dir="rtl" required value="${escapeHtml(d.arabic)}" class="input-field ar-text ${arFontClass()} w-full rounded-lg px-3 py-2 text-lg text-right" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Okunuş</label>
+                  <input id="weTranslitInput" value="${escapeHtml(d.translit)}" placeholder="ör. edâne" class="input-field w-full rounded-lg px-3 py-2 text-xs" />
+                </div>
+                <div>
+                  <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Kök</label>
+                  <input id="weRootInput" dir="rtl" value="${escapeHtml(d.root)}" placeholder="د-ي-ن" class="input-field ar-text w-full rounded-lg px-3 py-2 text-sm text-right" />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Kelime Türü</label>
+              <div class="grid grid-cols-3 gap-1.5">
+                ${['İsim', 'Fiil', 'Harf'].map(opt => `
+                  <button type="button" data-we-pos="${opt}" class="py-2 rounded-lg text-xs font-semibold transition-opacity" style="${d.pos === opt ? 'background-color: var(--inv-bg); color: var(--inv-text); border: 1px solid var(--inv-bg);' : 'border: 1px solid var(--border); color: var(--text-secondary);'}">${opt}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Alt Tür (isteğe bağlı)</label>
+              <select id="weSubTypeSelect" class="input-field w-full rounded-lg px-3 py-2 text-xs">
+                <option value="">Otomatik algıla</option>
+                ${filteredSubtypes.map(st => `<option value="${escapeHtml(st)}" ${d.subType === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          ${isVerb ? `
+            <div class="pt-3 border-t hairline space-y-2.5" data-we-section="verb">
+              <p class="text-xs font-semibold">Fiil Bilgileri</p>
+              <div>
+                <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Bâb</label>
+                <input id="weBabInput" list="weBabDatalist" value="${escapeHtml(d.bab)}" placeholder="ör. 1.Bab / إفعال" class="input-field ar-text w-full rounded-lg px-3 py-2 text-sm text-right" />
+                <datalist id="weBabDatalist">
+                  ${WORD_EDIT_BAB_PRESETS.map(b => `<option value="${escapeHtml(b)}"></option>`).join('')}
+                </datalist>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <div>
+                  <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Muzari</label>
+                  <input id="weMuzariInput" dir="rtl" value="${escapeHtml(d.muzari)}" placeholder="يُدِينُ" class="input-field ar-text w-full rounded-lg px-2.5 py-2 text-sm text-right" />
+                </div>
+                <div>
+                  <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Masdar</label>
+                  <input id="weMasdarInput" dir="rtl" value="${escapeHtml(d.masdar)}" placeholder="إِدَانَةٌ" class="input-field ar-text w-full rounded-lg px-2.5 py-2 text-sm text-right" />
+                </div>
+                <div>
+                  <label class="block text-[11px] mb-1" style="color: var(--text-muted);">Emir</label>
+                  <input id="weEmirInput" dir="rtl" value="${escapeHtml(d.emir)}" placeholder="أَدِنْ" class="input-field ar-text w-full rounded-lg px-2.5 py-2 text-sm text-right" />
+                </div>
+              </div>
+              <div class="space-y-1.5 pt-1" data-we-section="prepositions">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold">Harf-i Cer</span>
+                  <button type="button" id="weAddPrepBtn" class="text-[11px] font-medium underline underline-offset-4" style="color: var(--text-secondary);">+ Ekle</button>
+                </div>
+                ${d.prepositions.length === 0 ? `<p class="text-[11px]" style="color: var(--text-muted);">Kayıtlı harf-i cer yok.</p>` : d.prepositions.map((p, idx) => `
+                  <div class="flex items-center gap-1.5 ${p.hidden ? 'opacity-45' : ''}">
+                    <input data-we-prep-meaning="${idx}" value="${escapeHtml(p.meaning)}" placeholder="Türkçe anlam" class="input-field flex-[2] min-w-0 rounded-lg px-2.5 py-1.5 text-xs ${p.hidden ? 'line-through' : ''}" />
+                    <input data-we-prep-ar="${idx}" dir="rtl" value="${escapeHtml(p.prep)}" placeholder="بِـ" class="input-field ar-text flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-sm text-right" />
+                    <button type="button" data-we-prep-toggle="${idx}" class="px-2 py-1.5 rounded-lg text-[10.5px] shrink-0" style="border: 1px solid var(--border); color: var(--text-secondary);">${p.hidden ? 'Geri' : 'Gizle'}</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : `
+            <div class="pt-3 border-t hairline space-y-1.5" data-we-section="plurals">
+              <label class="block text-xs font-semibold">Çoğul(lar)</label>
+              <input id="wePluralsInput" dir="rtl" value="${escapeHtml(d.pluralsText)}" placeholder="Virgülle ayır: كُتُبٌ, ..." class="input-field ar-text w-full rounded-lg px-3 py-2 text-sm text-right" />
+            </div>
+          `}
+
+          <div class="pt-3 border-t hairline space-y-2" data-we-section="meanings">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold">Anlamlar</span>
+              <button type="button" id="weAddMeaningBtn" class="text-[11px] font-medium underline underline-offset-4" style="color: var(--text-secondary);">+ Anlam Ekle</button>
+            </div>
+            <div class="space-y-2">
+              ${d.meanings.map((m, idx) => `
+                <div class="p-2.5 rounded-xl space-y-1.5 ${m.hidden ? 'opacity-50' : ''}" style="border: 1px solid var(--border);">
+                  <div class="flex items-center gap-1.5">
+                    <input data-we-m-text="${idx}" value="${escapeHtml(m.text)}" placeholder="Türkçe anlam..." class="input-field flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-xs ${m.hidden ? 'line-through' : ''}" />
+                    <button type="button" data-we-m-toggle="${idx}" class="px-2 py-1.5 rounded-lg text-[10.5px] shrink-0" style="border: 1px solid var(--border); color: var(--text-secondary);">${m.hidden ? 'Geri' : 'Gizle'}</button>
+                  </div>
+                  <input data-we-m-note="${idx}" value="${escapeHtml(m.note)}" placeholder="Not / açıklama (isteğe bağlı)" class="input-field w-full rounded-lg px-2.5 py-1.5 text-[11px]" />
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="pt-3 border-t hairline space-y-2" data-we-section="examples">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold">Örnek Cümleler</span>
+              <button type="button" id="weAddExBtn" class="text-[11px] font-medium underline underline-offset-4" style="color: var(--text-secondary);">+ Örnek Ekle</button>
+            </div>
+            <div class="space-y-2">
+              ${d.examples.length === 0 ? `<p class="text-[11px]" style="color: var(--text-muted);">Kayıtlı örnek cümle yok.</p>` : d.examples.map((ex, idx) => `
+                <div class="p-2.5 rounded-xl space-y-1.5 ${ex.hidden ? 'opacity-50' : ''}" style="border: 1px solid var(--border);">
+                  <div class="flex items-center gap-1.5">
+                    <input data-we-ex-ar="${idx}" dir="rtl" value="${escapeHtml(ex.arabic)}" placeholder="Arapça cümle..." class="input-field ar-text flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-sm text-right" />
+                    <button type="button" data-we-ex-toggle="${idx}" class="px-2 py-1.5 rounded-lg text-[10.5px] shrink-0" style="border: 1px solid var(--border); color: var(--text-secondary);">${ex.hidden ? 'Geri' : 'Gizle'}</button>
+                  </div>
+                  <input data-we-ex-tr="${idx}" value="${escapeHtml(ex.turkish)}" placeholder="Türkçe çevirisi..." class="input-field w-full rounded-lg px-2.5 py-1.5 text-xs" />
+                  <select data-we-ex-ctx="${idx}" class="input-field w-full rounded-lg px-2.5 py-1.5 text-[11px]">
+                    ${CONTEXTS.map(c => `<option value="${c}" ${ex.context === c ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="pt-3 border-t hairline space-y-1">
+            <label class="block text-[11px]" style="color: var(--text-muted);">Kısa not / gerekçe (isteğe bağlı)</label>
+            <textarea id="weNoteInput" rows="2" maxlength="400" placeholder="Örn. Sözlükte isim olarak kalmış, fiil bâbı eklendi." class="input-field w-full rounded-lg px-3 py-2 text-xs resize-none">${escapeHtml(d.note)}</textarea>
+          </div>
+        </form>
+
+        <div class="px-4 py-3 border-t hairline space-y-2 shrink-0" style="padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));">
+          <p class="text-[11px] leading-snug" style="color: var(--text-muted);">
+            ${isUserAdmin()
+              ? 'Önerin Akış’a düşer; kurucu yetkisiyle kendi gönderini onaylayıp detay kartına gönderebilirsin.'
+              : 'Değişiklik hemen yansımaz; Akış’ta +1 bağımsız yetkili onayı sonrası detay kartına gelir.'}
+          </p>
+          <div class="flex items-center gap-2">
+            <button type="button" id="cancelWordEditModalBtn" class="btn-ghost px-4 py-2.5 rounded-xl text-xs font-medium">İptal</button>
+            <button type="submit" form="wordEditForm" id="submitWordEditBtn" ${state.wordEditSubmitting ? 'disabled' : ''} class="btn-primary flex-1 py-2.5 rounded-xl text-xs font-semibold ${state.wordEditSubmitting ? 'opacity-60' : ''}">
+              ${state.wordEditSubmitting ? 'Gönderiliyor...' : 'Akış’a Gönder'}
+            </button>
+          </div>
+        </div>
+      `;
+
+      const closeBtn = document.getElementById('closeWordEditModalBtn');
+      if (closeBtn) closeBtn.addEventListener('click', closeWordEditModal);
+      const cancelBtn = document.getElementById('cancelWordEditModalBtn');
+      if (cancelBtn) cancelBtn.addEventListener('click', closeWordEditModal);
+
+      const syncInput = (id, key) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', () => { d[key] = el.value; });
+      };
+      syncInput('weArabicInput', 'arabic');
+      syncInput('weTranslitInput', 'translit');
+      syncInput('weRootInput', 'root');
+      syncInput('weBabInput', 'bab');
+      syncInput('weMuzariInput', 'muzari');
+      syncInput('weMasdarInput', 'masdar');
+      syncInput('weEmirInput', 'emir');
+      syncInput('wePluralsInput', 'pluralsText');
+      syncInput('weNoteInput', 'note');
+
+      const subSel = document.getElementById('weSubTypeSelect');
+      if (subSel) subSel.addEventListener('change', () => { d.subType = subSel.value; });
+
+      inner.querySelectorAll('[data-we-pos]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const nextPos = btn.dataset.wePos;
+          if (!nextPos || nextPos === d.pos) return;
+          d.pos = nextPos;
+          if (nextPos !== 'Fiil') {
+            if (d.subType === 'Sülâsî Fiil' || d.subType === 'Mezîd Fiil') d.subType = '';
+          } else {
+            if (d.subType && d.subType !== 'Sülâsî Fiil' && d.subType !== 'Mezîd Fiil') d.subType = '';
+          }
+          renderWordEditModal();
+        });
+      });
+
+      const addPrepBtn = document.getElementById('weAddPrepBtn');
+      if (addPrepBtn) addPrepBtn.addEventListener('click', () => {
+        d.prepositions.push({ id: `wp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, prep: '', meaning: '', hidden: false });
+        renderWordEditModal();
+      });
+      inner.querySelectorAll('[data-we-prep-meaning]').forEach(el => {
+        el.addEventListener('input', () => { const p = d.prepositions[Number(el.dataset.wePrepMeaning)]; if (p) p.meaning = el.value; });
+      });
+      inner.querySelectorAll('[data-we-prep-ar]').forEach(el => {
+        el.addEventListener('input', () => { const p = d.prepositions[Number(el.dataset.wePrepAr)]; if (p) p.prep = el.value; });
+      });
+      inner.querySelectorAll('[data-we-prep-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => { const p = d.prepositions[Number(btn.dataset.wePrepToggle)]; if (p) { p.hidden = !p.hidden; renderWordEditModal(); } });
+      });
+
+      const addMBtn = document.getElementById('weAddMeaningBtn');
+      if (addMBtn) addMBtn.addEventListener('click', () => {
+        d.meanings.push({ id: `wm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, text: '', note: '', author: '', votes: 0, userVote: 0, verified: false, createdAt: new Date().toISOString().slice(0, 10), hidden: false });
+        renderWordEditModal();
+      });
+      inner.querySelectorAll('[data-we-m-text]').forEach(el => {
+        el.addEventListener('input', () => { const m = d.meanings[Number(el.dataset.weMText)]; if (m) m.text = el.value; });
+      });
+      inner.querySelectorAll('[data-we-m-note]').forEach(el => {
+        el.addEventListener('input', () => { const m = d.meanings[Number(el.dataset.weMNote)]; if (m) m.note = el.value; });
+      });
+      inner.querySelectorAll('[data-we-m-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => { const m = d.meanings[Number(btn.dataset.weMToggle)]; if (m) { m.hidden = !m.hidden; renderWordEditModal(); } });
+      });
+
+      const addExBtn = document.getElementById('weAddExBtn');
+      if (addExBtn) addExBtn.addEventListener('click', () => {
+        d.examples.push({ id: `wx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, arabic: '', turkish: '', context: 'Günlük', author: '', votes: 0, userVote: 0, hidden: false });
+        renderWordEditModal();
+      });
+      inner.querySelectorAll('[data-we-ex-ar]').forEach(el => {
+        el.addEventListener('input', () => { const ex = d.examples[Number(el.dataset.weExAr)]; if (ex) ex.arabic = el.value; });
+      });
+      inner.querySelectorAll('[data-we-ex-tr]').forEach(el => {
+        el.addEventListener('input', () => { const ex = d.examples[Number(el.dataset.weExTr)]; if (ex) ex.turkish = el.value; });
+      });
+      inner.querySelectorAll('[data-we-ex-ctx]').forEach(el => {
+        el.addEventListener('change', () => { const ex = d.examples[Number(el.dataset.weExCtx)]; if (ex) ex.context = el.value; });
+      });
+      inner.querySelectorAll('[data-we-ex-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => { const ex = d.examples[Number(btn.dataset.weExToggle)]; if (ex) { ex.hidden = !ex.hidden; renderWordEditModal(); } });
+      });
+
+      const form = document.getElementById('wordEditForm');
+      if (form) {
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (state.wordEditSubmitting) return;
+          const diff = buildWordEditDiff(entry, d);
+          if (diff.visibleMeaningsCount < 1) {
+            showToast('En az bir görünür anlam kalmalı');
+            return;
+          }
+          if (Object.keys(diff.changes).length === 0 || Object.keys(diff.patch).length === 0) {
+            showToast('Herhangi bir değişiklik yapmadın');
+            return;
+          }
+          const sb = initSupabaseClient();
+          if (!sb) {
+            showToast('Tashih önerisi canlı sürümde aktiftir');
+            return;
+          }
+          if (!isUserSignedIn() || !isUserAuthority()) {
+            showToast('Yetkili girişi gerekiyor');
+            return;
+          }
+          if (!navigator.onLine) {
+            showToast('İnternet bağlantısı gerekiyor');
+            return;
+          }
+          state.wordEditSubmitting = true;
+          renderWordEditModal();
+          try {
+            const { data, error } = await sb.rpc('submit_word_edit_proposal', {
+              p_word_id: entry.id,
+              p_word_arabic_snapshot: String(entry.arabic || '').trim(),
+              p_changes: diff.changes,
+              p_patch: diff.patch,
+              p_note: String(d.note || '').trim() || null
+            });
+            if (error || !data || !data.ok) {
+              const msg = String((error && error.message) || '').toLowerCase();
+              if ((error && error.code === '42P01') || msg.includes('submit_word_edit_proposal')) {
+                showToast('Önce Supabase’te word_edits.sql dosyasını çalıştır');
+              } else {
+                showToast('Tashih önerisi gönderilemedi');
+              }
+              state.wordEditSubmitting = false;
+              renderWordEditModal();
+              return;
+            }
+            const norm = normalizeWordEditProposalRow(data.proposal);
+            if (norm) {
+              state.wordEditProposals = [norm, ...state.wordEditProposals.filter(p => p.id !== norm.id)];
+            }
+            closeWordEditModal();
+            showToast('Tashih önerisi Akış’a gönderildi');
+            renderDetailView();
+          } catch {
+            state.wordEditSubmitting = false;
+            renderWordEditModal();
+            showToast('Bağlantı hatası');
+          }
+        });
+      }
+    }
+
+    function openWordEditHistoryModal(wordId) {
+      if (!isUserAuthority()) return;
+      state.wordEditHistoryWordId = wordId;
+      state.wordEditConfirmRevertId = null;
+      const modal = document.getElementById('wordEditHistoryModal');
+      if (modal) modal.classList.remove('hidden');
+      renderWordEditHistoryModal();
+      loadWordEditHistoryForWord(wordId);
+    }
+
+    function closeWordEditHistoryModal() {
+      state.wordEditHistoryWordId = null;
+      state.wordEditConfirmRevertId = null;
+      const modal = document.getElementById('wordEditHistoryModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function getWordEditStatusMeta(status) {
+      if (status === 'approved') {
+        return { label: 'Uygulandı ✓', style: 'background-color: var(--inv-bg); color: var(--inv-text);' };
+      }
+      if (status === 'rejected') {
+        return { label: 'Reddedildi', style: 'border: 1px solid var(--border); color: var(--text-muted);' };
+      }
+      if (status === 'reverted') {
+        return { label: 'Geri alındı', style: 'border: 1px solid var(--border); color: var(--text-muted);' };
+      }
+      return { label: 'Tashih önerisi', style: 'border: 1px solid var(--border); background-color: var(--badge-bg); color: var(--text);' };
+    }
+
+    function renderWordEditDiffRowsHtml(changes) {
+      if (!changes || typeof changes !== 'object') return '';
+      const entries = Object.entries(changes);
+      if (entries.length === 0) return '';
+      return `
+        <div class="space-y-1.5 pt-0.5">
+          ${entries.map(([k, info]) => {
+            if (!info || typeof info !== 'object') return '';
+            const lbl = info.label || WORD_EDIT_FIELD_LABELS[k] || k;
+            const oldVal = String(info.old === undefined || info.old === null || info.old === '' ? '—' : info.old);
+            const newVal = String(info.new === undefined || info.new === null || info.new === '' ? '—' : info.new);
+            const isRtl = Boolean(info.rtl) || /[\u0600-\u06FF]/.test(oldVal + newVal);
+            return `
+              <div class="flex items-start justify-between gap-2 text-[12px] leading-snug">
+                <span class="text-[11px] font-medium shrink-0 pt-0.5" style="color: var(--text-muted);">${escapeHtml(lbl)}</span>
+                <div class="min-w-0 flex-1 flex flex-wrap items-baseline justify-end gap-1.5 text-right">
+                  <span class="${isRtl ? 'ar-text' : ''} line-through opacity-75" dir="auto" style="color: var(--text-muted);">${escapeHtml(oldVal)}</span>
+                  <span aria-hidden="true" style="color: var(--text-muted);">→</span>
+                  <span class="${isRtl ? 'ar-text' : ''} font-semibold" dir="auto" style="color: var(--text);">${escapeHtml(newVal)}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderWordEditHistoryModal() {
+      const inner = document.getElementById('wordEditHistoryModalInner');
+      if (!inner || !state.wordEditHistoryWordId || !isUserAuthority()) return;
+      const wid = state.wordEditHistoryWordId;
+      const entry = state.entries.find(e => e && e.id === wid);
+      const list = (state.wordEditProposals || [])
+        .filter(p => p && p.wordId === wid)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      inner.innerHTML = `
+        <div class="px-4 py-3 border-b hairline flex items-center justify-between gap-2 shrink-0">
+          <div class="min-w-0">
+            <h3 id="wordEditHistoryModalTitle" class="text-sm font-semibold">Değişiklik İzi</h3>
+            ${entry ? `<p class="ar-text ${arFontClass()} text-base leading-normal truncate" dir="rtl" style="color: var(--text-secondary);">${escapeHtml(displayArabic(entry.arabic))}</p>` : ''}
+          </div>
+          <button type="button" id="closeWordEditHistoryBtn" class="w-8 h-8 rounded-full btn-ghost flex items-center justify-center text-lg leading-none shrink-0" aria-label="Kapat">×</button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3" style="padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));">
+          ${list.length === 0 ? `
+            <p class="text-xs text-center py-6" style="color: var(--text-muted);">Bu kelime için henüz tashih kaydı yok.</p>
+          ` : list.map(prop => {
+            const st = getWordEditStatusMeta(prop.status);
+            const isBusy = state.wordEditBusyId === prop.id;
+            const confirmRev = state.wordEditConfirmRevertId === prop.id;
+            const canRevert = isUserAdmin() && prop.status === 'approved';
+            return `
+              <div class="p-3 rounded-xl space-y-2" style="border: 1px solid var(--border);">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold" style="${st.style}">${escapeHtml(st.label)}</span>
+                  <span class="text-[11px]" style="color: var(--text-muted);">${escapeHtml(formatRelativeTr(prop.createdAt))}</span>
+                </div>
+                ${renderWordEditDiffRowsHtml(prop.changes)}
+                ${prop.note ? `<p class="text-[11px] leading-snug pl-2" style="color: var(--text-secondary); border-left: 2px solid var(--border);">${escapeHtml(prop.note)}</p>` : ''}
+                <div class="text-[10.5px] leading-snug space-y-0.5 pt-1 border-t hairline" style="color: var(--text-muted);">
+                  <div>Öneren: <span class="font-medium" style="color: var(--text-secondary);">${escapeHtml(prop.proposedByName)}</span></div>
+                  ${prop.approvedByName ? `<div>${prop.status === 'rejected' ? 'Reddeden' : 'Onaylayan'}: <span class="font-medium" style="color: var(--text-secondary);">${escapeHtml(prop.approvedByName)}</span>${prop.resolvedAt ? ` · ${escapeHtml(formatRelativeTr(prop.resolvedAt))}` : ''}</div>` : ''}
+                  ${prop.revertedByName ? `<div>Geri alan: <span class="font-medium" style="color: var(--text-secondary);">${escapeHtml(prop.revertedByName)}</span>${prop.revertedAt ? ` · ${escapeHtml(formatRelativeTr(prop.revertedAt))}` : ''}</div>` : ''}
+                </div>
+                ${canRevert ? `
+                  <div class="pt-1 flex items-center justify-end gap-2">
+                    ${confirmRev ? `
+                      <button type="button" data-we-revert-confirm="${escapeHtml(prop.id)}" ${isBusy ? 'disabled' : ''} class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">${isBusy ? 'Geri alınıyor...' : 'Onayla: Geri al'}</button>
+                      <button type="button" data-we-revert-cancel class="text-[11px]" style="color: var(--text-muted);">Vazgeç</button>
+                    ` : `
+                      <button type="button" data-we-revert-ask="${escapeHtml(prop.id)}" class="px-2.5 py-1 rounded-full text-[11px] font-medium" style="border: 1px solid var(--border); color: var(--text-secondary);">Geri al</button>
+                    `}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      const closeBtn = document.getElementById('closeWordEditHistoryBtn');
+      if (closeBtn) closeBtn.addEventListener('click', closeWordEditHistoryModal);
+      inner.querySelectorAll('[data-we-revert-ask]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.wordEditConfirmRevertId = btn.dataset.weRevertAsk || null;
+          renderWordEditHistoryModal();
+        });
+      });
+      inner.querySelectorAll('[data-we-revert-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.wordEditConfirmRevertId = null;
+          renderWordEditHistoryModal();
+        });
+      });
+      inner.querySelectorAll('[data-we-revert-confirm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.weRevertConfirm;
+          if (pid) revertWordEditProposal(pid);
+        });
+      });
+    }
+
+    function buildWordEditShareText(prop) {
+      if (!prop || !prop.id) return '';
+      const url = `${getKamusShareBaseUrl()}?we=${encodeURIComponent(prop.id)}`;
+      const entry = state.entries.find(e => e && e.id === prop.wordId);
+      const word = entry ? entry.arabic : prop.wordArabicSnapshot;
+      const stLabel = getWordEditStatusMeta(prop.status).label;
+      return `${word} — Kâmûs ${stLabel}\n${url}`;
+    }
+
+    function renderWordEditProposalCard(prop) {
+      const entry = state.entries.find(e => e && e.id === prop.wordId) || null;
+      const wordLabel = entry ? displayArabic(entry.arabic) : (prop.wordArabicSnapshot || prop.wordId);
+      const st = getWordEditStatusMeta(prop.status);
+      const isHyped = Array.isArray(state.wordEditHypedIds) && state.wordEditHypedIds.includes(prop.id);
+      const isExpanded = state.expandedWordEditCommentsId === prop.id;
+      const isDeepHighlight = state.feedDeepLinkHighlightId === prop.id;
+      const myUid = isUserSignedIn() ? state.authUser.id : null;
+      const isOwnProp = Boolean(myUid && prop.proposedBy === myUid);
+      const canDecide = prop.status === 'pending' && isUserAuthority() && (isUserAdmin() || !isOwnProp);
+      const waitingPeer = prop.status === 'pending' && isUserAuthority() && !isUserAdmin() && isOwnProp;
+      const isBusy = state.wordEditBusyId === prop.id;
+
+      const hypeSvg = (filled, size = 18) => filled
+        ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-.9.9-2 1.7-3.4 2.1a1.5 1.5 0 0 1-1.9-1.4c0-1.4.4-2.5-.1-3.5-.7 1.3-2 2.4-2 4.1 0 .2 0 .4.1.6A7.3 7.3 0 0 1 6 14.3c0-3.3 2.5-5.5 3.6-8.4.5-1.2.7-2.4.8-3.4h1.6Z"/></svg>`
+        : `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5c.6 3.7 3.8 5.4 4.8 9.2.6 2.3-.2 4.9-1.9 6.6-1.1 1.1-2.8 1.9-4.9 1.9-3.6 0-6.5-2.8-6.5-6.3 0-3.2 2.5-5.2 3.7-8 .5-1.1.7-2.2.8-3.2"/><path d="M12 20.2c1.4-.4 2.5-1.5 2.5-3.1 0-1.4-.8-2.4-1.6-3.2-.3 1.4-1.2 2.2-1.9 3.1-.5.6-.7 1.3-.7 2 0 .6.2 1 .5 1.3"/></svg>`;
+      const commentSvg = `<svg width="17.5" height="17.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/></svg>`;
+      const shareSvg = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>`;
+      const sendSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>`;
+      const trashSvg = `<svg width="12.5" height="12.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+
+      const comments = state.wordEditCommentsById[prop.id] || [];
+      const commentsLoading = state.wordEditCommentsLoadingId === prop.id;
+      const draft = (state.wordEditCommentDrafts && state.wordEditCommentDrafts[prop.id]) || '';
+      const commentBusy = state.wordEditCommentBusyId === prop.id;
+
+      const commentsHtml = isExpanded ? `
+        <div class="pt-2.5 mt-1 border-t hairline space-y-2.5">
+          ${commentsLoading ? `<p class="text-[11px]" style="color: var(--text-muted);">Yorumlar yükleniyor...</p>` : (
+            comments.length === 0
+              ? `<p class="text-[11px]" style="color: var(--text-muted);">Henüz yorum yok.</p>`
+              : `<div class="divide-y hairline">${comments.map(c => {
+                  const cHyped = Array.isArray(state.wordEditCommentHypedIds) && state.wordEditCommentHypedIds.includes(c.id);
+                  const canDelC = isUserSignedIn() && (c.authorId === myUid || isUserAdmin() || (isUserAuthority() && c.authorRole !== 'admin'));
+                  const confirmDel = state.wordEditCommentConfirmDeleteId === c.id;
+                  return `
+                    <div class="py-2 space-y-1">
+                      <div class="flex items-center justify-between gap-2 text-[11px]">
+                        <span class="font-semibold truncate">${escapeHtml(c.authorName)}</span>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <span style="color: var(--text-muted);">${escapeHtml(formatRelativeTr(c.createdAt))}</span>
+                          ${canDelC ? (confirmDel ? `
+                            <button type="button" data-we-c-del-confirm="${escapeHtml(c.id)}" data-we-pid="${escapeHtml(prop.id)}" class="px-1.5 py-0.5 rounded font-semibold" style="background-color: var(--inv-bg); color: var(--inv-text);">Sil</button>
+                            <button type="button" data-we-c-del-cancel style="color: var(--text-muted);">Vazgeç</button>
+                          ` : `
+                            <button type="button" data-we-c-del-ask="${escapeHtml(c.id)}" class="transition-opacity hover:opacity-70" style="color: var(--text-muted);" aria-label="Sil" title="Sil">${trashSvg}</button>
+                          `) : ''}
+                        </div>
+                      </div>
+                      <p class="text-[12.5px] leading-snug" style="color: var(--text-secondary);">${escapeHtml(c.body)}</p>
+                      <button type="button" data-we-c-hype="${escapeHtml(c.id)}" data-we-pid="${escapeHtml(prop.id)}" class="inline-flex items-center gap-1 text-[11px]" style="color: ${cHyped ? 'var(--text)' : 'var(--text-muted)'};" aria-label="Hype" title="Hype">
+                        ${hypeSvg(cHyped, 13)}
+                        ${c.hypeCount > 0 ? `<span>${c.hypeCount}</span>` : ''}
+                      </button>
+                    </div>
+                  `;
+                }).join('')}</div>`
+          )}
+          ${isUserSignedIn() ? `
+            <div class="flex items-center gap-1.5">
+              <input type="text" data-we-c-input="${escapeHtml(prop.id)}" value="${escapeHtml(draft)}" maxlength="1000" placeholder="Yorum yaz..." class="input-field flex-1 min-w-0 rounded-full px-3 py-1.5 text-xs" />
+              <button type="button" data-we-c-submit="${escapeHtml(prop.id)}" ${commentBusy ? 'disabled' : ''} class="w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-opacity hover:opacity-80" style="background-color: var(--inv-bg); color: var(--inv-text);" aria-label="Gönder" title="Gönder">${sendSvg}</button>
+            </div>
+          ` : `
+            <button type="button" data-mw-guest-signin class="text-[11px] font-medium underline underline-offset-4" style="color: var(--text-muted);">Yorum yazmak için giriş yap</button>
+          `}
+        </div>
+      ` : '';
+
+      return `
+        <article class="px-4 py-3.5 space-y-2.5 ${isDeepHighlight ? 'feed-deeplink-highlight' : ''}" data-we-card-id="${escapeHtml(prop.id)}">
+          <div class="flex items-center justify-between gap-2 min-w-0">
+            <div class="flex items-center gap-1.5 min-w-0 text-[11px]" style="color: var(--text-muted);">
+              <span class="px-2 py-0.5 rounded-full font-semibold shrink-0" style="${st.style}">${escapeHtml(st.label)}</span>
+              <span class="truncate">· ${escapeHtml(prop.proposedByName)}</span>
+              <span class="shrink-0">· ${escapeHtml(formatRelativeTr(prop.createdAt))}</span>
+            </div>
+            ${entry ? `
+              <button type="button" data-mw-open-linked="${escapeHtml(entry.id)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0 transition-opacity hover:opacity-75" style="border: 1px solid var(--border); color: var(--text);">
+                <span class="ar-text ${arFontClass()} text-[13px] leading-none" dir="rtl">${escapeHtml(wordLabel)}</span>
+                <span aria-hidden="true" style="color: var(--text-muted);">›</span>
+              </button>
+            ` : `
+              <span class="ar-text ${arFontClass()} text-[14px] shrink-0" dir="rtl" style="color: var(--text);">${escapeHtml(wordLabel)}</span>
+            `}
+          </div>
+
+          <div class="py-2 px-3 rounded-xl space-y-1.5" style="border: 1px solid var(--border); background-color: var(--bg-soft, transparent);">
+            ${renderWordEditDiffRowsHtml(prop.changes)}
+          </div>
+
+          ${prop.note ? `<p class="text-[12px] leading-snug pl-2.5" style="color: var(--text-secondary); border-left: 2px solid var(--border);">${escapeHtml(prop.note)}</p>` : ''}
+
+          ${prop.status !== 'pending' && prop.approvedByName ? `
+            <p class="text-[11px]" style="color: var(--text-muted);">
+              ${prop.status === 'rejected' ? 'Reddeden' : 'Onaylayan'}: <span class="font-medium" style="color: var(--text-secondary);">${escapeHtml(prop.approvedByName)}</span>${prop.resolvedAt ? ` · ${escapeHtml(formatRelativeTr(prop.resolvedAt))}` : ''}${prop.revertedByName ? ` · Geri alan: ${escapeHtml(prop.revertedByName)}` : ''}
+            </p>
+          ` : ''}
+
+          ${canDecide ? `
+            <div class="flex items-center gap-2 pt-0.5">
+              <button type="button" data-we-approve="${escapeHtml(prop.id)}" ${isBusy ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-full text-[11.5px] font-semibold transition-opacity hover:opacity-85" style="background-color: var(--inv-bg); color: var(--inv-text);">
+                ${isBusy ? 'İşleniyor...' : 'Onayla'}
+              </button>
+              <button type="button" data-we-reject="${escapeHtml(prop.id)}" ${isBusy ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-full text-[11.5px] font-medium transition-opacity hover:opacity-75" style="border: 1px solid var(--border); color: var(--text-secondary);">
+                Reddet
+              </button>
+            </div>
+          ` : (waitingPeer ? `
+            <p class="text-[11px]" style="color: var(--text-muted);">+1 bağımsız yetkili onayı bekleniyor</p>
+          ` : '')}
+
+          <div class="flex items-center gap-3 pt-0.5">
+            <button type="button" data-we-hype="${escapeHtml(prop.id)}" class="inline-flex items-center gap-1.5 px-2 py-1.5 -ml-2 rounded-full text-[12.5px] transition-opacity hover:opacity-75" style="color: ${isHyped ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Hype" title="Hype" aria-pressed="${isHyped}">
+              ${hypeSvg(isHyped, 18)}
+              ${prop.hypeCount > 0 ? `<span class="${isHyped ? 'font-semibold' : 'font-medium'}">${prop.hypeCount}</span>` : ''}
+            </button>
+            <button type="button" data-we-toggle-comments="${escapeHtml(prop.id)}" class="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-full text-[12.5px] transition-opacity hover:opacity-75" style="color: ${isExpanded ? 'var(--text)' : 'var(--text-muted)'}; font-variant-numeric: tabular-nums;" aria-label="Yorumlar" title="Yorumlar" aria-expanded="${isExpanded}">
+              ${commentSvg}
+              ${prop.commentCount > 0 ? `<span class="${isExpanded ? 'font-semibold' : 'font-medium'}">${prop.commentCount}</span>` : ''}
+            </button>
+            <button type="button" data-we-share="${escapeHtml(prop.id)}" class="inline-flex items-center justify-center w-8 h-8 rounded-full transition-opacity hover:opacity-75" style="color: var(--text-muted);" aria-label="Paylaş" title="Paylaş">
+              ${shareSvg}
+            </button>
+          </div>
+          ${commentsHtml}
+        </article>
+      `;
+    }
+
+    function bindWordEditFeedEvents(container) {
+      if (!container) return;
+      container.querySelectorAll('[data-we-approve]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.weApprove;
+          if (pid) approveWordEditProposal(pid);
+        });
+      });
+      container.querySelectorAll('[data-we-reject]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.weReject;
+          if (pid) rejectWordEditProposal(pid);
+        });
+      });
+      container.querySelectorAll('[data-we-hype]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.weHype;
+          if (pid) toggleWordEditHype(pid);
+        });
+      });
+      container.querySelectorAll('[data-we-share]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.weShare;
+          const prop = pid ? state.wordEditProposals.find(p => p && p.id === pid) : null;
+          if (prop) shareKamusText(buildWordEditShareText(prop));
+        });
+      });
+      container.querySelectorAll('[data-we-toggle-comments]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.weToggleComments;
+          if (!pid) return;
+          if (state.expandedWordEditCommentsId === pid) {
+            state.expandedWordEditCommentsId = null;
+            refreshFeedViewSafely();
+          } else {
+            state.expandedWordEditCommentsId = pid;
+            refreshFeedViewSafely();
+            loadWordEditComments(pid);
+          }
+        });
+      });
+      container.querySelectorAll('[data-we-c-input]').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const pid = inp.dataset.weCInput;
+          if (pid) state.wordEditCommentDrafts = { ...state.wordEditCommentDrafts, [pid]: inp.value };
+        });
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const pid = inp.dataset.weCInput;
+            if (pid) submitWordEditComment(pid);
+          }
+        });
+      });
+      container.querySelectorAll('[data-we-c-submit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.weCSubmit;
+          if (pid) submitWordEditComment(pid);
+        });
+      });
+      container.querySelectorAll('[data-we-c-hype]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.weCHype;
+          const pid = btn.dataset.wePid;
+          if (cid && pid) toggleWordEditCommentHype(cid, pid);
+        });
+      });
+      container.querySelectorAll('[data-we-c-del-ask]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.wordEditCommentConfirmDeleteId = btn.dataset.weCDelAsk || null;
+          refreshFeedViewSafely();
+        });
+      });
+      container.querySelectorAll('[data-we-c-del-cancel]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.wordEditCommentConfirmDeleteId = null;
+          refreshFeedViewSafely();
+        });
+      });
+      container.querySelectorAll('[data-we-c-del-confirm]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.weCDelConfirm;
+          const pid = btn.dataset.wePid;
+          if (cid && pid) deleteWordEditComment(cid, pid);
+        });
+      });
+    }
+
     function renderMissingWordCard(item) {
       const linked = findLinkedEntryForMissingWord(item);
       const isAdded = Boolean(linked) || item.status === 'added';
@@ -11783,8 +13285,15 @@
         _sortTs: p.createdAt ? new Date(p.createdAt).getTime() : 0,
         data: p
       }));
+      const wordEdits = (Array.isArray(state.wordEditProposals) ? state.wordEditProposals : [])
+        .filter(p => p && p.id)
+        .map(p => ({
+          _kind: 'word_edit',
+          _sortTs: p.createdAt ? new Date(p.createdAt).getTime() : 0,
+          data: p
+        }));
       if (state.feedFilter === 'authority') {
-        return posts;
+        return [...posts, ...wordEdits].sort((a, b) => b._sortTs - a._sortTs);
       }
       const missing = (Array.isArray(state.missingWords) ? state.missingWords : [])
         .filter(w => w && w.id && w.status !== 'closed')
@@ -11793,7 +13302,7 @@
           _sortTs: new Date(w.bumpedAt || w.publishedAt || w.createdAt || 0).getTime(),
           data: w
         }));
-      return [...posts, ...missing].sort((a, b) => b._sortTs - a._sortTs);
+      return [...posts, ...wordEdits, ...missing].sort((a, b) => b._sortTs - a._sortTs);
     }
 
     function renderFeedListInnerHtml() {
@@ -11836,13 +13345,14 @@
         </div>
       ` : '';
       const cardsHtml = timeline.map(entry =>
-        entry._kind === 'missing' ? renderMissingWordCard(entry.data) : renderFeedPostItem(entry.data)
+        entry._kind === 'missing' ? renderMissingWordCard(entry.data) : (entry._kind === 'word_edit' ? renderWordEditProposalCard(entry.data) : renderFeedPostItem(entry.data))
       ).join('');
       return `<div class="divide-y hairline">${cardsHtml}</div>${missingBannerHtml}`;
     }
 
     function bindFeedListEvents(container) {
       if (!container) return;
+      bindWordEditFeedEvents(container);
 
       container.querySelectorAll('[data-feed-ar-word]').forEach(el => {
         el.addEventListener('click', (e) => {
@@ -12474,7 +13984,8 @@
             .eq('is_hidden', false)
             .order('created_at', { ascending: false })
             .limit(80),
-          loadMissingWords()
+          loadMissingWords(),
+          loadWordEditProposals()
         ]);
         if (error) {
           const msg0 = String(error.message || '').toLowerCase();
@@ -12590,6 +14101,25 @@
             const wid = (payload && ((payload.new && payload.new.word_id) || (payload.old && payload.old.word_id))) || null;
             if (wid && state.tab === 'profile' && state.profileTab === 'feed' && !state.viewingProfileUserId) {
               loadMissingWordFields([wid]).then(() => refreshFeedViewSafely());
+            }
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'word_overrides' }, () => {
+            loadWordOverrides();
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'word_edit_proposals' }, () => {
+            clearTimeout(feedRealtimeTimer);
+            feedRealtimeTimer = setTimeout(() => {
+              loadWordEditProposals().then(() => {
+                if (state.tab === 'profile' && state.profileTab === 'feed' && !state.viewingProfileUserId) {
+                  refreshFeedViewSafely();
+                }
+              });
+            }, 350);
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'word_edit_comments' }, (payload) => {
+            const pid = (payload && ((payload.new && payload.new.proposal_id) || (payload.old && payload.old.proposal_id))) || null;
+            if (pid && state.expandedWordEditCommentsId === pid && state.tab === 'profile' && state.profileTab === 'feed') {
+              loadWordEditComments(pid);
             }
           })
           .subscribe();
@@ -13277,6 +14807,11 @@
         state.approvedContributions = cachedApproved;
         applyApprovedContributionsToEntries(cachedApproved);
       }
+      const cachedOverrides = readWordOverridesCache();
+      if (Object.keys(cachedOverrides).length > 0) {
+        state.wordOverrides = cachedOverrides;
+        applyAllWordOverridesToState(cachedOverrides);
+      }
       const sb = initSupabaseClient();
       if (!sb) {
         syncCommentsDockAvatar();
@@ -13284,6 +14819,7 @@
       }
       state.missingReportedLocalKeys = loadMissingReportedKeys();
       loadApprovedContributions();
+      loadWordOverrides();
       subscribeContributionsRealtime();
       subscribeFeedRealtime();
       try {
@@ -13293,6 +14829,20 @@
           await fetchMyProfile();
         }
       } catch {}
+
+      const weModalEl = document.getElementById('wordEditModal');
+      if (weModalEl) {
+        weModalEl.addEventListener('click', (e) => {
+          if (e.target === weModalEl) closeWordEditModal();
+        });
+      }
+      const weHistEl = document.getElementById('wordEditHistoryModal');
+      if (weHistEl) {
+        weHistEl.addEventListener('click', (e) => {
+          if (e.target === weHistEl) closeWordEditHistoryModal();
+        });
+      }
+
       syncCommentsDockAvatar();
 
       // OAuth dönüşünde kaldığı sayfaya otomatik dön
@@ -13330,6 +14880,8 @@
         }
         if (state.selectedWordId && state.showCommentsPage) {
           loadWordComments(state.selectedWordId, true);
+        } else if (state.selectedWordId) {
+          renderDetailView();
         } else if (state.tab === 'profile' && !state.viewingProfileUserId) {
           renderProfileTab();
         } else if (state.tab === 'settings') {
@@ -14563,7 +16115,8 @@
           <span>Akışa sor</span>
         </button>
       `;
-      const meanings = [...entry.meanings].sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
+      const visibleMeaningsList = entry.meanings.filter(m => !m.hidden);
+      const meanings = (visibleMeaningsList.length > 0 ? visibleMeaningsList : entry.meanings).slice().sort((a, b) => (b.verified - a.verified) || (b.votes - a.votes));
 
       const isVerbWithForms = entry.pos === 'Fiil' && entry.verbForms && (entry.verbForms.muzari || entry.verbForms.masdar || entry.verbForms.emir);
       const trVerb = isVerbWithForms ? (meanings.map(m => conjugateTurkishVerb(m.text)).find(Boolean) || null) : null;
@@ -14587,7 +16140,7 @@
       const verifiedTickSvg = (size = 17) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" class="shrink-0" style="color: var(--text);" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
       const commentBubbleSvg = (size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/></svg>`;
 
-      const preps = Array.isArray(entry.prepositions) ? entry.prepositions : [];
+      const preps = Array.isArray(entry.prepositions) ? entry.prepositions.filter(p => !p.hidden) : [];
       const prepPx = Math.max(20, sz.wordPx - 4);
       const prepsSectionHtml = entry.pos === 'Fiil' ? `
         <div class="fb-section-sep" aria-hidden="true"></div>
@@ -14693,9 +16246,10 @@
         `;
       }).join('');
 
-      const examplesHtml = entry.examples.length === 0 ? `
+      const visibleExamples = (Array.isArray(entry.examples) ? entry.examples : []).filter(ex => !ex.hidden);
+      const examplesHtml = visibleExamples.length === 0 ? `
         <p class="text-xs py-1.5" style="color: var(--text-muted);">${isAuthority ? 'Henüz örnek cümle eklenmemiş. İlk kullanım örneğini siz paylaşın.' : 'Henüz örnek cümle eklenmemiş.'}</p>
-      ` : [...entry.examples].sort((a, b) => b.votes - a.votes).map(ex => `
+      ` : [...visibleExamples].sort((a, b) => b.votes - a.votes).map(ex => `
         <div class="py-2 px-1.5 -mx-1.5 space-y-0.5 detail-target-row" data-comment-target-key="example:${escapeHtml(ex.id)}" data-comment-target-type="example" data-comment-target-label="Örnek Cümle" data-comment-target-text="${escapeHtml(ex.arabic)}" data-comment-target-tr="${escapeHtml(ex.turkish)}">
           <div class="flex items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
             <span>${escapeHtml(ex.context)}</span>
@@ -14823,11 +16377,19 @@
                 ${hasVerified ? `<span class="inline-flex items-center shrink-0 pl-0.5" title="Doğrulandı" aria-label="Doğrulandı">${verifiedTickSvg(15)}</span>` : ''}
               </div>
               <div class="flex items-center gap-0.5 shrink-0">
-                ${isVerbWithForms ? `
-                  <button id="toggleEditVerbFormsBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70 ${state.editingVerbForms ? 'rounded-full pill-active' : ''}" style="${state.editingVerbForms ? '' : 'color: var(--text-muted);'}" aria-label="Fiil kalıplarını düzenle" title="Fiil kalıplarını düzenle">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                  </button>
-                ` : ''}
+                ${isAuthority ? (() => {
+                  const hasHistory = Boolean(state.wordOverrides && state.wordOverrides[entry.id]) || (state.wordEditProposals || []).some(p => p && p.wordId === entry.id);
+                  const hasPending = (state.wordEditProposals || []).some(p => p && p.wordId === entry.id && p.status === 'pending');
+                  return `
+                    <button id="openWordEditHistoryBtn" type="button" class="relative w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" style="color: ${hasHistory ? 'var(--text)' : 'var(--text-muted)'};" aria-label="Değişiklik izi" title="Değişiklik izi">
+                      <svg width="14.5" height="14.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+                      ${hasPending ? `<span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full" style="background-color: var(--text);"></span>` : ''}
+                    </button>
+                    <button id="openWordEditModalBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-70" style="color: var(--text-muted);" aria-label="Tashih öner" title="Tashih öner">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    </button>
+                  `;
+                })() : ''}
                 ${(() => {
                   const favOn = isWordFavorited(entry.id);
                   return `<button id="toggleFavoriteWordBtn" type="button" class="w-7 h-7 flex items-center justify-center shrink-0 transition-opacity hover:opacity-75" style="color: ${favOn ? 'var(--text)' : 'var(--text-muted)'};" aria-label="${favOn ? 'Favorilerden çıkar' : 'Favorilere ekle'}" aria-pressed="${favOn}" title="${favOn ? 'Favorilerden çıkar' : 'Favorilere ekle'}">${bookmarkIconSvg(favOn, 15)}</button>`;
@@ -14912,7 +16474,7 @@
           <div class="fb-section-sep" aria-hidden="true"></div>
           <section class="py-2.5 space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-sm font-semibold">Anlamlar (${entry.meanings.length})</h2>
+              <h2 class="text-sm font-semibold">Anlamlar (${meanings.length})</h2>
               ${isAuthority
                 ? `<button id="toggleAddMeaningBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddMeaning ? 'Vazgeç' : '+ Anlam Öner'}</button>`
                 : ''}
@@ -14939,7 +16501,7 @@
           <div class="fb-section-sep" aria-hidden="true"></div>
           <section class="py-2.5 space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-sm font-semibold">Örnek Cümleler (${entry.examples.length})</h2>
+              <h2 class="text-sm font-semibold">Örnek Cümleler (${visibleExamples.length})</h2>
               ${isAuthority
                 ? `<button id="toggleAddExampleBtn" class="text-xs font-medium underline underline-offset-4" style="color: var(--text-secondary);">${state.showAddExample ? 'Vazgeç' : '+ Örnek Ekle'}</button>`
                 : askFeedBtnHtml('example')}
@@ -15017,6 +16579,7 @@
       const toggleEditSubTypeBtn = document.getElementById('toggleEditSubTypeBtn');
       if (toggleEditSubTypeBtn) {
         toggleEditSubTypeBtn.addEventListener('click', () => {
+          if (isUserAuthority()) { openWordEditModal(entry.id, 'word'); return; }
           state.editingSubType = !state.editingSubType;
           renderDetailView();
         });
@@ -15189,9 +16752,7 @@
       main.querySelectorAll('[data-start-edit-prep]').forEach(btn => {
         btn.addEventListener('click', () => {
           if (!isUserAuthority()) return;
-          state.editingPrepId = btn.dataset.startEditPrep;
-          state.showAddPrep = false;
-          renderDetailView();
+          openWordEditModal(entry.id, 'prepositions');
         });
       });
 
@@ -15243,11 +16804,18 @@
         });
       }
 
-      const toggleEditVfBtn = document.getElementById('toggleEditVerbFormsBtn');
-      if (toggleEditVfBtn) {
-        toggleEditVfBtn.addEventListener('click', () => {
-          state.editingVerbForms = !state.editingVerbForms;
-          renderDetailView();
+      const openWordEditModalBtn = document.getElementById('openWordEditModalBtn');
+      if (openWordEditModalBtn) {
+        openWordEditModalBtn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
+          openWordEditModal(entry.id, 'word');
+        });
+      }
+      const openWordEditHistoryBtn = document.getElementById('openWordEditHistoryBtn');
+      if (openWordEditHistoryBtn) {
+        openWordEditHistoryBtn.addEventListener('click', () => {
+          if (!isUserAuthority()) return;
+          openWordEditHistoryModal(entry.id);
         });
       }
 
@@ -15307,8 +16875,7 @@
       document.querySelectorAll('[data-start-edit-meaning]').forEach(btn => {
         btn.addEventListener('click', () => {
           if (!isUserAuthority()) return;
-          state.editingMeaningId = btn.dataset.startEditMeaning;
-          renderDetailView();
+          openWordEditModal(entry.id, 'meanings');
         });
       });
 
