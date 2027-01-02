@@ -7204,6 +7204,344 @@
       );
     }
 
+    function applyUserMixedBatch5(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const normAr = (s) => stripHareke(String(s || ''))
+        .replace(/[أإآٱٰ]/g, 'ا')
+        .replace(/ى/g, 'ي')
+        .replace(/ة/g, 'ه')
+        .replace(/ـ/g, '')
+        .replace(/[.,!?؛،]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const addEx = (id, exId, arabic, turkish, context = 'Deyim') => {
+        const e = byId.get(id);
+        if (!e) return;
+        e.examples = Array.isArray(e.examples) ? e.examples : [];
+        const k = normAr(arabic);
+        if (e.examples.some(x => x.id === exId || normAr(x.arabic) === k)) return;
+        e.examples.push({
+          id: exId,
+          arabic,
+          turkish,
+          context,
+          author: 'Kâmûs Editör',
+          votes: 18,
+          userVote: 0
+        });
+      };
+
+      const enrich = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return null;
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.forceRoot) {
+          e.root = spec.forceRoot;
+        } else if (spec.root && (!e.root || e.root === '—' || /\s/.test(e.root))) {
+          e.root = spec.root;
+        }
+        if (e.pos === 'Fiil' && spec.bab && !e.bab) e.bab = spec.bab;
+        if (e.pos !== 'Fiil' && Array.isArray(spec.plurals) && spec.plurals.length > 0) {
+          const next = Array.isArray(e.plurals) ? [...e.plurals] : [];
+          spec.plurals.forEach(pl => { if (pl && !next.includes(pl)) next.push(pl); });
+          e.plurals = next;
+        }
+        if (spec.meaning) prependMeaning(e, `${id}_b5_m1`, spec.meaning, spec.note || '');
+        if (spec.extraNote && e.meanings && e.meanings[0] && !String(e.meanings[0].note || '').includes(spec.extraNote)) {
+          e.meanings[0].note = e.meanings[0].note ? `${e.meanings[0].note} ${spec.extraNote}` : spec.extraNote;
+        }
+        return e;
+      };
+
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          ...(spec.pos === 'Fiil' && spec.bab ? { bab: spec.bab } : {}),
+          ...(spec.pos === 'Fiil' && spec.verbForms ? { verbForms: spec.verbForms } : {}),
+          ...(spec.pos !== 'Fiil' && Array.isArray(spec.plurals) && spec.plurals.length > 0 ? { plurals: [...spec.plurals] } : {}),
+          dialect: 'Fasih',
+          createdAt: '2027-01-02',
+          prepositions: [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // --- A) Deyimler (Görsel 1-2; رَأْسًا عَلَى عَقِبٍ zaten mevcut) ---
+      addIfMissing({
+        id: 'w_b5_id_naqus',
+        arabic: 'دَقَّ نَاقُوسَ الْخَطَرِ',
+        translit: 'dekka nâkûse’l-hatar',
+        root: 'د-ق-ق',
+        meaning: 'Tehlike çanları çalmak',
+        note: 'Muzâri kullanım: يَدُقُّ نَاقُوسَ الْخَطَرِ.'
+      });
+      addIfMissing({
+        id: 'w_b5_id_hunayn',
+        arabic: 'رَجَعَ بِخُفَّيْ حُنَيْنٍ',
+        translit: 'recea bi-huffey Huneyn',
+        root: 'ر-ج-ع',
+        meaning: 'Eli boş dönmek, hüsrana uğramak'
+      });
+      addIfMissing({
+        id: 'w_b5_id_ghubar',
+        arabic: 'لَا يُشَقُّ لَهُ غُبَارٌ',
+        translit: 'lâ yuşakku lehu ğubâr',
+        root: 'ش-ق-ق',
+        meaning: 'Mükemmel, eşsiz, rakipsiz olmak'
+      });
+      // Tashih: انيابه -> أَنْيَابِهِ (hemzeli)
+      addIfMissing({
+        id: 'w_b5_id_anyab',
+        arabic: 'كَشَّرَ عَنْ أَنْيَابِهِ',
+        translit: 'keşşera an enyâbihi',
+        root: 'ك-ش-ر',
+        meaning: 'Diş göstermek, tehdit etmek'
+      });
+      addIfMissing({
+        id: 'w_b5_id_thimar',
+        arabic: 'جَنَى ثِمَارَهُ',
+        translit: 'cenâ simârahu',
+        root: 'ج-ن-ي',
+        meaning: 'Meyvesini toplamak, emeğinin karşılığını almak'
+      });
+      addIfMissing({
+        id: 'w_b5_id_najm',
+        arabic: 'بَزَغَ نَجْمُهُ',
+        translit: 'bezağa necmuhu',
+        root: 'ب-ز-غ',
+        meaning: 'Yıldızı parlamak, üne kavuşmak'
+      });
+      // Tashih: الرمل "kum" demektir; Türkçedeki "suya yazı yazmak" deyiminin karşılığıdır
+      addIfMissing({
+        id: 'w_b5_id_raml',
+        arabic: 'كَتَبَ عَلَى الرَّمْلِ',
+        translit: 'ketebe ale’r-reml',
+        root: 'ك-ت-ب',
+        meaning: 'Kum üzerine yazı yazmak (boşuna / kalıcı olmayan iş yapmak)',
+        note: 'Türkçedeki "suya yazı yazmak" deyiminin karşılığıdır; الرَّمْلُ "kum" demektir.'
+      });
+      // Tashih: جَنُونُهُ -> جُنُونُهُ (damme ile)
+      addIfMissing({
+        id: 'w_b5_id_junun',
+        arabic: 'جُنَّ جُنُونُهُ',
+        translit: 'cunne cunûnuhu',
+        root: 'ج-ن-ن',
+        meaning: 'Cinleri tepesine çıkmak, çıldırmak, öfkeden deliye dönmek'
+      });
+
+      // Deyimleri ilgili fiil kartlarına örnek olarak bağla
+      addEx('we_03b47be4', 'ex_b5_id1', 'يَدُقُّ نَاقُوسُ الْخَطَرِ.', 'Tehlike çanları çalıyor.', 'Deyim');
+      addEx('w_rajaa', 'ex_b5_id2', 'رَجَعَ بِخُفَّيْ حُنَيْنٍ.', 'Eli boş döndü.', 'Deyim');
+      addEx('we_03a3457c', 'ex_b5_id3', 'جَنَى ثِمَارَ تَعَبِهِ.', 'Emeğinin meyvesini topladı.', 'Deyim');
+      addEx('w_kataba', 'ex_b5_id4', 'كَتَبَ عَلَى الرَّمْلِ.', 'Kum üzerine yazı yazdı (boşuna uğraştı).', 'Deyim');
+
+      // --- B) İnsan Vücudunun Organları & Araç-Gereçler (Görsel 3; 20 madde, tashihli) ---
+      addIfMissing({
+        id: 'w_b5_udhun',
+        arabic: 'أُذُنٌ',
+        translit: 'üzün',
+        root: 'أ-ذ-ن',
+        plurals: ['آذَانٌ'],
+        meaning: 'Kulak',
+        note: 'Çoğulu: آذَانٌ.'
+      });
+      addIfMissing({
+        id: 'w_b5_zahr',
+        arabic: 'ظَهْرٌ',
+        translit: 'zahr',
+        root: 'ظ-ه-ر',
+        plurals: ['ظُهُورٌ'],
+        meaning: 'Sırt, arka',
+        note: 'Çoğulu: ظُهُورٌ.'
+      });
+      addIfMissing({
+        id: 'w_b5_zufr',
+        arabic: 'ظُفْرٌ',
+        translit: 'zufr',
+        root: 'ظ-ف-ر',
+        plurals: ['أَظَافِرُ', 'أَظْفَارٌ'],
+        meaning: 'Tırnak',
+        note: 'Çoğulu: أَظَافِرُ / أَظْفَارٌ.'
+      });
+      addIfMissing({
+        id: 'w_b5_kulyah',
+        arabic: 'كُلْيَةٌ',
+        translit: 'külyet',
+        root: 'ك-ل-ي',
+        plurals: ['كُلًى'],
+        meaning: 'Böbrek',
+        note: 'Çoğulu: كُلًى. Bazı kaynaklarda كِلْيَةٌ (ج كِلًى) şeklinde de geçer.'
+      });
+      addIfMissing({
+        id: 'w_b5_rijl',
+        arabic: 'رِجْلٌ',
+        translit: 'ricl',
+        root: 'ر-ج-ل',
+        plurals: ['أَرْجُلٌ'],
+        meaning: 'Bacak, ayak',
+        note: 'Çoğulu: أَرْجُلٌ.'
+      });
+      addIfMissing({
+        id: 'w_b5_alah',
+        arabic: 'آلَةٌ',
+        translit: 'âlet',
+        root: 'أ-و-ل',
+        plurals: ['آلَاتٌ'],
+        meaning: 'Alet, cihaz, makine',
+        note: 'Çoğulu: آلَاتٌ.'
+      });
+
+      enrich('wf_28e3a74a', { arabic: 'شَعْرٌ', translit: 'şa‘r', root: 'ش-ع-ر', plurals: ['شُعُورٌ'], meaning: 'Saç, kıl' });
+      enrich('wf_5c0ee438', { arabic: 'لِحْيَةٌ', translit: 'lihyet', root: 'ل-ح-ي', plurals: ['لِحًى'] });
+      enrich('w_yad', { plurals: ['أَيْدٍ', 'أَيَادٍ'] });
+      enrich('wf_b5a05164', { arabic: 'جَسَدٌ', translit: 'cesed', root: 'ج-س-د', plurals: ['أَجْسَادٌ'], meaning: 'Vücut, beden, ceset' });
+      enrich('wf_77e27777', { arabic: 'خَدٌّ', translit: 'hadd', plurals: ['خُدُودٌ', 'أَخِدَّةٌ'] });
+      enrich('w_qalb', { plurals: ['قُلُوبٌ'] });
+      enrich('wf_7432a0c2', { arabic: 'وَجْهٌ', translit: 'vech', root: 'و-ج-ه', plurals: ['وُجُوهٌ'] });
+      // Tashih: كَبِدَةٌ değil كَبِدٌ; Türkçe bitişik "Karaciğer"
+      enrich('wf_44feb376', { arabic: 'كَبِدٌ', translit: 'kebid', root: 'ك-ب-د', plurals: ['أَكْبَادٌ'], extraNote: 'Çoğulu: أَكْبَادٌ.' });
+      // Tashih: سُرَّةٌ "göbek" demektir ("bel" = خَصْرٌ)
+      enrich('we_3635dc13', { arabic: 'سُرَّةٌ', translit: 'sürre', plurals: ['سُرَرٌ'], extraNote: 'Çoğulu: سُرَرٌ. "Bel" için خَصْرٌ / وَسَطٌ kullanılır.' });
+      enrich('wf_ad783f94', { arabic: 'قَدَمٌ', translit: 'kadem', root: 'ق-د-م', plurals: ['أَقْدَامٌ'] });
+      // Tashih: çoğulu مِرَايَا değil مَرَايَا (mîm fethalı)
+      enrich('wf_5fa4643c', { arabic: 'مِرْآةٌ', translit: 'mir’ât', root: 'ر-أ-ي', plurals: ['مَرَايَا'], extraNote: 'Çoğulu: مَرَايَا (مَـ fethalı).' });
+      enrich('wf_134a703c', { arabic: 'مِيزَانٌ', translit: 'mîzân', root: 'و-ز-ن', plurals: ['مَوَازِينُ'], meaning: 'Terazi, ölçü, denge' });
+      enrich('we_8a79900e', { arabic: 'مِطْرَقَةٌ', translit: 'mitraka', plurals: ['مَطَارِقُ'] });
+      enrich('wf_3cb2ce2e', { arabic: 'مِنْظَارٌ', translit: 'minzâr', root: 'ن-ظ-ر', plurals: ['مَنَاظِيرُ'], meaning: 'Dürbün, teleskop' });
+
+      // --- C) YDS Sağlık Terimleri & Hastalıklar (Görsel 6; سَكْتَةٌ دِمَاغِيَّةٌ mevcut) ---
+      enrich('w_ub_sakta_dim', { meaning: 'Beyin kanaması, inme, felç' });
+      const medTerms = [
+        ['w_b5_med_qusur_kula', 'قُصُورُ الْكُلَى', 'kusûru’l-külâ', 'ك-ل-ي', 'Böbrek yetmezliği'],
+        ['w_b5_med_fashal_kalawi', 'الْفَشَلُ الْكَلَوِيُّ', 'el-feşelü’l-kelevî', 'ف-ش-ل', 'Böbrek yetmezliği'],
+        ['w_b5_med_jaltah_dim', 'الْجَلْطَةُ الدِّمَاغِيَّةُ', 'el-celtatü’d-dimâğıyye', 'ج-ل-ط', 'Beyin kanaması, inme (جُلْطَةٌ şeklinde de okunur)'],
+        ['w_b5_med_irtifa_daght', 'اِرْتِفَاعُ ضَغْطِ الدَّمِ', 'irtifâ‘u dağti’d-dem', 'ض-غ-ط', 'Yüksek tansiyon'],
+        ['w_b5_med_fart_daght', 'فَرْطُ الضَّغْطِ', 'fartu’d-dağt', 'ف-ر-ط', 'Yüksek tansiyon, hipertansiyon'],
+        ['w_b5_med_muqawama_ins', 'مُقَاوَمَةُ الْأَنْسُولِينِ', 'mukâvemetü’l-ensûlîn', 'ق-و-م', 'İnsülin direnci'],
+        ['w_b5_med_iltihab_riawi', 'الِالْتِهَابُ الرِّئَوِيُّ', 'el-iltihâbu’r-rieviyy', 'ل-ه-ب', 'Zatürre, akciğer iltihabı'],
+        ['w_b5_med_naqs_manaah', 'نَقْصُ الْمَنَاعَةِ', 'naksu’l-menâ‘a', 'ن-ق-ص', 'Bağışıklık eksikliği'],
+        ['w_b5_med_idtirabat_nawm', 'اِضْطِرَابَاتُ النَّوْمِ', 'ıdtırâbâtü’n-nevm', 'ض-ر-ب', 'Uyku bozuklukları'],
+        ['w_b5_med_ikhtilal_nawm', 'اِخْتِلَالُ النَّوْمِ', 'ihtilâlü’n-nevm', 'خ-ل-ل', 'Uyku bozukluğu'],
+        ['w_b5_med_hashasha_izam', 'هَشَاشَةُ الْعِظَامِ', 'heşâşetü’l-ızâm', 'ه-ش-ش', 'Kemik erimesi, osteoporoz'],
+        ['w_b5_med_taraqquq_izam', 'تَرَقُّقُ الْعِظَامِ', 'terakkuku’l-ızâm', 'ر-ق-ق', 'Kemik erimesi'],
+        ['w_b5_med_faqr_dam', 'فَقْرُ الدَّمِ', 'fakru’d-dem', 'ف-ق-ر', 'Kansızlık, anemi'],
+        ['w_b5_med_awaz_ox', 'عَوَزُ الْأُكْسِجِينِ', 'avezu’l-üksicîn', 'ع-و-ز', 'Oksijen azlığı, oksijen yetersizliği'],
+        ['w_b5_med_tasallub_shar', 'تَصَلُّبُ الشَّرَايِينِ', 'tesallübü’ş-şerâyîn', 'ص-ل-ب', 'Damar sertliği, damarların sertleşmesi'],
+        ['w_b5_med_takhathur_dam', 'تَخَثُّرُ الدَّمِ', 'tehässüru’d-dem', 'خ-ث-ر', 'Kanın pıhtılaşması, kan pıhtısı'],
+      ];
+      medTerms.forEach(([id, arabic, translit, root, meaning]) =>
+        addIfMissing({ id, arabic, translit, root, pos: 'İsim', meaning })
+      );
+
+      // --- D) "...nin tarafından" kalıpları (Görsel 7; مِنْ قِبَلِ mevcut) ---
+      const byTerms = [
+        ['w_b5_by_min_taraf', 'مِنْ طَرَفِ', 'min tarafi', 'ط-ر-ف'],
+        ['w_b5_by_min_janib', 'مِنْ جَانِبِ', 'min cânibi', 'ج-ن-ب'],
+        ['w_b5_by_bi_taraf', 'بِطَرَفِ', 'bi-tarafi', 'ط-ر-ف'],
+        ['w_b5_by_min_jihah', 'مِنْ جِهَةِ', 'min ciheti', 'و-ج-ه'],
+        ['w_b5_by_an_yad', 'عَنْ يَدِ', 'an yedi', 'ي-د-ي'],
+        ['w_b5_by_ala_yad', 'عَلَى يَدِ', 'alâ yedi', 'ي-د-ي'],
+        ['w_b5_by_min_ladun', 'مِنْ لَدُنْ', 'min ledün', '—'],
+      ];
+      byTerms.forEach(([id, arabic, translit, root]) =>
+        addIfMissing({ id, arabic, translit, root, pos: 'İsim', meaning: '…nin tarafından, … vasıtasıyla' })
+      );
+
+      // --- E) Kök aileleri: س أ ل & ل ع ب (Görsel 8-9) ---
+      enrich('w_sual', { plurals: ['أَسْئِلَةٌ'] });
+      enrich('wf_c16b8bcf', { arabic: 'مَسْأَلَةٌ', translit: 'mes’elet', root: 'س-أ-ل', plurals: ['مَسَائِلُ'] });
+      // سَائِلٌ "sıvı" (س-ي-ل) ile karışmaması için س-أ-ل köklü ayrı kart
+      addIfMissing({
+        id: 'w_b5_sail_ask',
+        arabic: 'سَائِلٌ',
+        translit: 'sâil',
+        root: 'س-أ-ل',
+        pos: 'İsim',
+        meaning: 'Soran, soru soran, dilenci',
+        note: 'Eş yazımlı "sıvı" kelimesinin kökü س-ي-ل’dir.'
+      });
+      enrich('we_b53f31d1', { arabic: 'لُعْبَةٌ', translit: 'lu‘bet', root: 'ل-ع-ب', plurals: ['أَلْعَابٌ'] });
+      enrich('we_63e0d685', { root: 'ل-ع-ب' });
+      enrich('we_a1873e2a', { arabic: 'لَاعِبٌ', translit: 'lâ‘ib', root: 'ل-ع-ب', meaning: 'Oyuncu, sporcu' });
+      enrich('wf_2df8d65b', { arabic: 'مَلْعَبٌ', translit: 'mel‘ab', root: 'ل-ع-ب', plurals: ['مَلَاعِبُ'], meaning: 'Oyun alanı, stadyum, saha' });
+
+      // --- F) Günlük konuşma & kurtarıcı ifadeler (Görsel 4-5) ---
+      addIfMissing({ id: 'w_b5_la_dai', arabic: 'لَا دَاعِيَ', translit: 'lâ dâ‘iye', root: 'د-ع-و', meaning: 'Gerek yok, lüzum yok' });
+      addIfMissing({ id: 'w_b5_fi_aman', arabic: 'فِي أَمَانِ اللّٰهِ', translit: 'fî emânillâh', root: 'أ-م-ن', meaning: "Allah'a emanet olun" });
+      addIfMissing({ id: 'w_b5_hayya_nataaraf', arabic: 'هَيَّا نَتَعَارَفْ', translit: 'heyyâ nete‘âraf', root: 'ع-ر-ف', meaning: 'Haydi tanışalım' });
+      addIfMissing({ id: 'w_b5_hanian', arabic: 'هَنِيئًا', translit: 'henîen', root: 'ه-ن-أ', meaning: 'Afiyet olsun' });
+      addIfMissing({ id: 'w_b5_shatir', arabic: 'شَاطِرٌ', translit: 'şâtır', root: 'ش-ط-ر', meaning: 'Başarılı, çalışkan, becerikli, zeki' });
+      addIfMissing({ id: 'w_b5_musaadah', arabic: 'مُسَاعَدَةٌ', translit: 'musâ‘ade', root: 'س-ع-د', meaning: 'Yardım, destek' });
+      addIfMissing({ id: 'w_b5_la_afham', arabic: 'لَا أَفْهَمُ', translit: 'lâ efhemu', root: 'ف-ه-م', meaning: 'Anlamıyorum' });
+      addIfMissing({ id: 'w_b5_aid_min_fadlik', arabic: 'أَعِدْ مِنْ فَضْلِكَ', translit: 'e‘ıd min fadlik', root: 'ع-و-د', meaning: 'Lütfen tekrarlayın' });
+      addIfMissing({ id: 'w_b5_takallam_bi_but', arabic: 'تَكَلَّمْ بِبُطْءٍ', translit: 'tekellem bi-but’in', root: 'ك-ل-م', meaning: 'Yavaş konuşun' });
+      addIfMissing({ id: 'w_b5_madha_yani', arabic: 'مَاذَا يَعْنِي هٰذَا؟', translit: 'mâzâ ya‘nî hâzâ?', root: 'ع-ن-ي', meaning: 'Bu ne anlama geliyor?' });
+      addIfMissing({ id: 'w_b5_saidni', arabic: 'سَاعِدْنِي مِنْ فَضْلِكَ', translit: 'sâ‘ıdnî min fadlik', root: 'س-ع-د', meaning: 'Lütfen bana yardım edin' });
+      addIfMissing({ id: 'w_b5_ahtaju_musaadah', arabic: 'أَحْتَاجُ مُسَاعَدَةً', translit: 'ahtâcu musâ‘adeten', root: 'ح-و-ج', meaning: 'Yardıma ihtiyacım var', note: 'أَحْتَاجُ إِلَى مُسَاعَدَةٍ şeklinde de kullanılır.' });
+      addIfMissing({ id: 'w_b5_qul_marra', arabic: 'قُلْ مَرَّةً أُخْرَى', translit: 'kul merraten uhrâ', root: 'ق-و-ل', meaning: 'Bir kez daha söyle' });
+      addIfMissing({ id: 'w_b5_la_yabdu', arabic: 'لَا يَبْدُو عَلَيْكَ أَبَدًا', translit: 'lâ yebdû aleyke ebeden', root: 'ب-د-و', meaning: 'Hiç öyle göstermiyorsun' });
+      addIfMissing({ id: 'w_b5_ranna_jaras', arabic: 'رَنَّ الْجَرَسُ', translit: 'ranne’l-ceras', root: 'ر-ن-ن', meaning: 'Zil çaldı' });
+      addIfMissing({ id: 'w_b5_waqt_istiraha', arabic: 'وَقْتُ الِاسْتِرَاحَةِ', translit: 'vaktu’l-istirâha', root: 'ر-و-ح', meaning: 'Teneffüs / mola zamanı' });
+      addIfMissing({ id: 'w_b5_lam_astati_asma', arabic: 'لَمْ أَسْتَطِعْ أَنْ أَسْمَعَ', translit: 'lem esteti‘ en esme‘a', root: 'س-م-ع', meaning: 'Duyamadım' });
+
+      enrich('we_1116ef2b', { arabic: 'اِسْتِرَاحَةٌ', translit: 'istirâhat', root: 'ر-و-ح', meaning: 'Teneffüs, mola, dinlenme' });
+      enrich('we_37f6a8bb', { arabic: 'عَاقِلٌ', translit: 'âkıl', root: 'ع-ق-ل', meaning: 'Uslu, akıllı, aklı başında' });
+      enrich('we_a507af3a', { arabic: 'بُطْءٌ', translit: 'but’', root: 'ب-ط-أ', meaning: 'Yavaşlık, ağırkanlılık' });
+      enrich('we_538c8cc2', { bab: 'إفعال', meaning: 'Tekrarlamak, yinelemek, geri vermek' });
+      enrich('we_74fc54d8', { arabic: 'لَقَبٌ', translit: 'lakab', root: 'ل-ق-ب', plurals: ['أَلْقَابٌ'], meaning: 'Soyadı, lakap, unvan' });
+      enrich('wf_cb40aab5', { arabic: 'بِالْعَافِيَةِ', translit: 'bi’l-âfiye', root: 'ع-ف-و' });
+      enrich('wy_9bc51f', { root: 'ج-ر-س', plurals: ['أَجْرَاسٌ'] });
+      enrich('we_0232b093', { bab: '2.Bab', meaning: 'Çalmak (zil/telefon), çınlamak' });
+      enrich('w_saada', { bab: 'مفاعلة' });
+      addEx('w_b5_musaadah', 'ex_b5_m1', 'أَحْتَاجُ إِلَى مُسَاعَدَةٍ.', 'Yardıma ihtiyacım var.', 'Günlük');
+      addEx('we_538c8cc2', 'ex_b5_m2', 'أَعِدْ مِنْ فَضْلِكَ.', 'Lütfen tekrarlayın.', 'Günlük');
+      addEx('we_a507af3a', 'ex_b5_m3', 'تَكَلَّمْ بِبُطْءٍ مِنْ فَضْلِكَ.', 'Lütfen yavaş konuşun.', 'Günlük');
+      addEx('wy_9bc51f', 'ex_b5_m4', 'رَنَّ الْجَرَسُ.', 'Zil çaldı.', 'Günlük');
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -7224,6 +7562,7 @@
     applyUserSentencesBatch1(SEED_ENTRIES);
     applyUserSentencesBatch2(SEED_ENTRIES);
     applyUserSentencesBatch3(SEED_ENTRIES);
+    applyUserMixedBatch5(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
