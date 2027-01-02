@@ -7750,6 +7750,114 @@
       );
     }
 
+    function applyUserYdsAcademicBatch2(entries) {
+      if (!Array.isArray(entries)) return;
+      const byId = new Map(entries.map(e => [e.id, e]));
+
+      const prependMeaning = (entry, id, text, note = '') => {
+        if (!entry || !text) return;
+        entry.meanings = Array.isArray(entry.meanings) ? entry.meanings : [];
+        const tNorm = String(text).toLocaleLowerCase('tr').trim();
+        if (entry.meanings.some(m => m.id === id || String(m.text || '').toLocaleLowerCase('tr').trim() === tNorm)) {
+          return;
+        }
+        entry.meanings.unshift({
+          id,
+          text,
+          note,
+          author: 'Kâmûs Editör',
+          votes: 20,
+          userVote: 0,
+          verified: true
+        });
+      };
+
+      const enrich = (id, spec) => {
+        const e = byId.get(id);
+        if (!e) return null;
+        if (spec.arabic) e.arabic = spec.arabic;
+        if (spec.translit) e.translit = spec.translit;
+        if (spec.root && (!e.root || e.root === '—' || /\s/.test(e.root))) e.root = spec.root;
+        if (e.pos === 'Fiil' && spec.bab && !e.bab) e.bab = spec.bab;
+        if (e.pos !== 'Fiil' && Array.isArray(spec.plurals) && spec.plurals.length > 0) {
+          const next = Array.isArray(e.plurals) ? [...e.plurals] : [];
+          spec.plurals.forEach(pl => { if (pl && !next.includes(pl)) next.push(pl); });
+          e.plurals = next;
+        }
+        if (spec.meaning) prependMeaning(e, `${id}_ya2_m1`, spec.meaning, spec.note || '');
+        if (spec.note && !spec.meaning && e.meanings && e.meanings[0] && !String(e.meanings[0].note || '').includes(spec.note)) {
+          e.meanings[0].note = e.meanings[0].note ? `${e.meanings[0].note} ${spec.note}` : spec.note;
+        }
+        return e;
+      };
+
+      const addIfMissing = (spec) => {
+        if (byId.has(spec.id)) return byId.get(spec.id);
+        const entry = {
+          id: spec.id,
+          arabic: spec.arabic,
+          translit: spec.translit || '',
+          root: spec.root || '—',
+          pos: spec.pos || 'İsim',
+          ...(spec.pos !== 'Fiil' && Array.isArray(spec.plurals) && spec.plurals.length > 0 ? { plurals: [...spec.plurals] } : {}),
+          dialect: 'Fasih',
+          createdAt: '2027-01-02',
+          prepositions: [],
+          meanings: [
+            {
+              id: `${spec.id}_m1`,
+              text: spec.meaning,
+              note: spec.note || '',
+              author: 'Kâmûs Editör',
+              votes: 20,
+              userVote: 0,
+              verified: true
+            }
+          ],
+          examples: [],
+          comments: [],
+          relatedIds: []
+        };
+        entries.push(entry);
+        byId.set(entry.id, entry);
+        return entry;
+      };
+
+      // --- A) Eksik 17 yeni kelime / kalıp ifade (son 13 maddelik teknoloji paketi zaten v42'de mevcut) ---
+      addIfMissing({ id: 'w_ya2_ata_awlawiyya', arabic: 'أَعْطَى الْأَوْلَوِيَّةَ لِـ', translit: 'a‘ta’l-evleviyyete li', root: 'أ-و-ل', meaning: '-e öncelik vermek' });
+      addIfMissing({ id: 'w_ya2_ittikhadh_tadabir', arabic: 'اِتِّخَاذُ التَّدَابِيرِ', translit: 'ittihâzü’t-tedâbîr', root: 'أ-خ-ذ', meaning: 'Tedbir almak' });
+      addIfMissing({ id: 'w_ya2_ala_said_alami', arabic: 'عَلَى الصَّعِيدِ الْعَالَمِيِّ', translit: 'ale’s-sa‘îdi’l-âlemî', root: 'ص-ع-د', meaning: 'Küresel düzeyde' });
+      addIfMissing({ id: 'w_ya2_tathim', arabic: 'تَأْثِيمٌ', translit: 'te’sîm', root: 'أ-ث-م', meaning: 'Suçlama, günahkâr sayma' });
+      addIfMissing({ id: 'w_ya2_ihtidar', arabic: 'اِحْتِضَارٌ', translit: 'ihtıdâr', root: 'ح-ض-ر', meaning: 'Can çekişme, ölüm döşeğinde olma' });
+      addIfMissing({ id: 'w_ya2_irtijaf', arabic: 'اِرْتِجَافٌ', translit: 'irticâf', root: 'ر-ج-ف', meaning: 'Titreme, sarsılma' });
+      addIfMissing({ id: 'w_ya2_ulum_insaniyya', arabic: 'الْعُلُومُ الْإِنْسَانِيَّةُ', translit: 'el-ulûmu’l-insâniyye', root: 'ع-ل-م', meaning: 'Beşerî bilimler' });
+      addIfMissing({ id: 'w_ya2_istinad', arabic: 'اِسْتِنَادٌ', translit: 'istinâd', root: 'س-ن-د', meaning: 'Dayanma, dayandırma' });
+      addIfMissing({ id: 'w_ya2_izdiyad', arabic: 'اِزْدِيَادٌ', translit: 'izdiyâd', root: 'ز-ي-د', meaning: 'Artma, çoğalma' });
+      addIfMissing({ id: 'w_ya2_istimdad', arabic: 'اِسْتِمْدَادٌ', translit: 'istimdâd', root: 'م-د-د', meaning: 'Alma, elde etme, yardım isteme' });
+      addIfMissing({ id: 'w_ya2_mukayyif', arabic: 'مُكَيِّفٌ', translit: 'mükeyyif', root: 'ك-ي-ف', plurals: ['مُكَيِّفَاتٌ'], meaning: 'Klima', note: 'Çoğulu: مُكَيِّفَاتٌ.' });
+      addIfMissing({ id: 'w_ya2_mukayyif_sahrawi', arabic: 'الْمُكَيِّفُ الصَّحْرَاوِيُّ', translit: 'el-mükeyyifu’s-sahrâvî', root: 'ك-ي-ف', meaning: 'Çöl tipi klima' });
+      addIfMissing({ id: 'w_ya2_intibah', arabic: 'اِنْتِبَاهٌ', translit: 'intibâh', root: 'ن-ب-ه', meaning: 'Dikkat, dikkat etme' });
+      addIfMissing({ id: 'w_ya2_tahakkum', arabic: 'تَحَكُّمٌ', translit: 'tehakküm', root: 'ح-ك-م', meaning: 'Kontrol etme, denetleme, hâkimiyet' });
+      addIfMissing({ id: 'w_ya2_hadhar', arabic: 'حَذَرٌ', translit: 'hazer', root: 'ح-ذ-ر', meaning: 'Tedbir, ihtiyat, sakınma' });
+      addIfMissing({ id: 'w_ya2_riaya_ilajiyya', arabic: 'الرِّعَايَةُ الْعِلَاجِيَّةُ', translit: 'er-ri‘âyetü’l-ilâciyye', root: 'ر-ع-ي', meaning: 'Tedavi hizmetleri' });
+      addIfMissing({ id: 'w_ya2_urda_li', arabic: 'عُرْضَةٌ لِـ', translit: 'urdatun li', root: 'ع-ر-ض', meaning: 'Maruz kalmaya açık, karşı karşıya' });
+
+      // --- B) Mevcut 13 kartta kök / bâb / çoğul / müennes notu / birincil anlam iyileştirmeleri ---
+      enrich('we_00b798d1', { arabic: 'تَخْطِيطٌ', translit: 'tahtît', root: 'خ-ط-ط', meaning: 'Planlama, tasarlama' });
+      enrich('wf_01eb31df', { arabic: 'تَرَدُّدٌ', translit: 'teraddüd', root: 'ر-د-د', meaning: 'Tereddüt, kararsızlık' });
+      enrich('we_2c2cfd52', { arabic: 'نَشَاطٌ', translit: 'neşât', plurals: ['نَشَاطَاتٌ'], meaning: 'Faaliyet, etkinlik' });
+      enrich('we_acf89da7', { arabic: 'تَعْقِيدٌ', translit: 'ta‘kîd', root: 'ع-ق-د', meaning: 'Karmaşıklık, karmaşık hâle getirme' });
+      enrich('wf_a6f465eb', { arabic: 'اِرْتِفَاعٌ', translit: 'irtifâ‘', meaning: 'Yükselme, artış, yükseklik' });
+      enrich('we_c28a7db3', { arabic: 'اِسْتِخْدَامٌ', translit: 'istihdâm', meaning: 'Kullanma, kullanım' });
+      enrich('we_2a03678f', { arabic: 'إِصَابَةٌ', translit: 'ısâbe', plurals: ['إِصَابَاتٌ'], meaning: 'Yaralanma, sakatlanma, isabet' });
+      enrich('we_36e37111', { root: 'ح-ك-م', bab: 'تفعل' });
+      enrich('we_ecc1e349', { arabic: 'مُثِيرٌ', translit: 'müsîr', meaning: 'Heyecan verici, uyandırıcı, ilgi çekici', note: 'Müennesi: مُثِيرَةٌ.' });
+      enrich('wf_a1e28559', { note: 'Müennesi: لَازِمَةٌ.' });
+      enrich('we_bf00f1d5', { arabic: 'مُنَافِسٌ', translit: 'münâfis', root: 'ن-ف-س', meaning: 'Rakip, rekabet eden', note: 'Müennesi: مُنَافِسَةٌ.' });
+      enrich('wy_5adc35', { root: 'ب-د-ر', plurals: ['مُبَادَرَاتٌ'], meaning: 'Girişim, inisiyatif' });
+      enrich('we_a5f84a9d', { arabic: 'عُرْضَةٌ', translit: 'urda', root: 'ع-ر-ض', meaning: 'Maruz kalmaya açık, karşı karşıya' });
+    }
+
     applyZawjEntries(SEED_ENTRIES);
     applyRelatedWordGroups(SEED_ENTRIES);
     applyUserMedicalBatch(SEED_ENTRIES);
@@ -7772,6 +7880,7 @@
     applyUserSentencesBatch3(SEED_ENTRIES);
     applyUserMixedBatch5(SEED_ENTRIES);
     applyUserSentencesBatch4(SEED_ENTRIES);
+    applyUserYdsAcademicBatch2(SEED_ENTRIES);
     SEED_ENTRIES.forEach(e => SEED_BY_ID.set(e.id, e));
 
     // Ön-hesaplanmış arama dizinini başlangıçta bir kez oluştur
